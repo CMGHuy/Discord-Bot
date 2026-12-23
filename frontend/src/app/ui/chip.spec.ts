@@ -7,11 +7,10 @@ import { componentCss, ruleBody } from './testing/component-css';
 
 const SOURCE_CSS = componentCss('app/ui/chip.ts');
 
-function render(tone: ChipTone, caps?: boolean): HTMLElement {
+function render(tone: ChipTone): HTMLElement {
   const f = TestBed.createComponent(Chip);
   f.componentRef.setInput('label', 'Swing');
   f.componentRef.setInput('tone', tone);
-  if (caps !== undefined) f.componentRef.setInput('caps', caps);
   f.detectChanges();
   return (f.nativeElement as HTMLElement).querySelector('.chip')!;
 }
@@ -29,12 +28,19 @@ describe('Chip (v80 D4)', () => {
     });
   }
 
-  it('sets mono caps by default', () => {
-    expect(render('neutral').classList).toContain('caps');
+  it('v277: a warn chip leads its words with the warning glyph; no other tone draws one', () => {
+    expect(render('warn').querySelector('sb-icon.glyph')).not.toBeNull();
+    expect(render('warn').textContent!.trim()).toBe('Swing');
+    for (const tone of ['neutral', 'good', 'info', 'bad', 'muted', 'q2'] as ChipTone[]) {
+      expect(render(tone).querySelector('sb-icon')).toBeNull();
+    }
   });
 
-  it('lets a caller keep mixed case', () => {
-    expect(render('neutral', false).classList).not.toContain('caps');
+  it('shows its label as typed: no case or tracking rule, no case class (v277 §1.3)', () => {
+    const chip = render('neutral');
+    expect(chip.textContent!.trim()).toBe('Swing');
+    expect(chip.className).toBe('chip neutral');
+    expect(SOURCE_CSS).not.toMatch(/text-transform|letter-spacing/);
   });
 
   it('keeps a quality chip mixed case, so Lv4 still reads Lv4', () => {
@@ -44,7 +50,6 @@ describe('Chip (v80 D4)', () => {
     f.detectChanges();
     const chip = (f.nativeElement as HTMLElement).querySelector('.chip')!;
     expect(chip.classList).toContain('q4');
-    expect(chip.classList).not.toContain('caps');
     expect(chip.textContent!.trim()).toBe('Lv4');
   });
 

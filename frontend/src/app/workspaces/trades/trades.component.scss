@@ -175,8 +175,6 @@ dl > div {
   /* --text-micro, not --register-label -- this is an eyebrow tag; see
      styles.scss's register comment for why an eyebrow must not grow. */
   font-size: var(--text-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
 }
 dt {
   color: var(--text-secondary);

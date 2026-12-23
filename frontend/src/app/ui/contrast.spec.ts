@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TOAST_META } from '../shell/toast-host';
 import { TOKEN_THEMES, resolveTokenIn } from './testing/theme-tokens';
+import { deltaE } from './testing/colour-distance';
 import { stripComments } from './testing/all-sources';
 import { componentCss } from './testing/component-css';
 
@@ -33,7 +34,7 @@ const SURFACES = ['--bg', '--surface', '--surface-raised', '--surface-overlay'];
 /**
  * Tokens that are NOT text and are exempt.
  *
- * `--text-faint` measures ~3.7:1 on --surface (v195 Graphite). It is a RULE AND DIVIDER
+ * `--text-faint` measures about 3:1 on --surface under Trading desk (v277). It is a RULE AND DIVIDER
  * colour, never text that must be read — that is decision D6's binding rule
  * (`no-text-uses-text-faint`). The scoped source scan at the end of this
  * file enforces it for the primitives v186 touched.
@@ -56,6 +57,9 @@ describe('--text-faint is documented as non-text', () => {
     });
   }
 });
+
+/** v277 §1.2: the five meaning hues, which charts and cues draw side by side. */
+const VALENCE = ['--accent', '--warn', '--pos', '--neg', '--info'];
 
 for (const theme of TOKEN_THEMES) {
   const tok = (name: string) => resolveTokenIn(theme, name);
@@ -84,9 +88,8 @@ for (const theme of TOKEN_THEMES) {
 
     /* Merged (v268) from "--on-accent on --accent-fill clears 4.5:1" and "--on-accent on
      * --accent-fill-hi clears 4.5:1". v167 §2 / v195 §1.1: --accent-fill-hi is the hover fill of
-     * the primary button, so white ink sits on it too. Under Graphite it measures 5.00:1
-     * against --accent-fill's 5.74:1; the thinner margin is why it is checked by name rather
-     * than assumed from --accent-fill. */
+     * the primary button (dark ink on white under Trading desk, white ink on a lighter blue under
+     * Dark blue), so it is checked by name rather than assumed from --accent-fill. */
     it.each(['--accent-fill', '--accent-fill-hi'])('--on-accent on %s clears 4.5:1', (fill) => {
       expect(ratio(tok('--on-accent'), tok(fill))).toBeGreaterThanOrEqual(4.5);
     });
@@ -102,8 +105,8 @@ for (const theme of TOKEN_THEMES) {
       }
     }
 
-    // --neg on --neg-soft over --surface-overlay falls below 4.5:1 in both themes, outside the gated pairs.
-    for (const [fg, soft] of [['--pos', '--pos-soft'], ['--neg', '--neg-soft']]) {
+    // Red on its tint over --surface-overlay falls below 4.5:1 in both themes; red text there is drawn without the tint (v277 §1.2).
+    for (const [fg, soft] of [['--pos', '--pos-soft'], ['--neg', '--neg-soft'], ['--warn', '--warn-soft']]) {
       for (const bg of ['--surface', '--surface-raised']) {
         it(`${fg} on ${soft} over ${bg} clears 4.5:1`, () => {
           const ground = over(tok(soft), tok(bg));
@@ -124,26 +127,28 @@ for (const theme of TOKEN_THEMES) {
       });
     }
   });
-}
 
-/**
- * v240 §1: --control-border outlines inputs, selects and segmented controls,
- * so it is a non-text UI component colour and needs 3:1 against the ground
- * it sits on (WCAG 1.4.11). Navy only (index Decision 1): Black keeps its
- * strong hairline (about 1.5:1), a known gap the spec keeps with Black's
- * colours.
- */
-describe('v240: --control-border clears 3:1 (navy)', () => {
-  for (const bg of ['--bg', '--surface']) {
-    it(`--control-border on ${bg} clears 3:1`, () => {
-      expect(ratio(resolveTokenIn('navy', '--control-border'), resolveTokenIn('navy', bg))).toBeGreaterThanOrEqual(3);
-    });
-  }
-
-  it('is the strong hairline under Black, so Black controls look as before', () => {
-    expect(resolveTokenIn('graphite', '--control-border')).toBe(resolveTokenIn('graphite', '--border-strong'));
+  /** v240 §1, v277 §1.2: control outlines are non-text UI (WCAG 1.4.11), on
+   *  every ground in both themes (desk 3.03:1 and navy 3.07:1 at worst, on the overlay). */
+  describe(`--control-border clears 3:1 (${theme})`, () => {
+    for (const bg of SURFACES) {
+      it(`--control-border on ${bg} clears 3:1`, () => {
+        expect(ratio(tok('--control-border'), tok(bg))).toBeGreaterThanOrEqual(3);
+      });
+    }
   });
-});
+
+  /** v277 §1.2: the meaning hues never blur into each other, in either theme. */
+  describe(`valence hues sit OKLab dE 10 or more apart (${theme})`, () => {
+    VALENCE.forEach((a, i) => {
+      for (const b of VALENCE.slice(i + 1)) {
+        it(`${a} vs ${b}`, () => {
+          expect(deltaE(tok(a), tok(b))).toBeGreaterThanOrEqual(10);
+        });
+      }
+    });
+  });
+}
 
 /**
  * v186 (D2, D3, D4): no text in the primitives v186 touched is painted in

@@ -7,7 +7,7 @@
 **Screen:** exempt (integrity)
 **Spec:** [2026-12-16-v277-trading-desk-design-system-design.md](../specs/2026-12-16-v277-trading-desk-design-system-design.md) (release 3 only: §3.1–§3.3 and the release-3 items of Testing and acceptance, Risks and Rollback; the spec's "Brief-time corrections, release 3 (2026-12-21)" wins over §3 where they differ)
 **Brief:** `.superpowers/briefs/2026-12-16-v277-trading-desk-3-bar-charts.md` (gathered against current `main`; its "Release 1/2 outputs" table lists what this plan consumes, its §6 the v278 collision map)
-**Release 1:** [2026-12-16-v277-trading-desk-1-look_0-index.md](2026-12-16-v277-trading-desk-1-look_0-index.md) (V277-1..V277-17)
+**Release 1:** [2026-12-16-v277-trading-desk-1-look_0-index.md](implemented/2026-12-16-v277-trading-desk-1-look_0-index.md) (V277-1..V277-17)
 **Release 2:** [2026-12-16-v277-trading-desk-2-controls_0-index.md](2026-12-16-v277-trading-desk-2-controls_0-index.md) (V277-18..V277-53); this plan starts at V277-54
 
 ## Goal

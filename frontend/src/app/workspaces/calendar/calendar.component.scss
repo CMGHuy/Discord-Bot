@@ -81,9 +81,7 @@ sb-panel.calendar-panel {
   color: var(--text-secondary);
   font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.1em;
   text-align: center;
-  text-transform: uppercase;
 }
 .cell {
   display: flex;
@@ -127,7 +125,7 @@ sb-panel.calendar-panel {
 .trade-id {
   font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
-  font-size: var(--text-caption, 12px);
+  font-size: var(--text-micro);
   margin-left: var(--space-6);
 }
 .cell.selected {
@@ -231,8 +229,6 @@ sb-panel.calendar-panel {
   color: var(--text-secondary);
   font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   text-align: left;
 }
 .dow .num {
@@ -318,7 +314,7 @@ sb-panel.calendar-panel {
 }
 .fx-caveat {
   margin: 0 0 var(--space-8);
-  color: var(--warn);
+  color: var(--text-muted);
   font-size: var(--text-micro);
   overflow-wrap: anywhere;
 }
@@ -331,8 +327,6 @@ sb-panel.calendar-panel {
 .day-leaders h3 {
   margin: 0 0 var(--space-6);
   font-size: var(--text-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 .day-leaders .leader {
   display: flex;

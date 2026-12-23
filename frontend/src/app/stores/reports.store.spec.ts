@@ -51,7 +51,7 @@ describe('attributionView', () => {
 
   it('takes THE verdict from the verdict of record, not from the latest reading', () => {
     // The fixture's latest reading says PREDICTIVE; the record says WEAK.
-    expect(view.verdict).toEqual({ label: 'WEAK', tone: 'warn', date: '2026-10-12', n: 214, inverted: false });
+    expect(view.verdict).toEqual({ label: 'WEAK', tone: 'muted', date: '2026-10-12', n: 214, inverted: false });
   });
 
   it('keeps live and TRAIN as two readings, never one', () => {

@@ -57,7 +57,7 @@ export function positionRows(f: PositionFigures): PositionRow[] {
             <dd>
               <span class="num">{{ row.value }}</span>
               @if (row.fragile) {
-                <sb-chip label="fragile" tone="warn" [caps]="false" /><sb-hint [text]="fragileHint" label="About fragile stops" align="left" />
+                <sb-chip label="fragile" tone="warn" /><sb-hint [text]="fragileHint" label="About fragile stops" align="left" />
               }
               @if (row.sub) { <span class="row-sub muted">{{ row.sub }}</span> }
             </dd>

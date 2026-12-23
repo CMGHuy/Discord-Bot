@@ -96,3 +96,9 @@
 :host-context(.compact-cell) .sep {
   white-space: pre-wrap;
 }
+/* Beside an open trade (split pane, 1440 and up) the list is narrow and its
+   table scrolls, so nothing would wrap by itself: the two moves take their own
+   line and the levels stay inside the box. */
+:host-context(.split.open) .moves {
+  display: block;
+}

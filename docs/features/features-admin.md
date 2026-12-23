@@ -135,7 +135,7 @@ If resolution takes more than one second, the shell keeps its sidebar and topbar
 
 The admin UI's look is driven by one design-token layer, not scattered
 per-page CSS: `frontend/src/styles/_tokens.scss` is the single palette, type
-and spacing source (direction C, "TradingView Blue", spec v80). The bot's
+and spacing source ("Trading desk", spec v277; "Dark blue" is the second theme). The bot's
 Discord chart PNGs share that palette: `swingbot/core/charts/chart_style.THEME`
 copies the tokens it names, and `tests/charts/test_chart_theme.py` compares
 the two byte for byte, so an admin colour change names the chart constant
@@ -143,7 +143,7 @@ that must follow it. The same test keeps every chart overlay clear of the
 gain and loss colours. The old `swingbot/admin/static/tokens.css` mirror was
 deleted in v80, having outlived the Jinja pages it styled.
 
-Fonts (Inter and JetBrains Mono) are vendored under `static/vendor/` and
+Fonts (SB Desk, a subset of IBM Plex: SB Desk Sans for words, SB Desk Mono for figures) are vendored under `static/vendor/` and
 self-hosted — no runtime CDN calls, so the admin UI works fully offline.
 Charting is `lightweight-charts` 5.x, installed via npm and bundled by the
 Angular build; the vendored 4.2.3 copy went with the Jinja UI that loaded it

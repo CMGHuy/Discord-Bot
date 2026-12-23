@@ -9,6 +9,7 @@ import { Button } from '../../ui/button';
 import { Hint } from '../../ui/hint';
 import { Checkbox, Select, SelectOption, TextInput } from '../../ui/form-controls';
 import { dateTime } from '../../ui/format';
+import { Icon } from '../../ui/icon';
 import { ControlRow, Panel } from '../../ui/layout';
 import { edgeFades, revealActive } from '../../ui/scroll-rail';
 import { controlOf, groupByControl, settingsCategories } from './settings-grouping';
@@ -34,7 +35,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
   selector: 'sb-settings-tab',
   host: { '(window:resize)': 'measureRail()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, Button, TextInput, Select, Checkbox, ControlRow, Async, Hint, VoiceSettings],
+  imports: [Panel, Button, TextInput, Select, Checkbox, ControlRow, Async, Hint, VoiceSettings, Icon],
   template: `
     @if (store.settingsStale()) {
       <!-- Spec v14 Decision 8: warn, do not silently reload. Another
@@ -42,7 +43,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
            here. Reloading would discard configuration mid-sentence, and it
            is the kind of loss you notice only after pressing save. -->
       <p class="stale-form" role="alert">
-        Settings changed elsewhere while you were editing. Your edits are
+        <sb-icon class="glyph" name="risk" title="" />Settings changed elsewhere while you were editing. Your edits are
         untouched — save them, or
         <button sb-button variant="ghost" type="button" (click)="store.discardDraftAndReload()">
           discard and load the newer values
@@ -77,7 +78,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
         (valueChange)="store.setSettingsQuery($event)"
       />
       <!-- topLabel is what lets the checkbox sit beside the labelled search
-           input: both now have a label band above a 28px control band, so
+           input: both now have a label band above a --control-h control band, so
            their boxes land on the same line. -->
       <sb-checkbox
         topLabel="Filter"
@@ -93,7 +94,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
     <p class="legend"><span class="legend-dot"></span> = changed from default</p>
 
     @if (!store.visibleSections().length && !store.settingsEmpty()) {
-      <p class="stale-form" role="status">
+      <p class="no-match" role="status">
         No setting matches. Clear the search or the only-changed filter.
       </p>
     }
@@ -194,7 +195,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
                        -- the plain-link style e66c06b introduced was needed
                        only because a full sb-button used to share that row
                        with plain-text badges and towered over them at its
-                       own --control-h (28px). Decoupled now, so it can look
+                       own --control-h (32px). Decoupled now, so it can look
                        like a button again without that clash. -->
                   <button
                     sb-button
@@ -286,7 +287,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
 
         @if (store.restartRequired().length) {
           <p class="restart-note">
-            Needs a bot restart to take effect:
+            <sb-icon class="glyph" name="risk" title="" />Needs a bot restart to take effect:
             {{ store.restartRequired().join(', ') }}
           </p>
         }

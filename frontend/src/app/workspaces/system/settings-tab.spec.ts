@@ -67,6 +67,13 @@ describe('SettingsTab states', () => {
     expect(el.querySelector('.skeleton')).toBeNull();
     expect(el.querySelector('.failed')).toBeNull();
   });
+
+  it('shows an empty filter result muted, not as a warning', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/system/settings-tab.ts'), 'utf8');
+    expect(src).toMatch(/<p class="no-match" role="status">\s*No setting matches\./);
+    const rule = ruleBody(componentCss('app/workspaces/system/settings-tab.ts'), '.no-match');
+    expect(rule).toContain('var(--text-muted)');
+  });
 });
 
 /* -- v95 D3 -- touch targets and a collapsing field grid -------------------- */

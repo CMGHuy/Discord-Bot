@@ -58,7 +58,7 @@
  * --prune removes them (only on a run at 390, 768 and 1440).
  *
  *   node frontend/scripts/layout-audit.mjs [--base http://localhost:1234] [--widths 390,768,1440]
- *        [--out DIR] [--allow FILE] [--settle MS] [--prune] [--theme graphite|navy] [--mid-transition]
+ *        [--out DIR] [--allow FILE] [--settle MS] [--prune] [--theme desk|navy] [--mid-transition]
  *        [--open detail,dialog,fullscreen]
  *        [--session admin|viewer|anonymous]
  *
@@ -74,7 +74,7 @@
  * skip the rail, dock and profile-menu checks when logged out, report keys such as `/credit [viewer]`,
  * write to <tmp>/swingbot-layout-audit-<session>, and refuse --prune, --open and --mid-transition.
  *
- * `--theme navy` seeds `ui.theme` before every page load (default graphite) and stops with exit 2 when
+ * `--theme navy` seeds `ui.theme` before every page load (default desk, Trading desk) and stops with exit 2 when
  * the page does not come up in that theme; Navy shots and the default out dir carry a `-navy` suffix.
  *
  * Writes <out>/audit.json and a full-page <slug>@<width>.png per visit

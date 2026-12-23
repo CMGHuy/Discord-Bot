@@ -1,3 +1,5 @@
+@use 'sb' as *;
+
 :host {
   display: block;
   min-width: 0;
@@ -6,6 +8,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-10);
+  --glyph-gap: 0;
   width: 100%;
   height: 40px;
   padding: 0 var(--space-14);
@@ -55,6 +58,20 @@
 .warn {
   background: var(--warn-soft);
 }
-.warn .dot {
-  background: var(--warn);
+.warn .glyph {
+  color: var(--warn);
+}
+.count-unit {
+  display: none;
+}
+/* v277: at 390px the full words cut "Over cap" off the heat figure, so the
+   count takes a short unit, and none when over cap (both do not fit); the
+   label on the button still says "awaiting order". */
+@include phone {
+  .count-words {
+    display: none;
+  }
+  .live-strip:not(.over-cap) .count-unit {
+    display: inline;
+  }
 }

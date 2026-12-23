@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
+import { Icon } from '../ui/icon';
 import { Alarm } from './live/live-state';
 
 /**
@@ -15,7 +16,7 @@ import { Alarm } from './live/live-state';
  *
  * The warning tone, never the loss red: Phase 1 adds no colours, and red is
  * the engaged killswitch's. The host is a status region, so the alarm is
- * announced when it appears. Below 640px only the dot shows: the phone bar
+ * announced when it appears. Below 640px only the warning glyph shows: the phone bar
  * has no room for the words, and the live strip directly under it names
  * the same state. The accessible name always carries the words.
  */
@@ -23,11 +24,12 @@ import { Alarm } from './live/live-state';
   selector: 'sb-alarm-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'status' },
+  imports: [Icon],
   template: `
     @if (alarm(); as current) {
       <button type="button" class="alarm-chip sb-hit" [attr.data-kind]="current.kind" [attr.aria-label]="label()"
               (click)="reveal.emit()">
-        <span class="dot" aria-hidden="true"></span><span class="text">{{ current.text }}</span>
+        <sb-icon class="glyph" name="risk" title="" /><span class="text">{{ current.text }}</span>
       </button>
     }
   `,

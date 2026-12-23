@@ -343,7 +343,7 @@ describe('Async refresh in place (v253 §3)', () => {
     expect(settled.querySelector('sb-async')!.getAttribute('aria-busy')).toBeNull();
   });
 
-  it('keeps the data dimmed after a failed refresh, turns the chip amber and offers Retry', () => {
+  it('keeps the data dimmed after a failed refresh, mutes the chip and offers Retry', () => {
     const { f, el } = render({ stale: true, asOf: '14:32:05' });
     expect(el.querySelector('.content.stale')).not.toBeNull();
     expect(chip(el)!.classList.contains('stale')).toBe(true);
@@ -352,6 +352,7 @@ describe('Async refresh in place (v253 §3)', () => {
     const bar = el.querySelector('.retry-bar')!;
     expect(bar.getAttribute('role')).toBe('alert');
     expect(bar.textContent).toContain('Refresh failed');
+    expect(bar.querySelector('.retry-text sb-icon.glyph')).not.toBeNull();
     bar.querySelector<HTMLButtonElement>('.retry')!.click();
     expect(f.componentInstance.retried).toBe(1);
     expect(spin(render({ stale: true, refreshing: true }).el)).not.toBeNull();
@@ -369,7 +370,9 @@ describe('Async refresh in place (v253 §3)', () => {
     const css = componentCss('app/ui/async.ts');
     expect(ruleBody(css, '.refresh-chip')).toMatch(/position: absolute;[\s\S]*right: 0;[\s\S]*--spinner-size: 12px;/);
     expect(css.slice(css.indexOf('@media (max-width: 639px)'))).toMatch(/\.refresh-chip\s*\{[^}]*position: static;/);
-    expect(ruleBody(css, '.refresh-chip.stale')).toContain('color: var(--warn);');
+    expect(ruleBody(css, '.refresh-chip.stale')).toContain('color: var(--text-muted);');
+    expect(ruleBody(css, '.refresh-chip.stale')).not.toContain('--warn');
+    expect(ruleBody(css, '.retry-bar')).toContain('var(--warn)');
     expect(ruleBody(css, '.retry-bar .retry')).toContain('min-height: max(var(--control-h), var(--hit-min));');
     expect(css).not.toMatch(/stale-badge|color-mix\(/);
   });

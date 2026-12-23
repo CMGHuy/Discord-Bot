@@ -5,7 +5,7 @@
 **Bump:** ui minor · bot patch
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
-**Spec:** [2026-12-16-v277-trading-desk-design-system-design.md](../specs/2026-12-16-v277-trading-desk-design-system-design.md) (release 1 only: §1.1–§1.4 and the release-1 items of Testing and acceptance, Start gate, Risks, Rollback)
+**Spec:** [2026-12-16-v277-trading-desk-design-system-design.md](../../specs/2026-12-16-v277-trading-desk-design-system-design.md) (release 1 only: §1.1–§1.4 and the release-1 items of Testing and acceptance, Start gate, Risks, Rollback)
 **Brief:** `.superpowers/briefs/2026-12-16-v277-trading-desk-1-look.md` (refreshed 2026-12-21 against `392a3a5ff`; where its §8 items 1–2 differ from the spec, the spec's revised §1.2 from `c0f623aca` wins)
 
 ## Goal

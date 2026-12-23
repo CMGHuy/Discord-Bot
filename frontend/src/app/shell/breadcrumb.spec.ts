@@ -162,3 +162,9 @@ describe('Breadcrumb (sb-breadcrumb)', () => {
     expect(`${SOURCE}\n${SOURCE_CSS}`).not.toContain('--text-faint');
   });
 });
+
+describe('Breadcrumb on a tablet (v277)', () => {
+  it('wraps a long current title instead of cutting it', () => {
+    expect(componentCss('app/shell/breadcrumb.ts')).toMatch(/@media[^{]*\{[\s\S]*li\.current \.crumb \{\s*white-space: normal;/);
+  });
+});

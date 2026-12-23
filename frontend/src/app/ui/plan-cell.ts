@@ -36,7 +36,7 @@ import { fixed, money, num, pct, rMultiple, share } from './format';
           <span class="target">{{ fmt(planTp1()) }}</span>
           <span class="sep">{{ ' / ' }}</span>
           <span class="stop">{{ fmt(planStop()) }}</span>
-          <span class="sep">{{ ' (' }}</span><span class="rise">{{ fmtPct(planRisePct()) }}</span><span class="sep">{{ ' - ' }}</span><span class="drop">{{ fmtPct(planDropPct()) }}</span><span class="sep">{{ ')' }}</span>
+          <span class="sep">{{ ' ' }}</span><span class="moves"><span class="sep">{{ '(' }}</span><span class="rise">{{ fmtPct(planRisePct()) }}</span><span class="sep">{{ ' - ' }}</span><span class="drop">{{ fmtPct(planDropPct()) }}</span><span class="sep">{{ ')' }}</span></span>
         </span>
         @if (trail(); as t) {
           <span class="line l2">
@@ -56,7 +56,7 @@ import { fixed, money, num, pct, rMultiple, share } from './format';
         <span class="target" [class.loss]="runnerLoss()">{{ targetText() }}</span>
         <span class="sep">{{ ' / ' }}</span>
         <span class="stop">{{ fmt(stop()) }}</span>
-        <span class="sep">{{ ' (' }}</span><span class="rise" [class.loss]="runnerLoss()">{{ riseText() }}</span><span class="sep">{{ ' - ' }}</span><span class="drop">{{ fmtPct(dropPct()) }}</span><span class="sep">{{ ')' }}</span>
+        <span class="sep">{{ ' ' }}</span><span class="moves"><span class="sep">{{ '(' }}</span><span class="rise" [class.loss]="runnerLoss()">{{ riseText() }}</span><span class="sep">{{ ' - ' }}</span><span class="drop">{{ fmtPct(dropPct()) }}</span><span class="sep">{{ ')' }}</span></span>
         @if (closedAt() !== null) {
           <span class="sep">{{ '  ·  ' }}</span><sb-icon name="closed" class="closed-icon" /><span class="sep">{{ ' ' }}</span><span class="closed" [attr.aria-label]="'Closed out at ' + fmt(closedAt())" [class.win]="closedTone() === 'win'" [class.loss]="closedTone() === 'loss'">{{ fmt(closedAt()) }}</span>
         }

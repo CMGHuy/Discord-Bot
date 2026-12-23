@@ -12,8 +12,8 @@
 [data-tone='neg'] {
   --tone: var(--neg);
 }
-[data-tone='warn'] {
-  --tone: var(--warn);
+[data-tone='muted'] {
+  --tone: var(--text-muted);
 }
 [data-tone='accent'] {
   --tone: var(--accent);
@@ -68,7 +68,6 @@
   margin-left: var(--space-4);
   font-size: var(--text-micro);
   color: var(--text-muted);
-  text-transform: uppercase;
 }
 .table-scroll {
   overflow-x: auto;
@@ -101,8 +100,9 @@
   min-width: 8rem;
   max-width: 11rem;
 }
-/* The Ending cell is one centred row of key, label, hint and flag; a long label wraps the
-   flag-and-hint pair whole, never a lone icon on a second line (v253 audit). */
+/* The Ending cell is one centred row of key, label with its hint, and flag. The hint sits
+   inside the label's item, so a long label never leaves it alone on a second line, where
+   the audit reads the cell as high (v277). */
 .scorecard .pin-body {
   display: flex;
   flex-wrap: wrap;

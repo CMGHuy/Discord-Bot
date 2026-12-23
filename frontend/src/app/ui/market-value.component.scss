@@ -32,8 +32,10 @@
   font-variant-numeric: tabular-nums;
   --spinner-size: 10px;
 }
-[data-tone='stale'] .mv-age,
-[data-tone='stalled'] .mv-age {
+/* v277 §1.2: past the price limit the reader should not act on the figure: glyph and word. */
+.mv-stale {
+  display: inline-block;
+  white-space: nowrap;
   color: var(--warn);
 }
 [data-tone='failed'] .mv-age {

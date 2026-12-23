@@ -53,7 +53,7 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-/* The 12px floor (--text-micro, Decision 8) at weight 600; a long label
+/* The 12.5px floor (--text-micro, Decision 8) at weight 600; a long label
    truncates instead of widening its column. */
 .tab-label {
   max-width: 100%;

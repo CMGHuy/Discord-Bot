@@ -2,14 +2,17 @@
   display: block;
   min-width: 0;
 }
+/* The label column is sized in the label's own text step: 4rem cut
+   "VALIDATED" in SB Desk Mono (v277). */
 /* The reference line sits in a grid layer of its own (.wrap), whose
-   three columns exactly mirror each .li's own 4rem/1fr/2.5rem grid, so
+   three columns exactly mirror each .li's own label/1fr/2.5rem grid, so
    an absolutely-positioned line in the middle column lands on the bars
    themselves rather than spanning the label/count columns too. */
 .wrap {
+  --hist-label: calc(6 * var(--text-micro));
   position: relative;
   display: grid;
-  grid-template-columns: 4rem 1fr 2.5rem;
+  grid-template-columns: var(--hist-label) 1fr 2.5rem;
   gap: var(--space-8);
 }
 .wrap > ul {
@@ -35,7 +38,7 @@ ul {
 }
 li {
   display: grid;
-  grid-template-columns: 4rem 1fr 2.5rem;
+  grid-template-columns: var(--hist-label) 1fr 2.5rem;
   align-items: center;
   gap: var(--space-8);
 }
@@ -46,7 +49,7 @@ li {
    uses, so the number the reader is there to read does not get dimmer
    and smaller than its own label. */
 /* A grid item's automatic minimum is min-content, so without min-width: 0
-   a label longer than its 4rem track pushes the bar column out of the
+   a label longer than its track pushes the bar column out of the
    panel rather than ellipsising -- v95 A4. */
 .label {
   color: var(--text-secondary);

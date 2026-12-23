@@ -883,7 +883,7 @@ describe('sb-panel title and conditional header rule (v186 D1, D2)', () => {
     return { header: el.querySelector('header'), body: el.querySelector('.body')! };
   }
 
-  it('sets the title in the UI face, 600, at the 13px table step, as the text was given', () => {
+  it('sets the title in the UI face, 600, at the table step, as the text was given', () => {
     const h2 = ruleIn(PANEL, 'h2');
     for (const declaration of PANEL_TITLE) expect(h2, declaration).toContain(declaration);
     expect(h2).not.toContain('text-transform');

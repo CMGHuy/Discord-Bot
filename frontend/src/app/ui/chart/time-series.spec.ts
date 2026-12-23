@@ -35,9 +35,9 @@ const CANDLES: TimeSeriesCandle[] = [
 
 function mount(kind: TimeSeriesKind, points: readonly TimeSeriesDatum[], valueFormat?: TimeSeriesFormat) {
   TestBed.configureTestingModule({
-    // Black first: Navy is the default since v240, and V246-13b's theme test flips to Navy.
+    // Trading desk first, the default since v277; V246-13b's theme test flips to Navy.
     providers: [provideZonelessChangeDetection(),
-      { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+      { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
   });
   const fixture = TestBed.createComponent(TimeSeries);
   fixture.componentRef.setInput('kind', kind);
@@ -241,7 +241,7 @@ describe('sb-time-series edge states and lifecycle (v246 §A3)', () => {
     document.head.appendChild(style);
     try {
       // jsdom quirk: with no computed-style read since the rule landed, the first read after the
-      // attribute flips still answers Graphite (the restyle effect would read that). One read primes it;
+      // attribute flips still answers Trading desk (the restyle effect would read that). One read primes it;
       // real browsers resolve at once, so the component is unchanged.
       getComputedStyle(document.documentElement).getPropertyValue('--accent');
       TestBed.inject(ThemeService).set('navy');
@@ -286,7 +286,7 @@ describe('sb-time-series linked scrolling (v246 §A3)', () => {
   function mountSynced(sync: TimeScaleSync) {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
     });
     const fixture = TestBed.createComponent(TimeSeries);
     fixture.componentRef.setInput('kind', 'area');
@@ -361,7 +361,7 @@ describe('sb-time-series draw-in (v255 §4)', () => {
   function create(animate: boolean, points: readonly TimeSeriesDatum[], label = 'Equity curve') {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), provideMotion(animate),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
     });
     return add(points, label);
   }
@@ -441,7 +441,7 @@ describe('sb-time-series halo on the latest point (v255 §2.1)', () => {
   function create(animate: boolean, haloLast: boolean) {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), provideMotion(animate),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
     });
     const fixture = TestBed.createComponent(TimeSeries);
     fixture.componentRef.setInput('kind', 'area');

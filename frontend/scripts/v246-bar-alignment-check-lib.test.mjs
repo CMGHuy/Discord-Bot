@@ -14,12 +14,12 @@ test('parseArgs defaults to the local admin, strips a trailing slash, takes --ou
   assert.throws(() => parseArgs(['--out']), /unknown or incomplete flag --out/);
 });
 
-test('measures phone, tablet and desktop, with 44px controls below 1024px and 28px from it', () => {
+test('measures phone, tablet and desktop, with 44px controls below 1024px and 32px from it', () => {
   assert.deepEqual(VIEWPORTS.map((v) => v.width), [390, 820, 1440]);
   assert.equal(controlHeightAt(390), 44);
   assert.equal(controlHeightAt(1023), 44);
-  assert.equal(controlHeightAt(1024), 28);
-  assert.equal(controlHeightAt(1440), 28);
+  assert.equal(controlHeightAt(1024), 32);
+  assert.equal(controlHeightAt(1440), 32);
 });
 
 test('checks the five bars v246 wraps in sb-field', () => {

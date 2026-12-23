@@ -104,15 +104,16 @@ describe('palette items (v195 §3.1)', () => {
       ['Density: Comfortable', 'comfortable', undefined, null],
       ['Switch theme', undefined, 'toggle-theme', null],
     ]);
+    expect(PREFERENCE_ITEMS.slice(0, 2).map((item) => item.sub)).toEqual(['34px rows on desktop', '44px rows on desktop']);
     expect(PREFERENCE_ITEMS.at(-1)).toEqual({
       key: 'pref:theme:toggle', group: 'preferences', label: 'Switch theme',
-      sub: 'Black or Dark blue', route: null, action: 'toggle-theme',
+      sub: 'Trading desk or Dark blue', route: null, action: 'toggle-theme',
     });
     expect(PALETTE_GROUP_LABELS).toEqual({ tickers: 'Ticker', trades: 'Trade', pages: 'Page', preferences: 'Preference' });
   });
 
-  it('finds the theme switch by "theme", "switch", "dark blue" and "black"', () => {
-    for (const query of ['theme', 'switch', 'dark blue', 'black']) {
+  it('finds the theme switch by "theme", "switch", "dark blue", "trading desk" and "trading"', () => {
+    for (const query of ['theme', 'switch', 'dark blue', 'trading desk', 'trading']) {
       expect(rankPaletteItems(query, PREFERENCE_ITEMS).map((item) => item.label), query).toEqual(['Switch theme']);
     }
   });

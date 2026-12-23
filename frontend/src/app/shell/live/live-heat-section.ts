@@ -4,6 +4,7 @@ import { LiveHeat } from '../../api/models';
 import { ABSENT, amount } from '../../ui/format';
 import { PanelError } from '../../ui/panel-error';
 import { HeatTone, heatTone, isStale, liveTime } from './live-state';
+import { Icon } from '../../ui/icon';
 
 export type HeatState = 'loading' | 'unavailable' | 'ok';
 export interface HeatView {
@@ -77,7 +78,7 @@ let nextId = 0;
 @Component({
   selector: 'sb-live-heat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelError],
+  imports: [PanelError, Icon],
   template: `
     <section class="live-section" [attr.aria-labelledby]="headingId">
       <h2 class="title" [id]="headingId">Portfolio heat</h2>
@@ -91,10 +92,10 @@ let nextId = 0;
                [attr.aria-valuetext]="view().utilisation">
             <span class="fill" [class.warn]="warn()" [style.width.%]="view().meterWidth"></span>
           </div>
-          <p class="util" [class.warn]="warn()">{{ view().utilisation }}</p>
+          <p class="util" [class.warn]="warn()">@if (warn()) {<sb-icon class="glyph" name="risk" title="" />}{{ view().utilisation }}</p>
           <p class="room">{{ view().room }}</p>
           @if (view().resting) { <p class="aside-note">incl. resting orders</p> }
-          <p class="as-of" [class.warn]="view().stale">As of {{ view().asOf }}</p>
+          <p class="as-of" [class.warn]="view().stale">@if (view().stale) {<sb-icon class="glyph" name="risk" title="" />Stale · }As of {{ view().asOf }}</p>
         }
       }
     </section>

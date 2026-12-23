@@ -7,8 +7,6 @@
   color: var(--text-muted);
   font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 p {
   margin: 0 0 var(--space-4);
@@ -27,6 +25,7 @@ li {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0 var(--space-6);
+  --glyph-gap: 0;
   align-items: baseline;
   min-width: 0;
   font-size: var(--text-table);
@@ -68,8 +67,10 @@ time {
 .tone-negative .r {
   color: var(--neg);
 }
-.tone-warning .dot {
-  background: var(--warn);
+.tone-warning .glyph {
+  grid-row: span 2;
+  align-self: center;
+  color: var(--warn);
 }
 .dim,
 .quiet,

@@ -103,6 +103,12 @@ describe('RthCfTab (v267 spec § 8)', () => {
     expect(render(RTH_CF_DECIDED).el.querySelector('[data-testid="rth-cf-verdict"]')!.classList).toContain('off');
   });
 
+  it('leads an off verdict with the warning glyph, and a pending one with none', () => {
+    expect(render(RTH_CF_DECIDED).el.querySelector('.verdict sb-icon.glyph')).not.toBeNull();
+    TestBed.resetTestingModule();
+    expect(render(RTH_CF_FIXTURE).el.querySelector('.verdict sb-icon.glyph')).toBeNull();
+  });
+
   it('stacks the panels by the width of the tab, so a tablet never scrolls a session table', () => {
     const css = componentCss('app/workspaces/analytics/tabs/rth-cf.ts');
     expect(ruleBody(css, ':host')).toContain('container-type: inline-size');

@@ -36,6 +36,25 @@ def test_skeleton_renders_with_empty_context(tmp_path, daily_df):
     assert path.endswith(".png")
 
 
+def test_level_lines_differ_by_dash_pattern(tmp_path, daily_df, monkeypatch):
+    """v277 §1.2: entry, stop and target lines carry their role's dash."""
+    import matplotlib.axes
+    from swingbot.core.charts.chart_style import level_linestyle
+    from swingbot.core.charts.decision_chart import render_decision_chart
+    seen = {}
+    real = matplotlib.axes.Axes.axhline
+
+    def spy(self, y=0, *args, **kwargs):
+        seen[round(float(y), 4)] = kwargs.get("ls", kwargs.get("linestyle"))
+        return real(self, y, *args, **kwargs)
+
+    monkeypatch.setattr(matplotlib.axes.Axes, "axhline", spy)
+    render_decision_chart("TEST", daily_df, FakePlan(), {}, str(tmp_path))
+    assert seen[108.0] == level_linestyle("entry")
+    assert seen[104.0] == level_linestyle("stop")
+    assert seen[111.0] == seen[114.0] == level_linestyle("target")
+
+
 def test_weekly_panel_renders(tmp_path, daily_df):
     from swingbot.core.edge.factors import weekly_frame
     from swingbot.core.charts.decision_chart import render_decision_chart

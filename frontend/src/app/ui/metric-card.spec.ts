@@ -34,6 +34,7 @@ describe('sb-metric-card tint (v181 §5)', () => {
   it('colours a warning figure without tinting the card', () => {
     const { host, value } = render({ value: 5, tint: 'warn' });
     expect(value.classList.contains('warn')).toBe(true);
+    expect(host.querySelector('.label sb-icon.glyph')).not.toBeNull();
     expect(host.classList.contains('tint-pos') || host.classList.contains('tint-neg')).toBe(false);
   });
 
@@ -41,6 +42,7 @@ describe('sb-metric-card tint (v181 §5)', () => {
     const { host, value } = render({ value: -3, tint: 'neutral', tone: 'pnl' });
     expect(['pos', 'neg', 'warn'].some((c) => value.classList.contains(c))).toBe(false);
     expect(host.classList.contains('tint-neg')).toBe(false);
+    expect(host.querySelector('sb-icon.glyph')).toBeNull();
   });
 
   it('never colours or tints the dash of a missing figure', () => {

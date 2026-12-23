@@ -12,17 +12,16 @@
   border: 1px solid currentColor;
   border-radius: var(--chip-radius);
   font-size: var(--text-chip);
-  font-weight: 650;
-  letter-spacing: 0.06em;
+  font-weight: 600;
   white-space: nowrap;
 }
 .shock-pill[data-label='SHOCK'] {
   color: var(--neg);
   background: var(--neg-soft);
 }
+/* v277 §1.2: RECOVERY is the calm after a shock and "VIX missing" a feed gap: context, so muted. SHOCK stays --neg. */
 .shock-pill[data-label='RECOVERY'] {
-  color: var(--warn);
-  background: var(--warn-soft);
+  color: var(--text-muted);
 }
 @include tablet-up {
   :host {

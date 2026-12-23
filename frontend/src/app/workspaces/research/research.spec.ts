@@ -159,7 +159,7 @@ describe('VERDICT_TONE', () => {
     expect(VERDICT_TONE['COST']).toBe('bad');
     expect(VERDICT_TONE['INCONCLUSIVE']).toBe('neutral');
     expect(VERDICT_TONE['PASS']).toBe('good');          // the existing entries are untouched
-    expect(VERDICT_TONE['SCREEN-UNDERPOWERED']).toBe('warn');
+    expect(VERDICT_TONE['SCREEN-UNDERPOWERED']).toBe('muted');
   });
 });
 

@@ -110,18 +110,16 @@ a:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* v80 D3 -- the one label style. Eleven files hand-built uppercase labels
- * with four different letter-spacings; this is the single definition every
- * component uses now and every workspace moves to in Migration. Weight 500
- * in --font-mono, which is Jost since v240 (a variable face: every weight
- * exists, nothing is synthesised). */
+/* v80 D3 -- the one label style, the single definition every component
+ * and workspace uses. v277 §1.3: normal case and no tracking, so a label
+ * reads as typed and an acronym is written in capitals in the template.
+ * Weight 500 in --font-mono, SB Desk Mono since v277 (static 400, 500
+ * and 600 faces: nothing is synthesised). */
 .sb-label {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-micro);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -154,8 +152,13 @@ a:hover {
  * `.stale` (a refetch failed over data still on screen, or a measured
  * "nothing to report yet") and `.error` (a hard first-load failure) were
  * each declared near-identically in five-plus workspace files before v54's
- * sb-async rollout started collapsing them into one definition here. */
-.stale { color: var(--warn); font-size: var(--text-table); }
+ * sb-async rollout started collapsing them into one definition here.
+ * v277 §1.2: `.stale` is an age, so it is muted. A failed refetch is a warning:
+ * `sb-async`'s retry bar announces it, and a figure with no `sb-async` of its
+ * own uses `.refetch-failed` (warning colour, and the `risk` glyph in the
+ * template). */
+.stale { color: var(--text-muted); font-size: var(--text-table); }
+.refetch-failed { margin: 0; color: var(--warn); font-size: var(--text-table); }
 .error { color: var(--neg); font-size: var(--text-table); }
 
 /* Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
@@ -226,9 +229,9 @@ a:hover {
  * `--register-pad`, since nothing needed a second gap value.
  *
  * `--register-label` is the CAPTION rung, not an eyebrow rung: MetricCard's
- * uppercase `.label` stays at `--text-micro` in both registers on purpose
+ * eyebrow `.label` stays at `--text-micro` in both registers on purpose
  * (an eyebrow must not grow), and only its `.sub` caption reads
- * `--register-label`. A workspace's own uppercase eyebrow text (a scan
+ * `--register-label`. A workspace's own eyebrow text (a scan
  * status, a group heading) should do the same — read `--text-micro`
  * directly, not this variable — because `--register-label` genuinely is
  * `--text-micro` in the instrument register (so the two are indistinguishable

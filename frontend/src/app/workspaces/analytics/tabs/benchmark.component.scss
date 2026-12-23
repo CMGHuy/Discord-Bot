@@ -61,7 +61,7 @@
 .stale {
   margin: 0;
   font-size: var(--text-chip);
-  color: var(--warn);
+  color: var(--text-muted);
 }
 .range {
   display: grid;
@@ -89,7 +89,6 @@
 .tile.bold {
   outline: 1px solid var(--accent);
   border-radius: var(--panel-radius);
-  --figure-weight: 700;
 }
 .strip-line,
 .exposure-caption,

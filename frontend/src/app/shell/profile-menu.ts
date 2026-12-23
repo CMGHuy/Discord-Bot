@@ -22,12 +22,12 @@ const DENSITY_OPTIONS: SegmentOption[] = [
   { value: 'comfortable', label: 'Comfortable' },
 ];
 
-/** The two grounds, in the order the control shows them: Dark blue first,
- *  since it is the default (spec v240 §1). The stored values stay
- *  `graphite` | `navy`; the labels are what a user reads. */
+/** The two grounds, in the order the control shows them: Trading desk first,
+ *  since it is the default (spec v277 §1.1). The stored values are
+ *  `desk` | `navy`; the labels are what a user reads. */
 const THEME_OPTIONS: SegmentOption[] = [
+  { value: 'desk', label: 'Trading desk' },
   { value: 'navy', label: 'Dark blue' },
-  { value: 'graphite', label: 'Black' },
 ];
 
 /**
@@ -47,7 +47,7 @@ const THEME_OPTIONS: SegmentOption[] = [
  * fine pointer; the note under it says so, because on a phone or tablet the
  * 44px touch rules win and the control would otherwise seem broken.
  *
- * Theme (spec v225) sits under Density: Black (Graphite) or Dark blue (Navy),
+ * Theme (specs v225, v277) sits under Density: Trading desk or Dark blue (Navy),
  * a per-browser choice the shell writes through `ThemeService`. Unlike
  * Density it changes every device, so it carries no note; on a phone it is
  * the only switch, because the bar button is tablet and desktop only.
@@ -161,15 +161,15 @@ export class ProfileMenu {
     this.densityChanged.emit(value === 'comfortable' ? 'comfortable' : 'dense');
   }
 
-  /** The current ground, owned by the shell's ThemeService (spec v225); Navy by default (v240). */
-  readonly theme = input<Theme>('navy');
+  /** The current ground, owned by the shell's ThemeService (spec v225); Trading desk by default (v277). */
+  readonly theme = input<Theme>('desk');
   readonly themeChanged = output<Theme>();
 
   protected readonly themeOptions = THEME_OPTIONS;
 
-  /** Validated, not trusted: anything but exactly 'graphite' is the default, Navy (v240). */
+  /** Validated, not trusted: anything but exactly 'navy' is the default, Trading desk (v277). */
   protected onTheme(value: string): void {
-    this.themeChanged.emit(value === 'graphite' ? 'graphite' : 'navy');
+    this.themeChanged.emit(value === 'navy' ? 'navy' : 'desk');
   }
 
   protected readonly open = signal(false);

@@ -357,3 +357,12 @@ describe('VoiceSettings voice, rate and Test voice (v227)', () => {
     expect(sourceCss).toMatch(/\.voice-controls > button\s*\{[^}]*align-self:\s*flex-end;/);
   });
 });
+
+describe('VoiceSettings slider (v277 §1.4)', () => {
+  it('draws both slider tracks with fully round ends', () => {
+    const css = componentCss('app/workspaces/system/voice-settings.ts');
+    const radii = [...css.matchAll(/-(?:webkit-slider-runnable|moz-range)-track\s*\{[^}]*border-radius:\s*([^;]+);/g)]
+      .map(([, radius]) => radius.trim());
+    expect(radii).toEqual(['var(--pill-radius)', 'var(--pill-radius)']);
+  });
+});

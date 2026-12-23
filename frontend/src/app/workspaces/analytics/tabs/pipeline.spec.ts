@@ -12,7 +12,7 @@ describe('PipelineTab', () => {
     const fixture = TestBed.createComponent(PipelineTab); fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('sb-histogram')).toHaveLength(3);
-    expect(el.textContent).toContain('all-time');
+    expect(el.textContent).toContain('All-time');
     expect(el.textContent).toContain('Posted');
   });
 

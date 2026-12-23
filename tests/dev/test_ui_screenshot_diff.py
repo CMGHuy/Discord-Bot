@@ -69,6 +69,22 @@ def test_the_plan_covers_every_width_theme_and_variant():
     _assert_states_are_well_formed(plan["states"])
 
 
+def test_the_themes_are_trading_desk_then_dark_blue():
+    # v277 §1.1: the SPA stores desk or navy; --record-har shoots THEMES[0] only.
+    assert sh.THEMES == ("desk", "navy")
+    shots = sh.shot_matrix(sh.load_plan())
+    assert {s.theme for s in shots} == {"desk", "navy"}
+    assert all("-graphite-" not in sh.shot_name(s) for s in shots)
+
+
+def test_prepare_seeds_the_shot_theme_and_density_before_any_page_script():
+    scripts = []
+    ctx = SimpleNamespace(route_from_har=lambda *a, **k: None, route=lambda *a, **k: None,
+                          add_init_script=lambda script: scripts.append(script))
+    sh._prepare(ctx, sh.Shot("/dashboard", 390, "desk", "comfortable", None), {}, "http://localhost:1234", False)
+    assert scripts == ["localStorage.setItem('ui.theme','desk');localStorage.setItem('ui.density','comfortable');"]
+
+
 def test_the_plan_shoots_the_guide_at_its_own_destination():
     """v274 A3: Guide left Insights; its old path is a client redirect, not a page."""
     plan = sh.load_plan()
