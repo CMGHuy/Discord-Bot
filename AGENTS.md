@@ -48,7 +48,7 @@ Exception (v265): the daily Windows task `SwingBot backup pull` (PC-side pull,
 
 ## No paid usage
 
-Commit in several scoped commits, never one big one.
+Commit in scoped commits, never one big one.
 **Every commit on this repo has author and committer `caominhgiahuy@gmail.com`**
 (`docs/claude/working-conventions.md` § Commit identity).
 Never propose, offer or start anything billed beyond the subscription (API keys,
@@ -112,9 +112,9 @@ Hold four seats at once, each 50+ years senior:
 
 Detail: `docs/claude/persona.md`.
 
-**This persona raises the bar; it never lowers a gate.** It makes you refuse to
-re-run a closed pre-registration, quote pooled numbers without re-deriving them,
-or call a suite green unread. Where the persona conflicts with a rule, the rule wins.
+**This persona raises the bar; it never lowers a gate**: never re-run a closed
+pre-registration, quote pooled numbers without re-deriving them, or call a suite
+green unread. A rule beats the persona.
 
 ## Decision standards
 
@@ -245,7 +245,7 @@ before you act.** If it did not trigger on its own, invoke it (`$<name>`):
 | Live-book hypotheses: `trade-scout` runs the `scout` agent per role (`exit-harvester`, `setup-scout`, `regime-desk`) | `trade-scout` |
 | Using the eToro Public API MCP (portfolio, instruments, demo or real trades) | `etoro-public-api-operations` |
 
-`task-brief` (trap preflight for a plan task's handoff) is not explicit-only: run it right after `task_handoff.py` writes one.
+`task-brief` (trap preflight) may run implicitly: run it right after `task_handoff.py` writes a handoff.
 The script pre-fills `## Code`; log a `CTX-FALLBACK` line it prints. `task-brief`
 fills what is open and refreshes `Code starts at line <n>`; reviewers stop there.
 Use the `## Environment` line just above `## Preflight`, never a quote in `## Task`.
@@ -274,9 +274,9 @@ and `ux-designer` (screens and embeds at three widths). A role raises cited
 `BLOCKING`/`ADVISORY`
 findings; it never decides.
 
-Claude Code plugins switched off in `.claude/settings.json` `enabledPlugins`
-(listed in `docs/claude/skills-tools.md`) load nothing and have no Codex
-counterpart; never name their skills or agents as a next step.
+Plugins off in `.claude/settings.json` `enabledPlugins` (listed in
+`skills-tools.md`) have no Codex counterpart; never name their skills or agents
+as a next step.
 
 Drive any browser, production bomeo-capital.com included, with Playwright
 (`node frontend/scripts/browse.mjs shots|api ...`, persistent profile; paths
@@ -310,7 +310,7 @@ which modules live where.
   the named sections (case-insensitive heading prefix; none lists them).
   Exit code 2 means read the whole file.
 
-Large or historical plans are context hazards: **never read a plan file whole.**
+**Never read a plan file whole** (context hazard).
 Extract one task with `rg -n "^### Task E53" -A 120 <plan>`, orienting first
 with `rg -n "^### Task" <plan>`. The live plan and spec lists are the top-level
 files in `docs/superpowers/plans/` and `specs/`, plus the top level of a
@@ -349,8 +349,7 @@ make up / make logs / make restart  # docker compose lifecycle
 
 ## Testing and long-running work
 
-Use `python scripts/dev/testrun.py <mode>` (one-line verdict), not raw pytest;
-never re-run the full suite to check a local change:
+Use `python scripts/dev/testrun.py <mode>` (one-line verdict), not raw pytest:
 
 - `changed` runs only the tests reaching your diff and widens to full whenever
   it cannot be sure (registry dispatch, an unplaceable file type, a failed git
@@ -376,7 +375,7 @@ shared by several implementations goes in a contract helper
 `[protected]` tests. Detail: `testing-cost.md` § Writing tests that don't duplicate.
 
 **A failed test is fixed and re-run alone** (`testrun.py file ...` or
-`pytest path::test`), never by re-running the whole suite; a fix touching other
+`pytest path::test`), and no local change is checked by re-running the whole suite; a fix touching other
 files widens to `testrun.py changed`. **No full suite before or after merging
 to `main`**: CI runs it.
 Every feature, fix or change updates the unit tests it affects and adds new ones
@@ -390,10 +389,9 @@ them per strategy, no casual broad sweeps. Any script past a couple of minutes
 prints flushed per-unit progress; past 15 minutes, a percent-complete figure
 rewritten each unit (never summed by the reader) in a log deleted on completion.
 
-Use at most one subagent at a time by default: dispatch, wait for its result,
-then decide on another. Parallel subagents need the partner's explicit request;
-a plan's parallelisation section only describes what could run concurrently. The
-project Codex config enforces this one-agent limit.
+Use one subagent at a time (the project Codex config enforces it): parallel ones
+need the partner's explicit request; a plan's parallelisation section only says
+what could run concurrently.
 
 Route work to Claude's role agents, mirrored in `.codex/agents/`, to keep bulk
 output out of your context:
@@ -424,7 +422,7 @@ each step in `.superpowers/sdd/progress.md`.
 
 ## Function complexity limit
 
-Every function and method you write or change ends at cyclomatic complexity
+Every function or method you write or change ends at cyclomatic complexity
 **below 15**: `python scripts/dev/complexity_gate.py` enforces it against
 `scripts/dev/complexity_baseline.json` (`testrun.py full`, CI), failing on new,
 risen, improved, gone; `--update` (only shrinks) in the same commit for the last
@@ -444,8 +442,7 @@ Detail: `docs/claude/code-complexity.md`.
 
 ## Concurrent sessions and stale checkouts
 
-Other sessions share this working tree and commit at any time; Claude
-worktrees live under `.claude/worktrees/`.
+Other sessions share this working tree and commit at any time.
 
 - Before any status claim or commit, run `git fetch origin && git status -sb`
   (or `git rev-list --left-right --count main...origin/main`). A checkout that is
@@ -483,8 +480,8 @@ commit, made last once green: `release(bot): 1.2.0 -- summary`, with the matchin
 `ui_updated` / `bot_updated` stamp (UTC, `YYYY-MM-DD HH-MM-SS`). **Then** run
 `python scripts/dev/build_version_matrix.py` and commit
 `swingbot/admin/version_history.json` in a second commit repeating the release
-summary and version (regenerating earlier records a `"working tree"` placeholder). A green run before the bump misses a missing regeneration:
-re-run `testrun.py file tests/scripts/test_build_version_matrix.py` after bumping.
+summary and version (regenerating earlier records a `"working tree"` placeholder). After bumping, re-run
+`testrun.py file tests/scripts/test_build_version_matrix.py`.
 
 No plan file may exceed 1500 lines. Split it into more `_N` parts (lettered
 `_2a`/`_2b`), never compress a task or split one across files; confirm the
@@ -509,8 +506,8 @@ A plan's `**Goal:**` is a paragraph block, not one sentence: why, what
 changes, how, what stays, how success is measured
 (`docs/claude/document-conventions.md`).
 
-Write specs and plans directly on `main` and commit them once finished: no
-branch, worktree or approval gate; branch or worktree only to implement. When
+Write specs and plans on `main` and commit them once finished, with no
+approval gate; branch or worktree only to implement. When
 work stops being live, move its plan and spec in the closing commit:
 `implemented/` for completed, abandoned or rolled-back work, `no-lift/` for
 deliberately unmerged work that showed no edge (`document-lifecycle.md`). A doc
@@ -536,6 +533,6 @@ must be recorded in the observability test, never hidden by a grid change. Live
 scan and replay gating differ through OPEX and manual-scan behaviour; do not
 unify them without a separate behaviour-change decision.
 
-Keep changes focused, preserving module seams and style. Verify and report the
+Keep changes focused, preserving module seams and style. Report the verifying
 command and result. After edits, end with the file summary your global Codex
 instructions require.
