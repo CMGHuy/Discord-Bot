@@ -172,6 +172,7 @@ Sequential edges and why:
 - Controller notes carried: `deliver_lifecycle_tick` counts gain a `reheld` key (V273-5); `MAX_ALERTS_PER_SCAN` / `ap.posted` / `sink.posted` accounting moves to the first fill (V273-3 + V273-13); the report never reads the shadow file (V273-14).
 - 2026-12-21, controller (V273-16): the release was already made on `main` (bot 2.26.0, commits c1b3530c6 and 2d7fd1f1b, guide re-stamp 29ef8f69c); `/close-out` must not bump again. Production runs both v273 switches at their `off` default (neither is in `.env`) and `ALERT_EARLY_POST=on` (live config read `on off off 120 1` on 2026-12-21), so V273-17's precondition holds.
 - 2026-12-23, **V273-17 verdict (session 2026-12-22): FAIL.** Simple p50/p90 37.1 / 41.7 s against 15 / 30 s; fallback 0 of 13; scan p50 -33.4 % vs 12-18; duplicates and `level_mismatch` 0; stored-plan/paper-trade query not run. `ALERT_SIMPLE_FIRST` is `off` in production since 2026-12-23 17:30 UTC (partner-confirmed; 0 pending-full rows). V273-18 waits for the partner's decision.
+- 2026-12-23, after the FAIL: on branch `2026-12-15-v273-simple-first-alerts`, the track-record reads and the intraday check now run after the simple alert is stored, and early alerts log `early timing <TICKER>: ...` (both switch positions; `alert_timing.py`). Not merged or deployed. Next: merge, release, read one session of timing lines, then decide on the first segment and on repeating V273-17.
 
 ## Task ledger
 
