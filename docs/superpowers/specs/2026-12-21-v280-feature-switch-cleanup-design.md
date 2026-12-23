@@ -104,9 +104,10 @@ which is a live selector: the Tuning page offers both sources, live badges are p
 rows, and `BACKTEST_CACHE_DIR` forces yfinance.
 
 **`PLAN_ENGINE_V2` keeps its failure path.** With the engine on, an exception while building a v2 plan
-leaves `plan_v2=None`, and the alert still posts with the scenario's own numbers and without the issue-time
-heat gate. That is today's behaviour, so G5 keeps it: the display fallback for `plan is None` stays and a
-test pins it. Whether such an alert should be dropped is a risk decision of its own (§ Follow-ups).
+leaves `plan_v2=None`. When the item is then rebuilt at a confirmed price, `rebuild._rejection` drops it if
+the plan still cannot be built. When the price is unconfirmed or the item is not rebuilt, the alert still
+posts with the scenario's own numbers and without the issue-time heat gate. That is today's behaviour, so
+G5 keeps both halves: the display fallback for `plan is None` stays and a test pins each half. Whether such an alert should be dropped is a risk decision of its own (§ Follow-ups).
 
 ## Non-goals and anti-goals
 
@@ -160,8 +161,8 @@ test pins it. Whether such an alert should be dropped is a risk decision of its 
 - Separate from this spec: the weekly `history_store` check failed on 2026-12-20 with 1149 unexplained gaps.
 - `AVWAP_LEVELS_ENABLED`: on in code and backtests, off in production. Closing the gap either way needs its
   own change (backtest comparability, or a change to live alerts).
-- An alert whose v2 plan failed to build posts with legacy numbers and skips the heat gate. Decide whether
-  to drop it.
+- An alert whose v2 plan failed to build, and whose price is unconfirmed or was not rebuilt, posts with
+  legacy numbers and skips the heat gate. Decide whether to drop it.
 
 ## Panel review
 
