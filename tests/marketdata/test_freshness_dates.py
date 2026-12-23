@@ -94,3 +94,36 @@ def test_verdict_ignores_bars_after_as_of_truncation_invariant():
         for us in (True, False):
             assert fd.frame_is_stale(cut, day, us_listed=us) == fd.frame_is_stale(full, day, us_listed=us), (day, us)
     assert fd.frame_is_stale(full, dt.date(2026, 1, 16), us_listed=True)   # the gap is seen, not the future bars
+
+
+# --- missing sessions: a hole inside the history -----------------------------------
+
+def test_a_forming_bar_after_a_held_day_does_not_hide_the_hole():
+    # QCOM 2026-12-22: history to Fri 11 Dec, then today's forming bar
+    frame = _frame("2026-12-10", "2026-12-11", "2026-12-22")
+    as_of = dt.datetime(2026, 12, 22, 15, 0, tzinfo=dt.timezone.utc)
+    assert fd.stale_dates("QCOM", frame, as_of) is None                 # the last bar looks fresh
+    assert fd.missing_sessions("QCOM", frame, as_of) == [dt.date(2026, 12, d) for d in (14, 15, 16, 17, 18, 21)]
+
+
+def test_holidays_weekends_and_today_are_not_missing():
+    assert fd.missing_sessions("AAPL", _frame("2026-01-15", "2026-01-16"), TUE_AFTER_MLK) == []
+
+
+def test_sessions_before_the_first_bar_or_the_lookback_are_not_missing():
+    assert fd.missing_sessions("NEW", _frame("2026-01-16"), TUE_AFTER_MLK) == []
+    old = pd.bdate_range("2025-10-01", "2026-01-16")
+    frame = _frame(*[d for d in old if d != pd.Timestamp("2025-10-15")])
+    assert fd.missing_sessions("AAPL", frame, TUE_AFTER_MLK) == []
+
+
+def test_non_us_empty_and_out_of_calendar_frames_have_no_missing_sessions():
+    holed = _frame("2026-01-12", "2026-01-16")
+    assert fd.missing_sessions("SAP.DE", holed, TUE_AFTER_MLK) == []
+    assert fd.missing_sessions("AAPL", None, TUE_AFTER_MLK) == []
+    assert fd.missing_sessions("AAPL", holed, dt.date(2035, 6, 5)) == []
+    assert fd.missing_sessions("AAPL", holed, TUE_AFTER_MLK) == [dt.date(2026, 1, d) for d in (13, 14, 15)]
+
+
+def test_bars_after_as_of_are_ignored():
+    assert fd.missing_sessions("AAPL", _frame("2026-01-15", "2026-01-21"), TUE_AFTER_MLK) == [FRI]

@@ -112,6 +112,7 @@ def _quiet_tick_env(monkeypatch):
     monkeypatch.setattr(loops_mod, "_post_cooldown_note", _noop)
     monkeypatch.setattr(loops_mod.ops_watch, "check_provider_health", _noop)
     monkeypatch.setattr(loops_mod.ops_watch, "check_stale_frames", _noop)
+    monkeypatch.setattr(loops_mod.ops_watch, "check_missing_days", _noop)
     monkeypatch.setattr(loops_mod.book_status, "post_book_status", _noop)
     monkeypatch.setattr(scan_engine, "run_scan", fake_run_scan, raising=False)
     return hb, posted

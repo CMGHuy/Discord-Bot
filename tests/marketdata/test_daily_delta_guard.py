@@ -25,6 +25,8 @@ def env(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(config, "ALPACA_ANCHOR_DATE", "2026-01-05")
     monkeypatch.setattr(config, "MARKETDATA_LAYER", "off")
+    monkeypatch.setattr(dd, "_yf_frames", lambda tickers, **kw: {})      # Yahoo has no answer
+    dd._second_opinions.clear()
     data_store.clear_normalized_frame_cache()
 
 
@@ -226,4 +228,69 @@ def test_a_counter_failure_never_blocks_the_write(bins, monkeypatch):
     bins({"AAPL": _set(_week(), "02:00", D2, High=105.0)})
     fresh = _frame({D1: FLAT_GUARD, D2: {**FLAT_GUARD, "High": 105.0}, D3: FLAT_GUARD})
     dd.write_daily("AAPL", fresh, basis=dd.BASIS_ALPACA, full=False, now=NOW)
+    assert _days(_cached()) == [D1]
+
+
+#: --- the second opinion and the refill after a false hold ----------------------------------
+LEAK = {**FLAT_GUARD, "High": 105.0}
+
+
+def _yahoo(monkeypatch, answer):
+    calls = []
+
+    def frames(tickers, **kwargs):
+        calls.append((tuple(tickers), kwargs["start"], kwargs["end"]))
+        return answer
+    monkeypatch.setattr(dd, "_yf_frames", frames)
+    return calls
+
+
+def _write_leak(now=NOW):
+    return dd.write_daily("AAPL", _frame({D1: FLAT_GUARD, D2: LEAK, D3: FLAT_GUARD}),
+                          basis=dd.BASIS_ALPACA, full=False, now=now)
+
+
+def test_yahoo_agreeing_releases_the_bar_and_the_held_days_fill_in(bins, repo, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger=GUARD_LOG)
+    _seed({D1: FLAT_GUARD})
+    bins({"AAPL": _set(_week(), "02:00", D2, High=105.0)})
+    _write_leak()
+    assert _days(_cached()) == [D1]                                    # held: Yahoo is silent
+    dd._second_opinions.clear()                                        # the retry window has passed
+    calls = _yahoo(monkeypatch, {"AAPL": _frame({D2: LEAK}, source="yfinance")})
+    _write_leak()
+    assert _days(_cached()) == [D1, D2, D3]                            # no day is left behind
+    assert _cached().loc[pd.Timestamp(D2), "High"] == 105.0
+    assert calls == [(("AAPL",), "2026-10-14", "2026-10-15")]
+    assert (logging.INFO, "rth_guard confirmed AAPL 2026-10-14 High (second provider agrees, bar kept)") in _lines(caplog)
+    assert repo.calls == [("held", 1)]                                 # only the first write counted
+
+
+def test_yahoo_disagreeing_keeps_the_hold_and_is_asked_once_per_window(bins, repo, monkeypatch):
+    _seed({D1: FLAT_GUARD})
+    bins({"AAPL": _set(_week(), "02:00", D2, High=105.0)})
+    calls = _yahoo(monkeypatch, {"AAPL": _frame({D2: FLAT_GUARD}, source="yfinance")})
+    _write_leak()
+    _write_leak()
+    assert _days(_cached()) == [D1] and len(calls) == 1
+
+
+def test_an_agreeing_cached_yahoo_bar_needs_no_download(bins, repo, monkeypatch):
+    _seed({D1: FLAT_GUARD})
+    data_store.atomic_write_csv(_frame({D2: LEAK}, source="yfinance"), dd.cache_file("AAPL", dd.BASIS_YF))
+    before = open(dd.cache_file("AAPL", dd.BASIS_YF), "rb").read()
+    bins({"AAPL": _set(_week(), "02:00", D2, High=105.0)})
+    calls = _yahoo(monkeypatch, {})
+    _write_leak()
+    assert _days(_cached()) == [D1, D2, D3] and calls == []
+    assert open(dd.cache_file("AAPL", dd.BASIS_YF), "rb").read() == before     # compared, never written
+
+
+def test_a_failing_second_opinion_keeps_the_hold(bins, repo, monkeypatch):
+    def boom(tickers, **kwargs):
+        raise dd.yf_safe.BudgetDeferred("budget")
+    monkeypatch.setattr(dd, "_yf_frames", boom)
+    _seed({D1: FLAT_GUARD})
+    bins({"AAPL": _set(_week(), "02:00", D2, High=105.0)})
+    _write_leak()
     assert _days(_cached()) == [D1]

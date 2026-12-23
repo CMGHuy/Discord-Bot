@@ -831,7 +831,8 @@ a behaviour change, never a fixture to refresh.
 - **A stale skip is not a data-quality failure.** It never feeds the E47
   `data_fail_frac` kill switch. Its one alarm is the ops notice
   (`ops_watch.check_stale_frames`, two scans above `STALE_FRAME_ALERT_PCT`).
-  Open trades on the ticker are still monitored.
+  Open trades on the ticker are still monitored. That notice needs a share of
+  the whole list; a few stuck tickers are named by the missing-days notice.
 - **`data_refresh.is_stale(date_check=True)`** reads one CSV tail line for
   daily files only. The admin watchlist keeps `date_check=False`, so a page
   view never reads a tail and never fetches. After 3 empty replies in a row on
@@ -887,8 +888,26 @@ still call the night `closed`.
   "fix" unexplained volume by tightening the check: it is the SIP basis. A
   held field (`rth_guard mismatch ...`, WARNING, `rth_guard_mismatches`) is
   the real signal.
-- **A held bar holds every later bar of its write**, so the cache never gains
-  a hole; a held rewrite keeps the whole cached frame. The day's own
+- **"The night traded past it" is not a leak (2026-12-22).** Until then a High
+  or Low was held when an overnight print merely reached beyond it. That held
+  correct bars for EBAY, HIMS and QCOM (2026-12-14; Yahoo agreed). Now a High or Low is held only
+  when it **equals** the night's own extreme, and any would-be hold is first
+  compared with Yahoo's bar (`daily_delta._yahoo_agrees`: the cached yfinance
+  bar, then one download per 30 minutes). Agreement on every held field keeps
+  the bar (`rth_guard confirmed ...`, INFO). The Yahoo bar is compared, never
+  written to the Alpaca cache. Known limit: a partial leak that stops short of
+  the night's extreme reads as unexplained.
+- **Yahoo is no independent witness for Volume.** MSTR (2026-12-07, -15, -21):
+  Yahoo's volume equals the 04:00-20:00 sum plus the night's, within 0.6 %, so
+  both providers seem to count overnight trades. Agreement releases such a bar
+  on purpose: about 5-8 % more volume costs less than a history frozen for days.
+- **A held bar holds every later bar of its write**, so the *cache* never gains
+  a hole, but the frame the scan gets does: `_with_forming` adds today's bar
+  after the held day, and a last-bar check then calls it fresh. The scan guard
+  therefore also checks `freshness_dates.missing_sessions` (US listings, last
+  20 sessions) and skips new signals; `ops_watch.check_missing_days` posts once
+  per ticker from two missing sessions on. The held days fill in by themselves
+  once the bar is released. A held rewrite keeps the whole cached frame. The day's own
   20:00-24:00 bins do not exist at a 16:16 write, so an evening leak into a
   written bar is caught only when a later refetch changes that bar.
 - **Three daily caches now, one basis each.** `market_data/daily_alpaca_rth/`

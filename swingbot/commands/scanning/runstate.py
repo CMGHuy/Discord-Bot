@@ -143,6 +143,15 @@ def set_stale_frame_alert_active(active: bool) -> None:
     _update_heartbeat({"stale_frame_alert_active": bool(active)})
 
 
+def get_missing_days_warned() -> list[str]:
+    """The tickers whose missing-days notice is open (ops_watch.check_missing_days)."""
+    return list(_read_heartbeat().get("missing_days_warned") or [])
+
+
+def set_missing_days_warned(tickers: list[str]) -> None:
+    _update_heartbeat({"missing_days_warned": sorted(tickers)})
+
+
 def last_success_iso() -> str | None:
     return _read_heartbeat().get("last_success")
 

@@ -138,9 +138,27 @@ def _stale_tickers(tickers: list, frames: dict, today: dt.date) -> list[str] | N
     return sorted(t for t in tickers if freshness_dates.stale_dates(t, frames.get(t), today))
 
 
+#: A ticker is named in `missing_days` from this many missing sessions on: one can
+#: be a late provider, two means the bar was still refused a session later.
+MISSING_DAYS_WARN_SESSIONS = 2
+
+
+def _missing_days(tickers: list, frames: dict, today: dt.date) -> dict[str, str] | None:
+    """{ticker: first missing session} for the tickers whose daily history misses
+    MISSING_DAYS_WARN_SESSIONS or more; None when the calendar cannot say."""
+    if freshness_dates.expected_session(today) is None:
+        return None
+    out = {}
+    for ticker in sorted(tickers):
+        missing = freshness_dates.missing_sessions(ticker, frames.get(ticker), today)
+        if len(missing) >= MISSING_DAYS_WARN_SESSIONS:
+            out[ticker] = missing[0].isoformat()
+    return out
+
+
 def provider_health(tickers: list, frames: dict, data_sources: dict | None,
                     price_sources: dict | None, today: dt.date) -> dict:
-    """v148 O4: one scan's provider degradation, six telemetry-row fields.
+    """v148 O4: one scan's provider degradation, seven telemetry-row fields.
 
     `today` is the ET market date (``market_today()``), never
     ``date.today()``. `frames` is the scan's ticker -> frame dict, whose
@@ -157,6 +175,8 @@ def provider_health(tickers: list, frames: dict, data_sources: dict | None,
       contain (`freshness_dates`, § 0 of v271); `stale_frame_tickers` names
       them; the stale-frame ops notice (v271) reads both. None / [] when the
       calendar cannot say.
+    - ``missing_days``: :func:`_missing_days`, read by the missing-days ops
+      notice (`ops_watch.check_missing_days`).
     """
     rate = fallback_rate([d for d in (data_sources, price_sources) if isinstance(d, dict)])
     old = old_print_rate(price_sources)
@@ -169,4 +189,5 @@ def provider_health(tickers: list, frames: dict, data_sources: dict | None,
         "empty_rate": round(empty / len(tickers), 4) if tickers else None,
         "stale_symbols": None if stale is None else len(stale),
         "stale_frame_tickers": stale or [],
+        "missing_days": _missing_days(tickers, frames, today),
     }
