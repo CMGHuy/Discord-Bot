@@ -7,7 +7,7 @@
 **Screen:** exempt (integrity)
 **Spec:** [2026-12-16-v277-trading-desk-design-system-design.md](../specs/2026-12-16-v277-trading-desk-design-system-design.md) (release 2 only: §2.1–§2.6 and the release-2 items of Testing and acceptance, Risks and Rollback; the spec's "Brief-time corrections, release 2 (2026-12-21)" wins over §2 where they differ)
 **Brief:** `.superpowers/briefs/2026-12-16-v277-trading-desk-2-controls.md` (gathered against `90e041610`; its §7 lists the release-1 outputs this plan consumes)
-**Release 1:** [2026-12-16-v277-trading-desk-1-look_0-index.md](2026-12-16-v277-trading-desk-1-look_0-index.md) (V277-1..V277-17); this plan starts at V277-18
+**Release 1:** [2026-12-16-v277-trading-desk-1-look_0-index.md](implemented/2026-12-16-v277-trading-desk-1-look_0-index.md) (V277-1..V277-17); this plan starts at V277-18
 
 ## Goal
 
