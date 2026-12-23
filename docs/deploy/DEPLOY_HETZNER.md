@@ -1100,7 +1100,7 @@ and Alpaca allows one stream socket per account.
 
 | Flag | Default | Production value | Set |
 |---|---|---|---|
-| `ALERT_SIMPLE_FIRST` | `off` | `on` | 2026-12-21 15:19 UTC, V273-17 (judged session 2026-12-22) |
+| `ALERT_SIMPLE_FIRST` | `off` | `off` | 2026-12-23 17:30 UTC, V273-17 FAIL (on from 2026-12-21 15:19 UTC) |
 | `CHART_RENDER_PROCESS` | `off` | `off` | with the v273 release (V273-16) |
 | `ALERT_FULL_HOLD_S` | `120` | default, never set in `.env` | — |
 | `CHART_RENDER_TIMEOUT_S` | `20` | default, never set in `.env` | — |

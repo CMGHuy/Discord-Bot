@@ -393,3 +393,6 @@ partner. 12-18 is the comparison day because the switch went on during the 12-21
 recorded stages do not cover that phase, so this report does not show where the time goes.
 The scan-duration drop is not attributed to v273: other releases landed between 12-18 and 12-22.
 The stored-plan and paper-trade query and the log count were not run; they cannot change a FAIL.
+
+Switched back `off` 2026-12-23 17:30 UTC (partner-confirmed), read back `on off off`; 0 alert rows
+waiting for their full part afterwards.
