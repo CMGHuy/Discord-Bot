@@ -368,4 +368,28 @@ returned CLEAN.
 
 ## Results
 
-_Filled after each switch-on session._
+### Rollout step 2: `ALERT_SIMPLE_FIRST=on`, 2026-12-22 (V273-17)
+
+Switch on 2026-12-21 15:19 UTC (mirror commit ec3446c38), NY session 2026-12-22, bot 2.26.0.
+`ALERT_FULL_HOLD_S` 120 (read 2026-12-21); `SCAN_WORKERS` 1; worker RSS n/a (`CHART_RENDER_PROCESS=off`).
+Read 2026-12-23 with `early_post_report.py --date 2026-12-22 --previous 2026-12-18`, run by the
+partner. 12-18 is the comparison day because the switch went on during the 12-21 session.
+
+| Measure | Value | Target | Result |
+|---|---|---|---|
+| `simple_signal_to_post_s` p50 / p90 (n) | 37.1 s / 41.7 s (13) | p50 <= 15 s and p90 <= 30 s (rule 1) | FAIL |
+| `signal_to_post_s` p50 / p90 (n) | 49.7 s / 60.8 s (13) | p50 <= 30 s (rule 2, judged in V273-18) | - |
+| Open window 09:30-10:00 ET: simple p50 (n); full p50 (n) | 38.7 s (3); 49.7 s (3) | reported, not judged | - |
+| Stage p50s: render_queue / render / render_pickle / embed / simple_to_full | n/a / 6.5 / n/a / 4.7 / 9.7 s | reported | - |
+| Posted without stored plan; without paper trade | not read | 0; 0 (rule 3) | not read |
+| Two simple posts for one key; `level_mismatch` | 0; 0 | 0; 0 (rule 3) | PASS |
+| Fallback posts | 0 of 13 (0.0 %) | <= 5 % (rule 4) | PASS |
+| Scan duration p50 against 2026-12-18 | 72.8 s vs 109.3 s (-33.4 %) | <= +10 % (rule 5) | PASS |
+| Clamped clocks | 0 | reported | - |
+| Finisher / simple-phase log lines | not read | 0 expected | - |
+
+**Verdict: FAIL.** Rule 1 missed by 22.1 s at p50 and 11.7 s at p90. The open-window simple p50
+(38.7 s, n=3) was close to the session's 37.1 s. The simple clock starts at `analysed_at`, and the
+recorded stages do not cover that phase, so this report does not show where the time goes.
+The scan-duration drop is not attributed to v273: other releases landed between 12-18 and 12-22.
+The stored-plan and paper-trade query and the log count were not run; they cannot change a FAIL.
