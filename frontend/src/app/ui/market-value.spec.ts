@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MarketStatus } from '../api/models';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { CLOCK } from './clock';
-import { componentCss } from './testing/component-css';
+import { componentCss, ruleBody } from './testing/component-css';
 import { MarketValue, errorIsCurrent } from './market-value';
 
 const NOW = Date.parse('2026-10-30T15:00:00Z'); // a Friday, regular hours
@@ -17,7 +17,7 @@ const regular: MarketStatus = {
 
 @Component({
   imports: [MarketValue],
-  template: `<sb-market-value [errorOnly]="eo" [asOf]="a" [refreshing]="r" [error]="e" [errorAt]="errAt" [kind]="kind" [computedAt]="computedAt" [staleInputs]="staleInputs">187.42</sb-market-value>`,
+  template: `<sb-market-value [errorOnly]="eo" [asOf]="a" [refreshing]="r" [error]="e" [errorAt]="errAt" [kind]="kind" [computedAt]="computedAt" [staleInputs]="staleInputs" [stale]="stale" [ageWhenFresh]="awf">187.42</sb-market-value>`,
 })
 class Host {
   a: string | null = ago(12);
@@ -28,6 +28,8 @@ class Host {
   kind: 'price' | 'snapshot' = 'price';
   computedAt: string | null = null;
   staleInputs = false;
+  stale = false;
+  awf = true;
 }
 
 describe('sb-market-value (v201)', () => {
@@ -198,22 +200,6 @@ describe('sb-market-value (v201)', () => {
     expect(el.querySelector('.mv')?.getAttribute('data-tone')).toBe('stale');
   });
 
-  it('v277: a price past the server limit says stale with the warning glyph', () => {
-    const el = render({ a: ago(180) });
-    expect(el.querySelector('.mv-stale')?.textContent?.trim()).toBe('stale');
-    expect(el.querySelector('.mv-stale sb-icon.glyph')).not.toBeNull();
-    expect(el.querySelector('.mv-age')?.textContent?.trim()).toBe('Old price, 3m');
-    expect(componentCss('app/ui/market-value.ts')).toMatch(/\.mv-stale \{[^}]*color: var\(--warn\)/);
-  });
-
-  it('v277: an ordinary age, a stale snapshot and an off-hours price carry no stale cue', () => {
-    expect(render({ a: ago(12) }).querySelector('.mv-stale')).toBeNull();
-    expect(render({ a: ago(119) }).querySelector('.mv-stale')).toBeNull();
-    expect(render({ kind: 'snapshot', a: '2026-10-28', computedAt: ago(840) }).querySelector('.mv-stale')).toBeNull();
-    status.set({ ...regular, session: 'extended' });
-    expect(render({ a: ago(840) }).querySelector('.mv-stale')).toBeNull();
-  });
-
   it('shows the age and value of a fresh snapshot with a date-only input', () => {
     const el = render({ kind: 'snapshot', a: '2026-10-28', computedAt: ago(180) });
     expect(el.querySelector('.mv')?.getAttribute('data-tone')).toBe('fresh');
@@ -238,6 +224,78 @@ describe('sb-market-value (v201)', () => {
     clock.set(NOW + 60_000);
     f.detectChanges();
     expect((f.nativeElement as HTMLElement).querySelector('.mv-age')?.textContent?.trim()).toBe('1 min ago');
+  });
+
+  const glyph = (el: HTMLElement) => el.querySelector('.mv-age.price-old sb-icon.glyph[name="risk"]');
+  const age = (el: HTMLElement) => el.querySelector('.mv-age')?.textContent?.trim() ?? null;
+
+  it('an old price leads its words with the warning glyph (v277 correction 4)', () => {
+    const el = render({ a: ago(180) });
+    expect(glyph(el)).not.toBeNull();
+    expect(age(el)).toBe('Old price, 3m');
+    expect(el.querySelectorAll('sb-icon').length).toBe(1);
+  });
+
+  it('a fresh price, and a stale snapshot, draw no glyph', () => {
+    expect(render().querySelector('sb-icon')).toBeNull();
+    expect(render({ a: ago(119) }).querySelector('sb-icon')).toBeNull();
+    const snap = render({ kind: 'snapshot', a: '2026-10-28', computedAt: ago(840), staleInputs: true });
+    expect(snap.querySelector('.mv')?.getAttribute('data-tone')).toBe('stale');
+    expect(snap.querySelector('sb-icon')).toBeNull();
+  });
+
+  it('an off-hours status without a phase reads closed and draws no glyph', () => {
+    status.set({ ...regular, session: 'extended' });
+    expect(render({ a: ago(840) }).querySelector('sb-icon')).toBeNull();
+  });
+
+  it('the server flag makes a fresh-aged price old', () => {
+    const el = render({ stale: true });
+    expect(glyph(el)).not.toBeNull();
+    expect(age(el)).toBe('Old price, 12s');
+  });
+
+  it('an old price keeps its glyph beside a refresh error', () => {
+    const el = render({ a: ago(840), e: 'no quote', errAt: ago(30) });
+    expect(el.querySelector('.mv')?.getAttribute('data-tone')).toBe('failed');
+    expect(glyph(el)).not.toBeNull();
+    expect(err(el)).not.toBeNull();
+  });
+
+  it('ageWhenFresh=false hides only a fresh regular age: the figure alone (v277 §2.4)', () => {
+    const fresh = render({ awf: false });
+    expect(fresh.textContent).toContain('187.42');
+    expect(fresh.querySelector('.mv-age')).toBeNull();
+    expect((fresh.querySelector('sb-market-value') as HTMLElement).classList).not.toContain('mv-empty');
+    expect(age(render({ awf: false, a: ago(180) }))).toBe('Old price, 3m');
+  });
+
+  it('ageWhenFresh=false still shows the grey session age off-hours, and the glyph when old', () => {
+    status.set({ ...regular, session: 'extended', phase: 'premarket' });
+    expect(age(render({ awf: false, a: ago(30) }))).toBe('pre-market · last trade 30 s ago');
+    expect(glyph(render({ awf: false, a: ago(30) }))).toBeNull();
+    expect(glyph(render({ awf: false, a: ago(180) }))).not.toBeNull();
+  });
+
+  it('a closed market or the pause keeps "last trade" and draws no glyph, even for an old price', () => {
+    status.set({ ...regular, session: 'closed', phase: 'pause' });
+    const el = render({ a: ago(840), stale: true });
+    expect(age(el)).toBe('market pause · last trade 14 min ago');
+    expect(el.querySelector('sb-icon')).toBeNull();
+  });
+
+  it('the refresh error follows the shared rule: shown at exactly the limit', () => {
+    expect(err(render({ a: ago(120), e: 'no quote', errAt: ago(5) }))).not.toBeNull();
+    expect(err(render({ a: ago(119), e: 'no quote', errAt: ago(5) }))).toBeNull();
+  });
+
+  it('colours only the old-price age with --warn, even beside a failed refresh', () => {
+    const css = componentCss('app/ui/market-value.ts');
+    expect(ruleBody(css, '.mv-age.price-old')).toContain('color: var(--warn)');
+    expect(ruleBody(css, '.mv-meta')).toContain('color: var(--text-muted)');
+    // Angular scoping would let the failed rule out-rank .price-old, so it must exclude it.
+    expect(ruleBody(css, "[data-tone='failed'] .mv-age:not(.price-old)")).toContain('color: var(--neg)');
+    expect(ruleBody(css, "[data-tone='failed'] .mv-age")).toBe('');
   });
 });
 
