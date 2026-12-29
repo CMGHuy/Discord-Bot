@@ -483,6 +483,7 @@ describe('sb-select listbox mode (v277 §2.2)', () => {
     fire(trigger(), click());
     fixture.componentInstance.off.set(true);
     fixture.detectChanges();
+    expect(list().querySelector('.active')).toBeNull();
     expect(trigger().disabled).toBe(true);
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
