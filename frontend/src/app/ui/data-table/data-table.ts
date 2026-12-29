@@ -984,7 +984,7 @@ export class DataTable<T> {
    * Activation is mouse-only unless the table has a selection, which makes it
    * a keyboard grid (v254). A call site that needs a plain table's row
    * reachable by keyboard puts a real `<a>` or `<button>` in a cell (Trades
-   * uses the `#` column); making every row focusable would put Risk's and
+   * uses the ticker column); making every row focusable would put Risk's and
    * Watchlist's read-only rows into the tab order for nothing.
    */
   protected activate(row: T, event: Event): void {

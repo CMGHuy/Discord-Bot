@@ -492,3 +492,15 @@ describe('sb-trade-drawer order figures (v195 §1.4)', () => {
     expect(srcCss).toMatch(/dd\s*\{[^}]*font-size:\s*var\(--text-table\)/);
   });
 });
+
+describe('tradeDrawerFields — the open share (v277 §2.4)', () => {
+  const value = (row: TradeRow) => tradeDrawerFields(row, '$', NOW).find((f) => f.key === 'open_share')?.value;
+
+  it('says how much of a partial position is still open', () => {
+    expect(value(tradeRow({ status: 'PARTIAL', banked_fraction: 0.5 }))).toBe('Partially closed -- 50% still open');
+  });
+
+  it('has no such field for any other status', () => {
+    expect(value(tradeRow({ status: 'ACTIVE' }))).toBeUndefined();
+  });
+});

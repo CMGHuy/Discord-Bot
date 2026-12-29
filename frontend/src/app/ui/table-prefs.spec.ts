@@ -252,3 +252,22 @@ describe('what the expansion should show', () => {
     expect(hidden(['num'])).not.toContain('actions');
   });
 });
+
+describe('readTableColumns — pickable columns outside the baseline (v277 §2.4)', () => {
+  const baseline = ['ticker', 'status'];
+  const pickable = ['num', 'ticker', 'status', 'entry'];
+
+  it('keeps a stored column the picker offers, in its saved place', () => {
+    const prefs = { 'tables.trades.compact.columns': ['num', 'ticker', 'status'] };
+    expect(readTableColumns(prefs, 'trades', 'compact', baseline, pickable)).toEqual(['num', 'ticker', 'status']);
+  });
+
+  it('appends missing baseline keys only, never every pickable one, and still drops unknown keys', () => {
+    const prefs = { 'tables.trades.compact.columns': ['gone', 'num'] };
+    expect(readTableColumns(prefs, 'trades', 'compact', baseline, pickable)).toEqual(['num', 'ticker', 'status']);
+  });
+
+  it('shows the bare baseline when nothing is stored', () => {
+    expect(readTableColumns({}, 'trades', 'compact', baseline, pickable)).toEqual(baseline);
+  });
+});

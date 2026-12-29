@@ -28,6 +28,7 @@ import { isInline } from '../../ui/priority';
 import { ToolbarControl } from '../../ui/toolbar';
 import { ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
+import { ColumnPickerComponent as ColumnPicker } from '../../ui/column-picker';
 import { viewportStub } from '../../ui/testing/viewport-stub';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
@@ -852,6 +853,50 @@ function renderLegRows(items: TradeRow[]): HTMLElement {
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
 }
+
+describe('Trades — the # column stays when picked (v277 §2.4)', () => {
+  afterEach(() => preferencesStub.values.set({}));
+  const shown = (f: ComponentFixture<Trades>) => (f.componentInstance as unknown as { visible: () => string[] }).visible();
+
+  it('keeps # from a saved arrangement', () => {
+    preferencesStub.values.set({ 'tables.trades.compact.columns': ['num', 'ticker'] });
+    const fixture = render();
+    expect(shown(fixture).slice(0, 2)).toEqual(['num', 'ticker']);
+  });
+
+  it('keeps # ticked in the picker once the saved preference reads back', () => {
+    const stub = preferencesStub as unknown as { update: (fn: (prefs: object) => object) => void };
+    const original = stub.update;
+    stub.update = (fn) => preferencesStub.values.set(fn(preferencesStub.values()));
+    try {
+      const fixture = render();
+      const picker = fixture.debugElement.query(By.directive(ColumnPicker)).componentInstance;
+      (picker as unknown as { toggle(key: string): void }).toggle('num');
+      TestBed.tick();
+      fixture.detectChanges();
+      expect(shown(fixture)).toContain('num');
+    } finally {
+      stub.update = original;
+    }
+  });
+});
+
+describe('Trades — the open share on a phone (v277 §2.4)', () => {
+  it('reads the share still open as text in the row drawer', () => {
+    const fixture = renderPhone([row({ status: 'PARTIAL', status_label: 'PARTIAL', banked_fraction: 0.5 })]);
+    openRowDrawer(tradesTable(fixture));
+    fixture.detectChanges();
+    expect(tradesTable(fixture).querySelector('.drawer-expansion .open-share-detail dd')!.textContent)
+      .toContain('50% still open');
+  });
+
+  it('adds no open-share line to a row that is not partial', () => {
+    const fixture = renderPhone([row({})]);
+    openRowDrawer(tradesTable(fixture));
+    fixture.detectChanges();
+    expect(tradesTable(fixture).querySelector('.open-share-detail')).toBeNull();
+  });
+});
 
 describe('Trades — leg rows (v194 B3)', () => {
   it('puts the leg label and the partial icon in the ticker cell, on the ticker\'s line (v277 §2.4)', () => {

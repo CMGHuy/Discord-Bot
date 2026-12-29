@@ -15,6 +15,7 @@ import { ABSENT, dateTime, elapsedHours, held, money, num, pct, text } from '../
 import { Hint } from '../../ui/hint';
 import { legExplanation, legLabel } from '../trades/leg-label';
 import { LegName } from '../trades/leg-name';
+import { partialOpenTitle } from '../../ui/status-cell';
 import { sideLabel } from '../trades/trade-figures';
 import { PlanChart, partialTime } from '../trades/why/plan-chart';
 import { livePnlPct, liveUnrealizedAmount } from './dashboard.helpers';
@@ -98,12 +99,19 @@ function closedField(row: TradeRow): TradeDrawerField[] {
     : [];
 }
 
+/** v277 §2.4: the share of a partial position still open. The ticker cell's hint cannot be tapped on a phone. */
+function openShareField(row: TradeRow): TradeDrawerField[] {
+  const title = partialOpenTitle(row);
+  return title === null ? [] : [field('open_share', 'Open share', title)];
+}
+
 /** Everything the drawer shows, from the loaded row alone (spec §3.2: no
  *  fetch). Absent values are the em dash, never NaN or an empty cell. */
 export function tradeDrawerFields(row: TradeRow, currency: string, nowMs: number): TradeDrawerField[] {
   return [
     field('direction', 'Direction', sideLabel(row.direction) ?? ABSENT),
     field('status', 'Status', text(row.status_label || row.status)),
+    ...openShareField(row),
     ...legFields(row),
     field('pnl', 'P&L', pnlText(row, currency), true, toneOf(drawerPnl(row).pct)),
     entryField(row),

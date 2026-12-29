@@ -175,6 +175,9 @@ function optionWords(options: readonly { value: string; label: string }[], value
 export const EXPORT_HINT = 'Downloads the entire trade log. The filters above do not narrow it.';
 export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts lists one row per leg.';
 
+/** Every column the picker offers: a saved arrangement keeps any of them, not only the density's defaults. */
+const PICKABLE_KEYS = tradeColumns().map((column) => column.key);
+
 /**
  * The Trades workspace — the entity that Plans, Journal and the dashboard's
  * two tables collapse into.
@@ -507,7 +510,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
       }
       </div>
       <!-- A row click or Enter opens this overview; a phone tap opens the
-           table's own row drawer (phoneTap="drawer"). The "#" link (and "Open
+           table's own row drawer (phoneTap="drawer"). The ticker link (and "Open
            full trade") is what goes to the trade page. -->
       <ng-template sbSplitHeader>
         @if (drawerTrade(); as trade) { <sb-trade-drawer-header [row]="trade" /> }
@@ -672,6 +675,10 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
             <div><dt>Badge</dt><dd>{{ fmtText(row.badge) }}</dd></div>
             <div><dt>Quality</dt><dd class="num">{{ fmtNum(row.quality_score, 0) }}</dd></div>
             <div><dt>Note</dt><dd>{{ row.has_note ? 'Yes' : 'No' }}</dd></div>
+            <!-- v277 §2.4: a phone's compact line is inert, so the ticker cell's hint cannot be tapped there. -->
+            @if (partialOpenTitle(row); as openTitle) {
+              <div class="open-share-detail"><dt>Open share</dt><dd>{{ openTitle }}</dd></div>
+            }
             @if (legLabel(row); as leg) {
               <div class="leg-detail">
                 <dt>Leg</dt>
@@ -869,6 +876,7 @@ export class Trades {
       TRADES_TABLE_ID,
       readTableDensity(this.preferences.values(), TRADES_TABLE_ID),
       baselineColumns(readTableDensity(this.preferences.values(), TRADES_TABLE_ID), this.viewport.isPhone()),
+      PICKABLE_KEYS,
     ),
   );
 
@@ -894,7 +902,7 @@ export class Trades {
       this.density.set(density);
       this.visible.set(
         readTableColumns(prefs, TRADES_TABLE_ID, density,
-                         baselineColumns(density, this.viewport.isPhone())),
+                         baselineColumns(density, this.viewport.isPhone()), PICKABLE_KEYS),
       );
     });
   });
@@ -906,7 +914,7 @@ export class Trades {
     // Load the other density's saved arrangement, not this one's.
     this.visible.set(
       readTableColumns(this.preferences.values(), TRADES_TABLE_ID, next,
-                       baselineColumns(next, this.viewport.isPhone())),
+                       baselineColumns(next, this.viewport.isPhone()), PICKABLE_KEYS),
     );
   }
 
@@ -1310,7 +1318,7 @@ export class Trades {
   });
 
   /** A tablet/desktop row click opens the overview; going to the trade page
-   *  is the `#` link's job. */
+   *  is the ticker link's job. */
   protected open(row: TradeRow): void {
     this.selection.select(this.rowKey(row));
   }

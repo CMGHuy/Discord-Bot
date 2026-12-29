@@ -185,6 +185,9 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
   return rows.find((row) => row.id === id) ?? null;
 }
 
+/** Every column the picker offers: a saved arrangement keeps any of them, not only the density's defaults. */
+const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
+
 @Component({
   selector: 'sb-dashboard',
   imports: [
@@ -930,6 +933,7 @@ export class Dashboard {
       DASHBOARD_TABLE_ID,
       readTableDensity(this.preferences.values(), DASHBOARD_TABLE_ID),
       baselineColumns(readTableDensity(this.preferences.values(), DASHBOARD_TABLE_ID), this.viewportService.isPhone()),
+      PICKABLE_KEYS,
     ),
   );
 
@@ -949,7 +953,7 @@ export class Dashboard {
       this.density.set(density);
       this.visible.set(
         readTableColumns(prefs, DASHBOARD_TABLE_ID, density,
-                         baselineColumns(density, this.viewportService.isPhone())),
+                         baselineColumns(density, this.viewportService.isPhone()), PICKABLE_KEYS),
       );
     });
   });
@@ -960,7 +964,7 @@ export class Dashboard {
     this.preferences.update((prefs) => writeTableDensity(prefs, DASHBOARD_TABLE_ID, next));
     this.visible.set(
       readTableColumns(this.preferences.values(), DASHBOARD_TABLE_ID, next,
-                       baselineColumns(next, this.viewportService.isPhone())),
+                       baselineColumns(next, this.viewportService.isPhone()), PICKABLE_KEYS),
     );
   }
 

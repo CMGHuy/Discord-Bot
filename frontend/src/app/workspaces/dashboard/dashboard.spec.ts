@@ -1255,6 +1255,20 @@ describe('Dashboard — leg rows and missing FX rates (v194 B3, B7)', () => {
   });
 });
 
+describe('Dashboard — the # column and the compact line (v277 §2.4)', () => {
+  it('keeps # from a saved arrangement', () => {
+    preferencesStub.values.set({ 'tables.dashboard.compact.columns': ['num', 'ticker'] });
+    try {
+      const { fixture } = seed();
+      fixture.detectChanges();
+      const shown = (fixture.componentInstance as unknown as { visible: () => string[] }).visible();
+      expect(shown.slice(0, 2)).toEqual(['num', 'ticker']);
+    } finally {
+      preferencesStub.values.set({});
+    }
+  });
+});
+
 describe('Dashboard — explanations are hints, not titles (v194 A3)', () => {
   it('carries the row link, the partial icon and the hint in the ticker cell, the first column (v277 §2.4)', async () => {
     const row = tradeRow({ id: 'p9', status: 'PARTIAL', status_label: 'PARTIAL', banked_fraction: 0.5 });

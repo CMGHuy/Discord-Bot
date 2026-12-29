@@ -316,6 +316,10 @@ thead th:not(.expander-cell) {
 .compact-row {
   border-bottom: 1px solid var(--border);
 }
+/* v277 §2.4: the line is inert, so a ticker cell's hint button there is a dead control; the row drawer says it. */
+.compact-row ::ng-deep .ticker-cell > sb-hint {
+  display: none;
+}
 
 /* The row drawer: label/value pairs on one baseline per pair. */
 .drawer-fields {

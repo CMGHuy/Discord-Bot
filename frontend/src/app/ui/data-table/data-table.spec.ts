@@ -2010,3 +2010,9 @@ describe('DataTable rowMotion (v256 §1)', () => {
     expect(source).toMatch(/<tr class="expansion[^>]*\(animate\.enter\)="onRowEnter\(\$event, row\)"[^>]*\(animate\.leave\)="onRowLeave\(\$event, row, false\)"/);
   });
 });
+
+describe('the inert compact line (v277 §2.4)', () => {
+  it('draws no ticker-cell hint button, which could not be tapped there', () => {
+    expect(DATA_TABLE_CSS).toMatch(/\.compact-row[^{]*\.ticker-cell > sb-hint[^{]*\{[^}]*display:\s*none/);
+  });
+});
