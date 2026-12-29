@@ -708,4 +708,71 @@ describe('sb-select listbox mode (v277 §2.2)', () => {
       proto.scrollIntoView = saved;
     }
   });
+
+  it('forgets the search when the list closes, so reopening starts a new one', () => {
+    mount(true);
+    vi.useFakeTimers();
+    press('b');
+    press('Escape');
+    press('m');
+    expect(activeLabel()).toBe('MACD');
+  });
+
+  it('keeps one search, spaces included, while the keys stay within the window of each other', () => {
+    mount(true);
+    vi.useFakeTimers();
+    for (const char of 'bollinger ') {
+      press(char);
+      vi.advanceTimersByTime(TYPEAHEAD_MS - 100);
+    }
+    expect([expanded(), activeLabel(), fixture.componentInstance.value()]).toEqual(['true', 'Bollinger bands', '']);
+  });
+
+  it.each([
+    ['Alt+Home', 'Home', { altKey: true }],
+    ['Ctrl+ArrowDown', 'ArrowDown', { ctrlKey: true }],
+    ['Meta+Enter', 'Enter', { metaKey: true }],
+    ['Alt+Escape', 'Escape', { altKey: true }],
+    ['Ctrl+Tab', 'Tab', { ctrlKey: true }],
+    ['Ctrl+Alt+ArrowUp', 'ArrowUp', { ctrlKey: true, altKey: true }],
+  ])('leaves %s to the browser, open or closed', (_, name, init) => {
+    mount(true);
+    expect([press(name, init).defaultPrevented, expanded()]).toEqual([false, 'false']);
+    press('ArrowDown');
+    press('ArrowDown');
+    expect([press(name, init).defaultPrevented, expanded(), activeLabel()]).toEqual([false, 'true', 'RSI']);
+    expect(fixture.componentInstance.value()).toBe('');
+  });
+
+  it('opens on Alt+ArrowDown and chooses the active option on Alt+ArrowUp', () => {
+    mount(true);
+    // Closed, Alt+ArrowUp is not the select's.
+    expect([press('ArrowUp', { altKey: true }).defaultPrevented, expanded()]).toEqual([false, 'false']);
+    const down = press('ArrowDown', { altKey: true });
+    expect([down.defaultPrevented, expanded()]).toEqual([true, 'true']);
+    press('ArrowDown');
+    const up = press('ArrowUp', { altKey: true });
+    expect([up.defaultPrevented, expanded(), fixture.componentInstance.value()]).toEqual([true, 'false', 'rsi']);
+  });
+
+  it('scrolls for opening and keys only, never to follow the pointer', () => {
+    const scroll = vi.fn();
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    const hover = (index: number) => fire(options()[index], new Event('pointermove', { bubbles: true }));
+    try {
+      mount(true);
+      press('End');
+      scroll.mockClear();
+      hover(1);
+      expect(activeLabel()).toBe('RSI');
+      expect(scroll).not.toHaveBeenCalled();
+      // The same option the keys last reached still scrolls back into view.
+      press('End');
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      proto.scrollIntoView = saved;
+    }
+  });
 });

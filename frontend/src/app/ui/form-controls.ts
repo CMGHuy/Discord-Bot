@@ -50,9 +50,14 @@ const OPEN_KEYS: Readonly<Record<string, OpenAt>> = {
   ArrowDown: 'selected', ArrowUp: 'selected', Enter: 'selected', ' ': 'selected', Home: 'first', End: 'last',
 };
 
-/** A key that types a character: one character, no Ctrl, Meta or Alt. */
+/** Ctrl, Meta or Alt is held: a shortcut, not the listbox's key. */
+function isChord(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.metaKey || event.altKey;
+}
+
+/** A key that types a character (chords are filtered out before this). */
 function isPrintable(event: KeyboardEvent): boolean {
-  return event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+  return event.key.length === 1;
 }
 
 /**
@@ -172,6 +177,9 @@ export class Select {
   protected readonly open = signal(false);
   /** The option aria-activedescendant names; -1 while closed. */
   protected readonly active = signal(-1);
+  /** The option to scroll into view: set by opening and the keys, never by the
+   *  pointer. Every set notifies, so returning to the same option scrolls again. */
+  private readonly scrollTarget = signal(-1, { equal: () => false });
   protected readonly listId = `sb-select-list-${nextControlId++}`;
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
 
@@ -196,7 +204,7 @@ export class Select {
     // detection, later than this component's own effects run, and a hidden
     // list cannot scroll.
     afterRenderEffect(() => {
-      const index = this.active();
+      const index = this.scrollTarget();
       if (!this.open() || index < 0) return;
       document.getElementById(this.optionId(index))?.scrollIntoView?.({ block: 'nearest' });
     });
@@ -215,8 +223,14 @@ export class Select {
   protected openList(at: OpenAt = 'selected'): void {
     const last = this.choices().length - 1;
     const index = at === 'first' ? 0 : at === 'last' ? last : Math.max(this.selectedIndex(), 0);
-    this.active.set(index);
+    this.moveTo(index);
     this.open.set(true);
+  }
+
+  /** Makes an option active and keeps it in view. */
+  private moveTo(index: number): void {
+    this.active.set(index);
+    this.scrollTarget.set(index);
   }
 
   protected choose(index: number): void {
@@ -237,6 +251,7 @@ export class Select {
   protected close(refocus: boolean): void {
     this.open.set(false);
     this.active.set(-1);
+    this.clearTyped();
     if (refocus) this.trigger()?.nativeElement.focus();
   }
 
@@ -257,6 +272,10 @@ export class Select {
 
   /** The trigger's keydown: open keys while closed, the list's keys while open. */
   onTriggerKey(event: KeyboardEvent): void {
+    if (isChord(event)) {
+      this.onChord(event);
+      return;
+    }
     if (this.open()) {
       this.onListKey(event);
       return;
@@ -272,12 +291,25 @@ export class Select {
     }
   }
 
+  /** The two chords of the pattern, Alt+ArrowDown (open) and Alt+ArrowUp
+   *  (choose and close); every other one stays the browser's. */
+  private onChord(event: KeyboardEvent): void {
+    if (!event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowDown' && !this.open()) {
+      event.preventDefault();
+      this.openList();
+    } else if (event.key === 'ArrowUp' && this.open()) {
+      event.preventDefault();
+      this.choose(this.active());
+    }
+  }
+
   /** The open list's keys; focus is on the trigger the whole time. */
   onListKey(event: KeyboardEvent): void {
     const move = this.moveFor(event.key);
     if (move !== null) {
       event.preventDefault();
-      this.active.set(move);
+      this.moveTo(move);
       return;
     }
     const typingSpace = event.key === ' ' && this.typed !== '';
@@ -332,7 +364,7 @@ export class Select {
     this.typedTimer = setTimeout(() => this.clearTyped(), TYPEAHEAD_MS);
     this.typed += key.toLowerCase();
     const found = matchOption(this.choices(), this.typed, this.active());
-    if (found >= 0) this.active.set(found);
+    if (found >= 0) this.moveTo(found);
   }
 
   /** Stops the pending reset; `reset` also empties the search. */
