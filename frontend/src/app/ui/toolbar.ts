@@ -99,6 +99,7 @@ export function splitControls(
       [attr.aria-controls]="wide() ? popoverId : sheetId"
       [attr.aria-label]="buttonLabel()"
       (click)="open.set(!open())"
+      (keydown.escape)="onButtonEscape($event)"
     >{{ buttonText() }}</button>
 
     <!-- v277 §2.3: the summary ends the row whenever any filter is on, inline or hidden. -->
@@ -230,6 +231,15 @@ export class Toolbar {
   protected onDismissed(reason: PopoverDismiss): void {
     this.open.set(false);
     if (reason === 'escape') this.moreButton().nativeElement.focus();
+  }
+
+  /** Focus stays on More filters after a click, outside the popover's own Escape handler. */
+  protected onButtonEscape(event: Event): void {
+    if (!this.open() || !this.wide()) return;
+    // A drawer around the toolbar must not close on the same key.
+    event.preventDefault();
+    event.stopPropagation();
+    this.open.set(false);
   }
 
   /** Every projected control, wherever it currently sits. */

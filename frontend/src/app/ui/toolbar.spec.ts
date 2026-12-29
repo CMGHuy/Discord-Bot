@@ -457,6 +457,49 @@ describe('sb-toolbar More filters popover from 1024px (v277 §2.3)', () => {
     expect(isOpen()).toBe(false);
   });
 
+  it('closes on Escape on More filters itself, and keeps the key from a surrounding drawer', () => {
+    let reached = 0;
+    el().addEventListener('keydown', () => reached++);
+    const escape = () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    click();
+    const whileOpen = escape();
+    fire(button(), whileOpen);
+    expect(isOpen()).toBe(false);
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    expect([whileOpen.defaultPrevented, reached]).toEqual([true, 0]);
+    const whileShut = escape();
+    fire(button(), whileShut);
+    expect([whileShut.defaultPrevented, reached]).toEqual([false, 1]);
+  });
+
+  it('leaves Escape on More filters alone while the sheet is open below 1024px', () => {
+    fixture.componentInstance.viewportAt.set('sm');
+    fixture.detectChanges();
+    click();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    fire(button(), event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(el().querySelector('.toolbar-sheet.open')).not.toBeNull();
+  });
+
+  it('stays open across 1024px, swapping popover and sheet around the same element', () => {
+    const ticker = el().querySelector('[slot="ticker"]');
+    const at = (viewport: Viewport) => {
+      fixture.componentInstance.viewportAt.set(viewport);
+      fixture.detectChanges();
+    };
+    click();
+    at('sm');
+    expect(el().querySelector('.toolbar-sheet.open > [slot="ticker"]')).toBe(ticker);
+    expect(isOpen()).toBe(false);
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    at('md');
+    expect(el().querySelector('.toolbar-popover-body > [slot="ticker"]')).toBe(ticker);
+    expect(isOpen()).toBe(true);
+    expect(el().querySelector('.toolbar-sheet.open')).toBeNull();
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('brings it inline once its floor is met, and hides the button', () => {
     const ticker = el().querySelector('[slot="ticker"]');
     fixture.componentInstance.viewportAt.set('lg');
