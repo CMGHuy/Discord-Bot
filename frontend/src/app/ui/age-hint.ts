@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { MarketPhase, MarketStatus } from '../api/models';
+import { isOldPrice, marketClosed, oldPriceLabel } from './attention/attention';
 import { ConnectionStore } from '../stores/connection.store';
 
 /** The D2 windows as the SPA sees them. The server's `.env` knobs are not
@@ -25,6 +26,8 @@ interface MarketAgeOptions {
   kind?: 'price' | 'snapshot';
   staleInputs?: boolean;
   computedAt?: string | null;
+  /** v277 correction 4: the row's `current_price_stale`; old at any age, as `stalePrice` reads it. */
+  priceStale?: boolean;
 }
 
 const ET_FORMAT = new Intl.DateTimeFormat('en-US', {
@@ -88,19 +91,29 @@ function snapshotsAtClose(status: MarketStatus | null): boolean {
  * the session is the server's, never this clock's.
  * v266: with the server's `phase` the prefix names the overnight session and
  * the 20:00-21:00 pause; without it the v248 rule above stands.
+ * v277 (correction 4): one old-price rule with the row cue (`isOldPrice`, `>=` the server limit). An old price
+ * reads "Old price, <age>" in any trading session; only a closed market or the pause keeps the grey
+ * "last trade" wording. Without a phase (older server) anything outside the regular session is closed.
  */
 export function marketAgeLabel(
   asOf: string | null, nowMs: number, status: MarketStatus | null, opts?: MarketAgeOptions,
 ): MarketAgeLabel {
   if (opts?.kind === 'snapshot') return snapshotLabel(opts.computedAt ?? null, nowMs, status, opts.staleInputs ?? false);
   const age = asOf === null ? null : (nowMs - Date.parse(asOf)) / 1000;
+  return priceLabel(age, nowMs, status, opts?.priceStale ?? false);
+}
+
+/**
+ * v277 correction 4: a stalled refresher first (its age is the honest part); a closed market or the pause keeps
+ * "… · last trade <age>" in grey; otherwise an old price (`isOldPrice`, or the server's flag) reads
+ * "Old price, <age>" in every session, pre-market included; a fresh off-hours price keeps its grey session age.
+ */
+function priceLabel(age: number | null, nowMs: number, status: MarketStatus | null, flagged: boolean): MarketAgeLabel {
   if (status?.heartbeat.stalled) return { text: ageText(age), tone: 'stalled' };
-  if (status && status.session !== 'regular') {
-    return { text: offHoursText(status, ageText(age), nowMs), tone: 'closed' };
-  }
-  const limit = status?.stale_price_s ?? null;
-  const stale = limit !== null && age !== null && age > limit;
-  return { text: ageText(age), tone: stale ? 'stale' : 'fresh' };
+  if (status !== null && marketClosed(status)) return { text: offHoursText(status, ageText(age), nowMs), tone: 'closed' };
+  if (flagged || isOldPrice(age, status?.stale_price_s ?? null)) return { text: oldPriceLabel(age), tone: 'stale' };
+  if (status !== null && status.session !== 'regular') return { text: offHoursText(status, ageText(age), nowMs), tone: 'closed' };
+  return { text: ageText(age), tone: 'fresh' };
 }
 
 function snapshotLabel(

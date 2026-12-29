@@ -146,7 +146,7 @@ describe('sb-market-value (v201)', () => {
     const el = render({ a: ago(840), r: true, e: 'no quote', errAt: ago(30) });
     expect(err(el)?.textContent?.trim()).toBe('· refresh failed: no quote');
     expect(err(el)?.getAttribute('title')).toBe('no quote');
-    expect(el.querySelector('.mv-age')?.textContent?.trim()).toBe('14 min ago');
+    expect(el.querySelector('.mv-age')?.textContent?.trim()).toBe('Old price, 14m');
     expect(tone(el)).toBe('failed');
     expect(el.querySelector('sb-spinner')).toBeNull();
   });
@@ -202,13 +202,13 @@ describe('sb-market-value (v201)', () => {
     const el = render({ a: ago(180) });
     expect(el.querySelector('.mv-stale')?.textContent?.trim()).toBe('stale');
     expect(el.querySelector('.mv-stale sb-icon.glyph')).not.toBeNull();
-    expect(el.querySelector('.mv-age')?.textContent?.trim()).toBe('3 min ago');
+    expect(el.querySelector('.mv-age')?.textContent?.trim()).toBe('Old price, 3m');
     expect(componentCss('app/ui/market-value.ts')).toMatch(/\.mv-stale \{[^}]*color: var\(--warn\)/);
   });
 
   it('v277: an ordinary age, a stale snapshot and an off-hours price carry no stale cue', () => {
     expect(render({ a: ago(12) }).querySelector('.mv-stale')).toBeNull();
-    expect(render({ a: ago(120) }).querySelector('.mv-stale')).toBeNull();
+    expect(render({ a: ago(119) }).querySelector('.mv-stale')).toBeNull();
     expect(render({ kind: 'snapshot', a: '2026-10-28', computedAt: ago(840) }).querySelector('.mv-stale')).toBeNull();
     status.set({ ...regular, session: 'extended' });
     expect(render({ a: ago(840) }).querySelector('.mv-stale')).toBeNull();

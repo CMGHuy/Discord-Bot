@@ -122,9 +122,22 @@ function priceAgeS(row: TradeRow, nowMs: number): number | null {
   return row.price_age_s ?? null;
 }
 
-function stalePrice(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): boolean {
-  const age = priceAgeS(row, nowMs);
-  return row.current_price_stale || (age !== null && age >= staleThresholdS(status, windowS));
+/** v277 correction 4: the one "old price" rule. The row cue (`stalePrice`) and the price cell
+ *  (`marketAgeLabel`) both call it, so they never disagree on a price at the limit. */
+export function isOldPrice(ageS: number | null, staleS: number | null): boolean {
+  return ageS !== null && staleS !== null && !Number.isNaN(ageS) && ageS >= staleS;
+}
+
+/** v277 correction 4: an old price in words, for the cell and (V277-47) the cue label. */
+export function oldPriceLabel(ageS: number | null): string {
+  if (ageS === null || !Number.isFinite(ageS) || ageS < 0) return 'Old price';
+  if (ageS < 60) return `Old price, ${Math.floor(ageS)}s`;
+  return ageS < 3600 ? `Old price, ${Math.floor(ageS / 60)}m` : `Old price, ${Math.floor(ageS / 3600)}h`;
+}
+
+/** The server's flag, or the age against the server's limit (twice the page window without one). */
+export function stalePrice(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): boolean {
+  return row.current_price_stale || isOldPrice(priceAgeS(row, nowMs), staleThresholdS(status, windowS));
 }
 
 const openPriced = (row: TradeRow) => carriesCue(row) && OPEN_STATUSES.has(row.status) && row.current_price !== null;

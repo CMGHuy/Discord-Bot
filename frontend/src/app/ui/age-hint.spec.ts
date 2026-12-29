@@ -3,8 +3,9 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ConnectionStore } from '../stores/connection.store';
-import { MarketPhase, MarketStatus } from '../api/models';
+import { MarketPhase, MarketStatus, TradeRow } from '../api/models';
 import { AgeHint, PAGE_PRICE_WINDOW_S, ageText, marketAgeLabel } from './age-hint';
+import { stalePrice } from './attention/attention';
 
 let marketActive: boolean | null = true;
 
@@ -87,8 +88,21 @@ describe('marketAgeLabel (v201)', () => {
 
   it('fresh price in regular hours reads its age', () =>
     expect(marketAgeLabel(new Date(NOW - 12_000).toISOString(), NOW, st('regular'))).toEqual({ text: '12 s ago', tone: 'fresh' }));
-  it('price older than the regular limit is stale', () =>
-    expect(marketAgeLabel(new Date(NOW - 180_000).toISOString(), NOW, st('regular')).tone).toBe('stale'));
+  it('a price at or past the regular limit is old, in words (v277 correction 4)', () => {
+    expect(marketAgeLabel(new Date(NOW - 180_000).toISOString(), NOW, st('regular'))).toEqual({ text: 'Old price, 3m', tone: 'stale' });
+    expect(marketAgeLabel(new Date(NOW - 120_000).toISOString(), NOW, st('regular')).tone).toBe('stale');
+    expect(marketAgeLabel(new Date(NOW - 119_000).toISOString(), NOW, st('regular')).tone).toBe('fresh');
+  });
+  it('the server flag makes a fresh age old (v277 correction 4)', () =>
+    expect(marketAgeLabel(new Date(NOW - 12_000).toISOString(), NOW, st('regular'), { priceStale: true }))
+      .toEqual({ text: 'Old price, 12s', tone: 'stale' }));
+  it('agrees with the row cue on every age around the limit (v277 correction 4)', () => {
+    for (const s of [119, 120, 121, 900]) {
+      const asOf = new Date(NOW - s * 1000).toISOString();
+      const cue = stalePrice({ price_as_of: asOf, current_price_stale: false } as TradeRow, st('regular'), NOW, 15);
+      expect(marketAgeLabel(asOf, NOW, st('regular')).tone === 'stale').toBe(cue);
+    }
+  });
   // Merged (v268) from "closed market reads "market closed · last trade <age>", grey (v248)",
   // "closed market counts days for an older price (v248)", "no as-of outside the session
   // gives no text (v248)", "pre-market reads its last trade in grey, never stale (v248)",
@@ -155,9 +169,9 @@ describe('marketAgeLabel by phase (v266)', () => {
     heartbeat: { beat_at: null, cadence_s: 300, stalled },
   });
 
-  it('the overnight session reads "overnight", grey, though the old session says closed', () =>
-    expect(marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st('closed', 'overnight')))
-      .toEqual({ text: 'overnight · last trade 30 min ago', tone: 'closed' }));
+  it('the overnight session reads "overnight", grey, while the price is fresh', () =>
+    expect(marketAgeLabel('2026-12-08T06:55:00Z', TUE_0200_ET, st('closed', 'overnight')))
+      .toEqual({ text: 'overnight · last trade 5 min ago', tone: 'closed' }));
   it('the 20:00-21:00 pause reads "market pause", grey', () =>
     expect(marketAgeLabel('2026-12-08T01:00:00Z', MON_2030_ET, st('closed', 'pause')))
       .toEqual({ text: 'market pause · last trade 30 min ago', tone: 'closed' }));
@@ -166,12 +180,12 @@ describe('marketAgeLabel by phase (v266)', () => {
       .toEqual({ text: 'market closed · last trade 19 h ago', tone: 'closed' }));
   it('pre-market comes from the phase, not the New York hour', () =>
     // 21:30 UTC = 17:30 ET: the hour guess would say after hours.
-    expect(marketAgeLabel('2026-10-30T21:00:00Z', Date.parse('2026-10-30T21:30:00Z'), st('extended', 'premarket')).text)
-      .toBe('pre-market · last trade 30 min ago'));
+    expect(marketAgeLabel('2026-10-30T21:25:00Z', Date.parse('2026-10-30T21:30:00Z'), st('extended', 'premarket')).text)
+      .toBe('pre-market · last trade 5 min ago'));
   it('after hours comes from the phase, not the New York hour', () =>
     // 12:00 UTC = 08:00 ET: the hour guess would say pre-market.
-    expect(marketAgeLabel('2026-10-30T11:30:00Z', Date.parse('2026-10-30T12:00:00Z'), st('extended', 'afterhours')).text)
-      .toBe('after hours · last trade 30 min ago'));
+    expect(marketAgeLabel('2026-10-30T11:55:00Z', Date.parse('2026-10-30T12:00:00Z'), st('extended', 'afterhours')).text)
+      .toBe('after hours · last trade 5 min ago'));
   it('without a phase (older server) the v248 rule still decides', () => {
     expect(marketAgeLabel('2026-10-29T20:00:00Z', Date.parse('2026-10-30T12:00:00Z'), st('extended')).text)
       .toBe('pre-market · last trade 16 h ago');
@@ -193,11 +207,27 @@ describe('marketAgeLabel by phase (v266)', () => {
     expect(marketAgeLabel(null, TUE_0200_ET, st('closed', 'overnight'))).toEqual({ text: null, tone: 'closed' }));
   it('no night label is longer than today\'s "market closed", so it fits where that fits', () => {
     const prefix = (phase: MarketPhase) =>
-      marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st('closed', phase)).text!.split(' · ')[0];
+      marketAgeLabel('2026-12-08T06:55:00Z', TUE_0200_ET, st('closed', phase)).text!.split(' · ')[0];
     for (const phase of ['overnight', 'pause', 'premarket', 'afterhours'] as const) {
       expect(prefix(phase).length).toBeLessThanOrEqual('market closed'.length);
     }
   });
+  it.each<{ phase: MarketPhase; session: MarketStatus['session'] }>([
+    { phase: 'overnight', session: 'closed' },
+    { phase: 'premarket', session: 'extended' },
+    { phase: 'afterhours', session: 'extended' },
+    { phase: 'regular', session: 'regular' },
+  ])('an old price in the $phase session reads "Old price" with the warning tone (v277 correction 4)', ({ phase, session }) =>
+    expect(marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st(session, phase)))
+      .toEqual({ text: 'Old price, 30m', tone: 'stale' }));
+  it('a closed market or the pause keeps "last trade" at any age (v277 correction 4)', () => {
+    expect(marketAgeLabel('2026-12-08T01:00:00Z', MON_2030_ET, st('closed', 'pause'), { priceStale: true }))
+      .toEqual({ text: 'market pause · last trade 30 min ago', tone: 'closed' });
+    expect(marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st('closed', 'closed')))
+      .toEqual({ text: 'market closed · last trade 30 min ago', tone: 'closed' });
+  });
+  it('old is decided at exactly the limit (>=), as the row cue decides it', () =>
+    expect(marketAgeLabel('2026-12-08T06:45:00Z', TUE_0200_ET, st('closed', 'overnight')).tone).toBe('stale'));
 });
 
 describe('marketAgeLabel snapshot by phase (v266)', () => {

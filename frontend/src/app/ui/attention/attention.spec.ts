@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { MarketPhase, MarketStatus, TradeRow } from '../../api/models';
 import {
-  ATTENTION_KINDS, ATTENTION_PRIORITY, PERSISTENT_KINDS, eventCue, formatR, isGapStop, marketClosed,
-  nearStopCue, realisedR, rowCue, seenKey, staleCue, staleThresholdS,
+  ATTENTION_KINDS, ATTENTION_PRIORITY, PERSISTENT_KINDS, eventCue, formatR, isGapStop, isOldPrice, marketClosed,
+  nearStopCue, oldPriceLabel, realisedR, rowCue, seenKey, staleCue, stalePrice, staleThresholdS,
 } from './attention';
 
 const NOW = Date.parse('2026-11-27T15:00:00Z');
@@ -139,6 +139,48 @@ describe('staleCue and the session (spec D6, Handoff 8, 9)', () => {
 
   it('keeps the stale cue on the session, whatever the phase says (v267)', () => {
     expect(stale({ price_as_of: ago(9999) }, market('closed', 180, 'overnight'))).toBeNull();
+  });
+});
+
+describe('isOldPrice: one rule for the price cell and the row cue (v277 correction 4)', () => {
+  it('is old at exactly the limit and beyond, never below it', () => {
+    expect([isOldPrice(179, 180), isOldPrice(180, 180), isOldPrice(181, 180)]).toEqual([false, true, true]);
+  });
+
+  it('is never old without an age or a limit', () => {
+    expect([isOldPrice(null, 180), isOldPrice(9999, null), isOldPrice(null, null), isOldPrice(Number.NaN, 180)])
+      .toEqual([false, false, false, false]);
+  });
+});
+
+describe('oldPriceLabel (v277 correction 4)', () => {
+  it('words the age in whole seconds, minutes or hours', () => {
+    expect([12, 59.9, 60, 3599, 3600, 7300].map(oldPriceLabel)).toEqual([
+      'Old price, 12s', 'Old price, 59s', 'Old price, 1m', 'Old price, 59m', 'Old price, 1h', 'Old price, 2h',
+    ]);
+  });
+
+  it('says only "Old price" without a usable age', () => {
+    expect([oldPriceLabel(null), oldPriceLabel(-5), oldPriceLabel(Number.NaN)]).toEqual(['Old price', 'Old price', 'Old price']);
+  });
+});
+
+describe('stalePrice (exported, v277 correction 4)', () => {
+  const old = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => stalePrice(row(o), s, NOW, 15);
+
+  it('is isOldPrice against the server limit: true at the limit, false a second before', () => {
+    expect([old({ price_as_of: ago(180) }), old({ price_as_of: ago(179) })]).toEqual([true, false]);
+  });
+
+  it('takes the server flag at any age', () => expect(old({ current_price_stale: true })).toBe(true));
+
+  it('reads price_age_s when there is no as-of time', () => {
+    expect([old({ price_as_of: null, price_age_s: 200 }), old({ price_as_of: null, price_age_s: 20 })]).toEqual([true, false]);
+  });
+
+  it('falls back to twice the page window without a server limit', () => {
+    expect([old({ price_as_of: ago(30) }, market('regular', null)), old({ price_as_of: ago(29) }, market('regular', null))])
+      .toEqual([true, false]);
   });
 });
 
