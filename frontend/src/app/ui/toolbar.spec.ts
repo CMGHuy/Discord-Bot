@@ -238,7 +238,7 @@ const rulesOf = (css: string) =>
 /** Where the accent may appear: a focus ring, a selected option, an open or engaged filter.
  *  `aria-selected` is the chosen option of the sb-select listbox (v277 V277-23b): a selection, never a rest colour.
  *  Sass drops the quotes of an attribute value, so both spellings of "true" match. */
-const ACCENT_STATE = /:focus-visible|\.current\b|\.segment-indicator\b|\.active\b|\[aria-expanded=(?:'true'|true)\]|\[aria-pressed=(?:'true'|true)\]|\[aria-selected=(?:'true'|true)\]/;
+const ACCENT_STATE = /:focus-visible|\.current\b|\.active\b|\[aria-expanded=(?:'true'|true)\]|\[aria-pressed=(?:'true'|true)\]|\[aria-selected=(?:'true'|true)\]/;
 
 describe('the control family is flat (v195 Phase 2)', () => {
   it.each(FAMILY)('%s casts no shadow, paints no gradient, mixes no colour and moves nothing', (file) => {

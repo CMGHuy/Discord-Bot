@@ -2,7 +2,7 @@ import { Component, provideZonelessChangeDetection, signal } from '@angular/core
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TabSlide } from './tab-slide';
+import { TabSlide, travelOf } from './tab-slide';
 
 @Component({
   imports: [TabSlide],
@@ -129,5 +129,19 @@ describe('TabSlide (v256 §1)', () => {
     expect(pane(f).classList).toContain('slide-right');
     slideEnd(pane(f), 'sb-slide-from-right');
     expect(pane(f).className).toBe('pane');
+  });
+});
+
+describe('travelOf (v256 §1)', () => {
+  it('reads a move to a later tab as right and to an earlier one as left', () => {
+    expect(travelOf(0, 2)).toBe('right');
+    expect(travelOf(3, 1)).toBe('left');
+  });
+
+  it('has no travel for the same tab or an unknown one', () => {
+    expect(travelOf(1, 1)).toBeNull();
+    expect(travelOf(-1, 2)).toBeNull();
+    expect(travelOf(2, -1)).toBeNull();
+    expect(travelOf(-1, -1)).toBeNull();
   });
 });

@@ -453,20 +453,15 @@ describe('page enter (v256 §1)', () => {
   });
 });
 
-/* Spec v256 §1 "Tab and segment switch": one indicator element moved by a
- * transform transition that only `.ready` carries (no slide in from 0 on
- * mount), and a clipping tab body whose children slide --slide-dx (16px,
- * 12px on a phone) from the side of travel. */
-describe('tab indicator and tab slide (v256 §1)', () => {
+/* Spec v256 §1 "Tab and segment switch": a clipping tab body whose children
+ * slide --slide-dx (16px, 12px on a phone) from the side of travel. v277 §2.5
+ * deleted the sliding tab and segment indicator. */
+describe('tab slide (v256 §1); no tab indicator (v277 §2.5)', () => {
   const frames = Object.fromEntries(keyframeList(MOTION));
   const COMPILED = uncomment(compileScssFile('styles/_motion.scss'));
 
-  it('positions one 1px indicator that scales from its left edge', () => {
-    expect(bodiesFor(MOTION, '.sb-indicator')).toEqual(['position: absolute; left: 0; width: 1px; transform-origin: 0 0; pointer-events: none;']);
-  });
-
-  it('slides the indicator only once it is ready, on transform alone', () => {
-    expect(bodiesFor(MOTION, '.sb-indicator.ready')).toEqual(['transition: transform var(--dur-slow) var(--ease-out);']);
+  it('declares no tab or segment indicator: the selected element draws its own state (v277 §2.5)', () => {
+    expect(MOTION).not.toContain('sb-indicator');
   });
 
   it('clips the tab body so a slide never widens the page, keeping halos and focus rings visible', () => {
@@ -488,11 +483,10 @@ describe('tab indicator and tab slide (v256 §1)', () => {
     expect(bodiesFor(MOTION, '.sb-tab-slide > .slide-left')).toEqual(['animation: sb-slide-from-left var(--dur-slow) var(--ease-out);']);
   });
 
-  it('under reduced motion swaps the content and makes the indicator jump', () => {
+  it('under reduced motion swaps the tab content in place', () => {
     const block = reducedMotionBlock(MOTION);
     expect(bodiesFor(block, ':root .sb-tab-slide > .slide-right')).toEqual(['animation: none;']);
     expect(bodiesFor(block, ':root .sb-tab-slide > .slide-left')).toEqual(['animation: none;']);
-    expect(bodiesFor(block, ':root .sb-indicator.ready')).toEqual(['transition: none;']);
   });
 });
 
@@ -586,11 +580,10 @@ describe('row motion (v256 §1)', () => {
  * ends." v256's fills are backwards or come off at animationend, so it adds
  * no will-change at all (index Global Constraints). */
 describe('no will-change from v256 (spec v256 §1)', () => {
-  const V256_SELECTOR = /data-route-enter|sb-indicator|sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)|count-glow/;
+  const V256_SELECTOR = /data-route-enter|sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)|count-glow/;
   const TOUCHED = [
     'src/app/ui/data-table/data-table.ts',
     'src/app/ui/data-table/data-table.component.scss',
-    'src/app/ui/motion/indicator.ts',
     'src/app/ui/motion/tab-slide.ts',
     'src/app/ui/motion/count-up.ts',
     'src/app/ui/layout.tab-bar.component.scss',

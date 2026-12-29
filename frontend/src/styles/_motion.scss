@@ -18,8 +18,8 @@
  *
  * v195 §1.2 (Graphite) shrank this file to what carries information or
  * marks a state change: the price flash, dialog/sheet open and close, the
- * chart draw-in, the status pulses and spinners, the tape and the nav
- * indicator, each with its Off and Reduced guard. The route entrance and
+ * chart draw-in, the status pulses and spinners and the tape, each with
+ * its Off and Reduced guard. The route entrance and
  * panel stagger, the hover lift, the primary-button glow and the ambient
  * drift are gone. Colour, opacity and border transitions live in each
  * component as var(--transition), 120ms (_tokens.scss --dur-ui).
@@ -135,19 +135,6 @@ li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 [data-route-enter] sb-page > .kpis { animation-delay: calc(var(--stagger) * 2); }
 [data-route-enter] sb-page > .primary { animation-delay: calc(var(--stagger) * 3); }
 [data-route-enter] sb-page > .secondary { animation-delay: calc(var(--stagger) * 4); }
-
-/* v256 §1 tab and segment switch. One indicator per strip: a 1px span the
- * component moves with translateX(left) scaleX(width). It transitions only
- * once it carries .ready, which the component adds after its first measure,
- * so it never slides in from 0 on mount. */
-.sb-indicator {
-  position: absolute;
-  left: 0;
-  width: 1px;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-.sb-indicator.ready { transition: transform var(--dur-slow) var(--ease-out); }
 
 /* The tab body ([sbTabSlide]) clips its sliding children: overflow: clip
  * adds no scroll width and is not a scroll container, so thead th sticky
@@ -338,7 +325,6 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   attention halo           a static 2px ring
  *   page enter (v256)        none: the sections appear at once
  *   tab body slide (v256)    none: the new tab's content swaps in place
- *   tab indicator (v256)     jumps to the chosen tab, no slide
  *   new table row (v256)     no slide; the mint tint stays (colour only)
  *   new card with a halo     the tint stays; v253's static ring replaces the halo
  *   leaving table row        no CSS line: V256-13 removes it at once, no fold
@@ -380,7 +366,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root tr.att-halo > td { animation: none; box-shadow: inset var(--att-left, 0) 0 0 var(--att-color), inset var(--att-right, 0) 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
   :root [data-route-enter] sb-page > :is(.bar, .scope, .kpis, .primary, .secondary) { animation: none; }
   :root .sb-tab-slide > .slide-right, :root .sb-tab-slide > .slide-left { animation: none; }
-  :root .sb-indicator.ready { transition: none; }
   :root .row-enter { animation: sb-row-tint 600ms var(--ease-out); }
   :root li.row-enter.att-halo { animation: sb-row-tint 600ms var(--ease-out); }
   :root .row-enter.blink { animation: sb-row-tint 600ms var(--ease-out), sb-row-blink 1.6s ease-in-out infinite; }

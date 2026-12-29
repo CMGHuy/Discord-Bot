@@ -1,6 +1,13 @@
 import { Directive, ElementRef, afterRenderEffect, effect, inject, input, signal, untracked } from '@angular/core';
 
-import { Travel, travelOf } from './indicator';
+/** Where the reader moved: towards a later tab is 'right'. */
+export type Travel = 'left' | 'right';
+
+/** The travel from tab index `previous` to `next`; null when either is unknown (< 0) or they are equal. */
+export function travelOf(previous: number, next: number): Travel | null {
+  if (previous < 0 || next < 0 || previous === next) return null;
+  return next > previous ? 'right' : 'left';
+}
 
 const SLIDE_CLASSES = ['slide-left', 'slide-right'] as const;
 
