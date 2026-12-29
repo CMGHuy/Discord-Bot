@@ -4,6 +4,7 @@ import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { BACKGROUND_REFRESH_INFO } from '../routing/route-loading.service';
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 import { PopoverDismiss, PopoverPanel, placeBelow } from './popover-panel';
 
@@ -59,6 +60,7 @@ class Host {
 describe('PopoverPanel (v277 §2.2)', () => {
   let fixture: ComponentFixture<Host>;
   let events: Subject<unknown>;
+  let router: { events: Subject<unknown>; url: string; currentNavigation: () => { extras: { info?: unknown } } | null };
   const el = () => fixture.nativeElement as HTMLElement;
   const panel = () => el().querySelector('.panel') as HTMLElement;
   const trigger = () => el().querySelector('.trigger') as HTMLButtonElement;
@@ -73,8 +75,9 @@ describe('PopoverPanel (v277 §2.2)', () => {
 
   beforeEach(() => {
     events = new Subject<unknown>();
+    router = { events, url: '/here', currentNavigation: () => null };
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), { provide: Router, useValue: { events } }],
+      providers: [provideZonelessChangeDetection(), { provide: Router, useValue: router }],
     });
     fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
@@ -129,6 +132,24 @@ describe('PopoverPanel (v277 §2.2)', () => {
     expect(fixture.componentInstance.reasons).toEqual(['route']);
   });
 
+  it('keeps the panel open through a background reload of the route', () => {
+    setOpen(true);
+    router.currentNavigation = () => ({ extras: { info: BACKGROUND_REFRESH_INFO } });
+    events.next(new NavigationStart(1, '/elsewhere'));
+    expect(fixture.componentInstance.reasons).toEqual([]);
+  });
+
+  it('keeps the panel open when only the query or fragment changes', () => {
+    router.url = '/trades?status=open#top';
+    setOpen(true);
+    events.next(new NavigationStart(1, '/trades?status=closed'));
+    events.next(new NavigationStart(2, '/trades#row-3'));
+    events.next(new NavigationStart(3, '/trades'));
+    expect(fixture.componentInstance.reasons).toEqual([]);
+    events.next(new NavigationStart(4, '/risk?status=open'));
+    expect(fixture.componentInstance.reasons).toEqual(['route']);
+  });
+
   it('emits outside on a pointer-down outside both the panel and its anchor', () => {
     setOpen(true);
     fire(trigger(), new Event('pointerdown', { bubbles: true }));
@@ -143,6 +164,8 @@ describe('PopoverPanel (v277 §2.2)', () => {
 
   it('emits escape on Escape inside the panel and keeps the key from reaching a drawer', () => {
     setOpen(true);
+    const reached: string[] = [];
+    el().addEventListener('keydown', (event) => reached.push((event as KeyboardEvent).key));
     const other = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
     fire(el().querySelector('.inside')!, other);
     expect(fixture.componentInstance.reasons).toEqual([]);
@@ -150,6 +173,7 @@ describe('PopoverPanel (v277 §2.2)', () => {
     fire(el().querySelector('.inside')!, escape);
     expect(fixture.componentInstance.reasons).toEqual(['escape']);
     expect(escape.defaultPrevented).toBe(true);
+    expect(reached).toEqual(['a']);
   });
 
   it('never closes itself: the owner decides', () => {

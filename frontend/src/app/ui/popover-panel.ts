@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { isBackgroundRefresh } from '../routing/route-loading.service';
 import { supportsPopover } from './hint';
 
 /** Why an open panel asks to close (spec v277 §2.2). The owner closes it. */
@@ -12,6 +13,9 @@ export type PopoverDismiss = 'route' | 'outside' | 'escape';
 const MARGIN = 8;
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(value, max));
+
+/** A URL without its ?query and #fragment. */
+const pathOf = (url: string): string => url.split(/[?#]/, 1)[0];
 
 /**
  * Where an open panel goes (spec v277 §2.2, "popovers stay inside the
@@ -49,6 +53,8 @@ export function placeBelow(
  * It only places and reports: `dismissed` says why it should close (route
  * change, a pointer-down outside it and its anchor, Escape inside it) and
  * the owner sets `open` false, returning focus to its trigger on 'escape'.
+ * A route change means another path: a background reload and a query or
+ * fragment write (every Trades filter) leave the panel open.
  */
 @Directive({
   selector: '[sbPopoverPanel]',
@@ -103,10 +109,11 @@ export class PopoverPanel {
     // Set before the first show: the attribute must exist when showPopover() runs.
     if (this.native) this.host.setAttribute('popover', 'manual');
 
-    inject(Router, { optional: true })?.events
+    const router = inject(Router, { optional: true });
+    router?.events
       .pipe(filter((event) => event instanceof NavigationStart), takeUntilDestroyed())
-      .subscribe(() => {
-        if (this.open()) this.dismissed.emit('route');
+      .subscribe((event) => {
+        if (this.open() && this.changesRoute(router, event)) this.dismissed.emit('route');
       });
 
     /** Open -> show, place, follow resize and every scroll (a panel body
@@ -136,6 +143,12 @@ export class PopoverPanel {
     event.preventDefault();
     event.stopPropagation();
     this.dismissed.emit('escape');
+  }
+
+  /** `router.url` is still the page being left when NavigationStart fires. */
+  private changesRoute(router: Router, event: NavigationStart): boolean {
+    if (isBackgroundRefresh(router.currentNavigation?.()?.extras.info)) return false;
+    return pathOf(event.url) !== pathOf(router.url);
   }
 
   /** Guarded as sb-hint's are: showPopover() throws on a disconnected or already-open popover. */
