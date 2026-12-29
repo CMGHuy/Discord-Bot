@@ -35,6 +35,16 @@ class PressedHost {
   readonly pressed = signal<boolean | null>(null);
 }
 
+/* Call sites that predate `pressed` write aria-pressed themselves. */
+@Component({
+  imports: [Button],
+  template: `<button sb-button type="button" class="bound" [attr.aria-pressed]="on()">Bound</button
+    ><button sb-button type="button" class="static" aria-pressed="true">Static</button>`,
+})
+class OwnAriaHost {
+  readonly on = signal(true);
+}
+
 /* v277 §2.1, correction 2: an independent toggle is a secondary button
  * with `pressed`; the state is announced (aria-pressed) and drawn
  * (accent text and border). A plain button carries no aria-pressed. */
@@ -80,6 +90,28 @@ describe('Button.pressed (v277 §2.1)', () => {
     f.detectChanges();
     expect(el.getAttribute('aria-pressed')).toBe('false');
     expect(el.classList.contains('pressed')).toBe(false);
+  });
+
+  it("leaves a caller's own aria-pressed alone when [pressed] is not bound", () => {
+    const f = TestBed.createComponent(OwnAriaHost);
+    f.detectChanges();
+    const bound: HTMLButtonElement = f.nativeElement.querySelector('.bound');
+    const fixed: HTMLButtonElement = f.nativeElement.querySelector('.static');
+    expect(bound.getAttribute('aria-pressed')).toBe('true');
+    expect(fixed.getAttribute('aria-pressed')).toBe('true');
+    f.componentInstance.on.set(false);
+    f.detectChanges();
+    expect(bound.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('removes the aria-pressed it wrote when the input returns to null', () => {
+    const f = TestBed.createComponent(PressedHost);
+    f.componentInstance.pressed.set(true);
+    f.detectChanges();
+    f.componentInstance.pressed.set(null);
+    f.detectChanges();
+    const el: HTMLButtonElement = f.nativeElement.querySelector('button');
+    expect(el.hasAttribute('aria-pressed')).toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Renderer2, computed, effect, inject, input } from '@angular/core';
 
 export type ButtonVariant =
   | 'primary'
@@ -50,7 +50,6 @@ export type ButtonVariant =
   host: {
     '[class]': 'classes()',
     '[class.pressed]': 'pressed() === true',
-    '[attr.aria-pressed]': 'pressed()',
     '[attr.aria-busy]': 'loading() || null',
     '[disabled]': 'disabled() || loading() || null',
   },
@@ -72,4 +71,24 @@ export class Button {
   readonly pressed = input<boolean | null>(null);
 
   protected readonly classes = computed(() => this.variant());
+
+  constructor() {
+    this.syncAriaPressed(inject<ElementRef<HTMLButtonElement>>(ElementRef).nativeElement, inject(Renderer2));
+  }
+
+  /** Not a host binding: a `null` binding would strip the `aria-pressed` a
+   *  call site sets itself. The attribute is written only while `pressed` is
+   *  set, and removed only if this component wrote it. */
+  private syncAriaPressed(element: HTMLButtonElement, renderer: Renderer2): void {
+    let written = false;
+    effect(() => {
+      const pressed = this.pressed();
+      if (pressed !== null) {
+        renderer.setAttribute(element, 'aria-pressed', String(pressed));
+      } else if (written) {
+        renderer.removeAttribute(element, 'aria-pressed');
+      }
+      written = pressed !== null;
+    });
+  }
 }
