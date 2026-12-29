@@ -1310,13 +1310,8 @@ export class Gallery {
   protected readonly asyncEmptyReason = signal<AsyncEmptyReason>('no-data-yet');
 
   protected readonly statusCellRow: StatusCellRow = {
-    status: 'active',
-    progress_pct: 40,
-    entry_pct: 20,
-    progress_band: 'normal',
-    blink_seconds: null,
-    status_label: 'Active',
-    current_price_stale: false,
+    status: 'ACTIVE', direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, target: 110,
+    current_price: 105, price_kind: 'live', progress_band: 'toward_target', current_price_stale: false, r_multiple: 1.25,
   };
 
   /** v277 §2.4: every case the ladder is tested for, long and short. */
