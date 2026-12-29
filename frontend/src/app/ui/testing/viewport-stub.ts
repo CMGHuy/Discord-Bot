@@ -8,11 +8,15 @@ import { Viewport, ViewportService } from '../breakpoints';
  * `{ provide: ViewportService, useValue: viewportStub('lg', { finePointer: true }) }`.
  * isPhone/isNarrow are derived exactly as the service derives them.
  */
-export function viewportStub(viewport: Viewport, opts: { finePointer?: boolean } = {}): Partial<ViewportService> {
+export function viewportStub(
+  viewport: Viewport,
+  opts: { finePointer?: boolean; listboxSelect?: boolean } = {},
+): Partial<ViewportService> {
   return {
     viewport: signal(viewport),
     isPhone: signal(viewport === 'xs'),
     isNarrow: signal(viewport === 'xs' || viewport === 'sm'),
     finePointer: signal(opts.finePointer ?? false),
+    listboxSelect: signal(opts.listboxSelect ?? false),
   };
 }

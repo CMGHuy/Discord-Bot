@@ -28,10 +28,18 @@ describe('viewportStub (v254)', () => {
     expect(viewportStub('xl', { finePointer: false }).finePointer!()).toBe(false);
   });
 
+  it('is the native select unless told otherwise, independent of finePointer (v277 §2.2)', () => {
+    expect(viewportStub('lg').listboxSelect!()).toBe(false);
+    expect(viewportStub('lg', { finePointer: true }).listboxSelect!()).toBe(false);
+    const listbox = viewportStub('lg', { finePointer: true, listboxSelect: true });
+    expect(listbox.listboxSelect!()).toBe(true);
+    expect(listbox.finePointer!()).toBe(true);
+  });
+
   it('backs phoneViewport(), which still provides a phone with a coarse pointer', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), phoneViewport()] });
     const viewport = TestBed.inject(ViewportService);
-    expect([viewport.viewport(), viewport.isPhone(), viewport.isNarrow(), viewport.finePointer()])
-      .toEqual(['xs', true, true, false]);
+    expect([viewport.viewport(), viewport.isPhone(), viewport.isNarrow(), viewport.finePointer(), viewport.listboxSelect()])
+      .toEqual(['xs', true, true, false, false]);
   });
 });
