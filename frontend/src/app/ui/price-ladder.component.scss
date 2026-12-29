@@ -1,0 +1,76 @@
+@use 'sb' as *;
+
+/* v277 §2.4: bar, then the words, then live R, on one line and one baseline; the textless bar is centred. */
+:host {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  white-space: nowrap;
+}
+
+/* Thin and round-ended like every bar under 6px (radius.spec.ts). Not overflow: hidden: the marker and the caps are
+   taller than the track and must show at the ends. */
+.track {
+  position: relative;
+  align-self: center;
+  flex: none;
+  width: 72px;
+  height: 4px;
+  border-radius: var(--pill-radius);
+  background: var(--surface-raised);
+}
+
+/* Where the entry sits on the same axis. */
+.tick {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 8px;
+  background: var(--text-secondary);
+  transform: translateX(-0.5px);
+}
+
+.marker {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: var(--pill-radius);
+  transform: translate(-50%, -50%);
+}
+.marker.live {
+  background: var(--text);
+}
+/* A previous close is not where the price is now: hollow and neutral (§2.4). */
+.marker.hollow {
+  background: var(--surface);
+  border: 1px solid var(--text-muted);
+}
+
+/* The end a raw price went past; the words beside the bar say which. */
+.cap {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 10px;
+}
+.cap-stop {
+  left: -3px;
+  background: var(--neg);
+}
+.cap-target {
+  right: -3px;
+  background: var(--pos);
+}
+
+.notes {
+  font-size: var(--text-chip);
+  color: var(--text-secondary);
+}
+.r {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-table);
+  color: var(--text-secondary);
+}

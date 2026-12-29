@@ -93,6 +93,8 @@ import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { StatStrip } from '../../ui/stat-strip';
 import { Status } from '../../ui/status';
 import { StatusCell, StatusCellRow } from '../../ui/status-cell';
+import { PriceLadder } from '../../ui/price-ladder';
+import { LadderGeometry, LadderInput, ladderGeometry } from '../../ui/price-ladder.geometry';
 import { PositionFigure, PositionPrice, PositionPriceRow } from '../../ui/position-price';
 import { StatusIndicator } from '../../ui/status-indicator';
 import { StripGroup, StripPlot } from '../../ui/strip-plot';
@@ -193,6 +195,10 @@ const ASYNC_DEMOS: readonly SegmentOption[] = [
   { value: 'no-data-yet', label: 'empty: no-data-yet' },
   { value: 'measured-zero', label: 'empty: measured-zero' },
 ];
+
+/** v277 §2.4: the ladder's demo trade. Long: stop 96, entry 100, target 110; short: the mirror about 100. */
+const LADDER_LONG: LadderInput = { status: 'ACTIVE', direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, target: 110 };
+const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entry: 100, stop_loss: 104, risk_stop: 104, target: 90 };
 
 /**
  * `/ui` -- every shared primitive, every variant, side by side.
@@ -300,6 +306,7 @@ const ASYNC_DEMOS: readonly SegmentOption[] = [
     StatStrip,
     Status,
     StatusCell,
+    PriceLadder,
     PositionPrice,
     PositionFigure,
     StatusIndicator,
@@ -642,6 +649,12 @@ const ASYNC_DEMOS: readonly SegmentOption[] = [
         <sb-direction-arrow direction="bearish" />
         <sb-confidence-cell [level]="4" [score]="81" direction="bullish" />
         <sb-plan-cell [entry]="100" [target]="120" [stop]="95" [trigger]="null" />
+      </sb-control-row>
+      <!-- v277 §2.4: the stop-to-target ladder, one per case the spec names (stop left, target right on both sides). -->
+      <sb-control-row>
+        @for (demo of ladderDemos; track demo.label) {
+          <span><span class="sb-label">{{ demo.label }}</span> <sb-price-ladder [geometry]="demo.geometry" [liveR]="demo.liveR" /></span>
+        }
       </sb-control-row>
       <!-- v248 shared position cells: NOW price (live / prev close / last
            close / none) and the P&L % or R figure beside it. -->
@@ -1305,6 +1318,22 @@ export class Gallery {
     status_label: 'Active',
     current_price_stale: false,
   };
+
+  /** v277 §2.4: every case the ladder is tested for, long and short. */
+  protected readonly ladderDemos: { label: string; geometry: LadderGeometry; liveR: number | null }[] = [
+    { label: 'Long, between', geometry: ladderGeometry(LADDER_LONG, 103, 'live'), liveR: 0.75 },
+    { label: 'Short, between', geometry: ladderGeometry(LADDER_SHORT, 97, 'live'), liveR: 0.75 },
+    { label: 'Past stop', geometry: ladderGeometry(LADDER_LONG, 94, 'live'), liveR: -1.5 },
+    { label: 'Past target', geometry: ladderGeometry(LADDER_LONG, 112, 'live'), liveR: 3 },
+    { label: 'Stop moved', geometry: ladderGeometry({ ...LADDER_LONG, status: 'PARTIAL', stop_loss: 100 }, 105, 'live'), liveR: 1.25 },
+    {
+      label: 'Trailing runner',
+      geometry: ladderGeometry({ ...LADDER_LONG, status: 'PARTIAL', bar_kind: 'trailing', stop_loss: 104, runner_best: 112 }, 108, 'live'),
+      liveR: null,
+    },
+    { label: 'Previous close', geometry: ladderGeometry(LADDER_LONG, 103, 'prev_close'), liveR: null },
+    { label: 'No price', geometry: ladderGeometry(LADDER_LONG, null, 'live'), liveR: null },
+  ];
 
   protected readonly positionPriceRows: PositionPriceRow[] = [
     { status: 'ACTIVE', current_price: 131.07, price_kind: 'live', price_as_of: '2026-11-25T14:46:00Z' },
