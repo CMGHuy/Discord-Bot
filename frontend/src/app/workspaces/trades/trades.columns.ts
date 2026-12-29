@@ -18,6 +18,7 @@ export function numText(row: TradeRow): string {
 
 /**
  * The columns the Trades list shows by default — spec 3 Decision 2.
+ * v277 §2.4: the symbol is the first column and carries the row link; the short id `num` is a picker column.
  *
  * A short set, not eighteen. The old dashboard showed everything at once and
  * became unreadable; the remaining fields live in row expansion and are each
@@ -31,9 +32,8 @@ export function numText(row: TradeRow): string {
  * view could not answer "how long has this been running" at all.
  */
 export const COMPACT_COLUMNS = [
-  'num',
-  'status',
   'ticker',
+  'status',
   'confidence_level',
   'direction',
   'badge',
@@ -61,7 +61,7 @@ export const PHONE_COMPACT_COLUMNS = [
 ].sort((a, b) => PHONE_RANK(a) - PHONE_RANK(b));
 
 function PHONE_RANK(key: string): number {
-  const lead = ['status', 'ticker', 'pnl_pct', 'plan'];
+  const lead = ['ticker', 'status', 'pnl_pct', 'plan'];
   const at = lead.indexOf(key);
   return at === -1 ? lead.length + COMPACT_COLUMNS.indexOf(key) : at;
 }
@@ -79,9 +79,8 @@ export function baselineColumns(density: 'compact' | 'full', phone: boolean): st
  * the picker still exists for that.
  */
 export const FULL_COLUMNS = [
-  'num',
-  'status',
   'ticker',
+  'status',
   'confidence_level',
   'direction',
   'badge',
@@ -172,10 +171,8 @@ export const NEVER_COLLAPSED_COLUMNS = ['ticker', 'direction', 'plan', 'stop_los
  */
 export function tradeColumns(now: Signal<number> = signal(Date.now())): ColumnDef<TradeRow>[] {
   return [
-    // Rendered by the workspace as a link to the detail view — the keyboard
-    // route into a row, since row clicks are mouse-only by design.
-    // No fixed width: a leg row's "Leg 2 of 2 · stop" sits under the id
-    // (v194 B3); a page with no leg rows still sizes to the 6-char id.
+    // v277 §2.4: optional, in the picker only. The ticker cell is the row's link (the keyboard route into a row,
+    // since row clicks are mouse-only by design); this column is the short id. No fixed width: a 6-char id.
     { key: 'num', header: '#', value: (row) => numText(row), inlineFrom: 'sm' },
     { key: 'status', header: 'Status', sortable: true, inlineFrom: 'md', compact: { line: 2, order: 2 } },
     { key: 'ticker', header: 'Ticker', value: (row) => row.ticker, sortable: true, inlineFrom: 'xs', compact: { line: 1, order: 1 } },

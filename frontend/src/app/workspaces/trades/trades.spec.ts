@@ -725,7 +725,7 @@ describe('Trades on a phone (v179 §3.1)', () => {
 });
 
 
-describe('Trades row click vs the # link', () => {
+describe('Trades row click vs the ticker link', () => {
   const desktopRows = () => {
     const el = renderLegRows([row({ id: 'plan-aaa111' })]);
     return el;
@@ -799,9 +799,9 @@ describe('Trades row click vs the # link', () => {
     expect(page.detail().querySelector('[role="menu"]')).not.toBeNull();
   });
 
-  it('keeps the # link pointing at the trade page, and a click on it opens no drawer', () => {
+  it('keeps the ticker link pointing at the trade page, and a click on it opens no drawer', () => {
     const el = desktopRows();
-    const link = el.querySelector('sb-row-link a') as HTMLAnchorElement;
+    const link = el.querySelector('tbody td.pin sb-row-link a') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/trades/plan-aaa111');
     // RouterLink navigates asynchronously on click; stub it so nothing runs
     // after the TestBed is torn down (NG0205 in CI).
@@ -841,8 +841,7 @@ describe('Trades page-size URL precedence (v194 B2)', () => {
 
 /* -- v194 B3 -- leg rows say which part of the plan they are ------------- */
 
-/** Mount Trades with `items` as the loaded page, in full density so the
- *  `#` column (and its `#numCell` template) is inline at jsdom's width. */
+/** Mount Trades with `items` as the loaded page, in full density. */
 function renderLegRows(items: TradeRow[]): HTMLElement {
   const fixture = render();
   (fixture.componentInstance as unknown as { setDensity(d: 'full' | 'compact'): void }).setDensity('full');
@@ -855,6 +854,30 @@ function renderLegRows(items: TradeRow[]): HTMLElement {
 }
 
 describe('Trades — leg rows (v194 B3)', () => {
+  it('puts the leg label and the partial icon in the ticker cell, on the ticker\'s line (v277 §2.4)', () => {
+    const el = renderLegRows([row({ status: 'PARTIAL', banked_fraction: 0.5, leg_index: 1, leg_total: 2, leg_exit_reason: 'stop' })]);
+    const pin = el.querySelector('tbody tr.row td.pin')!;
+    expect(pin.querySelector('sb-row-link')!.textContent).toContain(row({}).ticker);
+    expect(pin.querySelector('.leg sb-leg-name')).not.toBeNull();
+    expect(pin.querySelector('sb-row-link .leg-icon')).not.toBeNull();
+    // One wrapper holds link, hint and leg: on its own the link's anchor is a block box.
+    for (const part of ['sb-row-link', 'sb-hint', '.leg']) {
+      expect(pin.querySelector(`.ticker-cell > ${part}`)).not.toBeNull();
+    }
+    const css = componentCss('app/workspaces/trades/trades.ts');
+    expect(css).toMatch(/\.ticker-cell \{[^}]*display:\s*inline-flex/);
+    // Beside the ticker the label's 44px touch box centres its text; its default is the bottom edge (v253).
+    expect(css).toMatch(/\.ticker-cell \{[^}]*--leg-name-align:\s*center/);
+    expect(css).toMatch(/\.leg \{[^}]*display:\s*inline-flex/);
+  });
+
+  it('shows no # column by default: the symbol is the first column', () => {
+    const el = renderLegRows([row({})]);
+    const headers = [...el.querySelectorAll('thead th:not(.expander-cell)')].map((th) => th.textContent!.trim());
+    expect(headers[0]).toMatch(/^Ticker/);
+    expect(headers).not.toContain('#');
+  });
+
   it('labels both legs of a two-leg plan with their exit reason', () => {
     const el = renderLegRows([
       row({ id: 'plan-aaaaaa', leg_index: 0, leg_total: 2, leg_exit_reason: 'tp1' }),

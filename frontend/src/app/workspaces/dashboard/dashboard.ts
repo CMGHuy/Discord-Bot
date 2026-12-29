@@ -476,34 +476,32 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
 
     <!-- cells ---------------------------------------------------------- -->
 
-    <!-- row.id IS the plan id (dashboard.py's _row_from_plan sets "id" to
-         plan["plan_id"] directly, not a separate trade id) -- shortId below
-         just trims it to something a 3rem column can hold; the full id is
-         on the detail page this links to, same pattern as trades.ts. -->
-    <ng-template #numCell let-row>
-      <sb-row-link [link]="['/trades', row.id]">
-        {{ shortId(row) }}
-        @if (partialOpenTitle(row)) {
-          <sb-icon name="partial" class="leg-icon" />
+    <!-- v277 §2.4: the symbol is the first column and the row's link (row activation is mouse-only by the table's
+         design, so this anchor is the keyboard route into a position). The partial and trailing icons, the
+         open-share hint and the leg label (v194 B3) moved here from the short id, a picker column now. -->
+    <ng-template #tickerCell let-row>
+      <span class="ticker-cell">
+        <sb-row-link [link]="['/trades', row.id]">
+          {{ row.ticker }}
+          @if (partialOpenTitle(row)) {
+            <sb-icon name="partial" class="leg-icon" />
+          }
+          @if (row.bar_kind === 'trailing') {
+            <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
+          }
+        </sb-row-link>
+        @if (partialOpenTitle(row); as openTitle) {
+          <sb-hint [text]="openTitle" label="About this partial position" align="left" />
         }
-        @if (row.bar_kind === 'trailing') {
-          <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
+        @if (legLabel(row); as leg) {
+          <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
         }
-      </sb-row-link>
-      @if (partialOpenTitle(row); as openTitle) {
-        <sb-hint [text]="openTitle" label="About this partial position" align="left" />
-      }
-      <!-- v194 B3: every leg says which part of the plan it is; the hint
-           sits outside the link (a button cannot nest in an anchor). -->
-      @if (legLabel(row); as leg) {
-        <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
-      }
+      </span>
     </ng-template>
 
-    <!-- A real anchor, not a click handler: row activation is mouse-only by
-         the table's design, so this is the keyboard route into a position. -->
-    <ng-template #tickerCell let-row>
-      <sb-row-link [link]="['/trades', row.id]">{{ row.ticker }}</sb-row-link>
+    <!-- row.id IS the plan id (dashboard.py's _row_from_plan); shortId trims it for the optional # column. -->
+    <ng-template #numCell let-row>
+      <sb-row-link [link]="['/trades', row.id]">{{ shortId(row) }}</sb-row-link>
     </ng-template>
 
     <!-- The % alone didn't say how much money that was -- pairing it with

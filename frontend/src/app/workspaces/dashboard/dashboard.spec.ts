@@ -1256,6 +1256,19 @@ describe('Dashboard — leg rows and missing FX rates (v194 B3, B7)', () => {
 });
 
 describe('Dashboard — explanations are hints, not titles (v194 A3)', () => {
+  it('carries the row link, the partial icon and the hint in the ticker cell, the first column (v277 §2.4)', async () => {
+    const row = tradeRow({ id: 'p9', status: 'PARTIAL', status_label: 'PARTIAL', banked_fraction: 0.5 });
+    const el = await loadedWithRows([row]);
+    const pin = el.querySelector('sb-positions-table tbody tr.row td.pin')!;
+    expect(pin.querySelector('sb-row-link a')!.getAttribute('href')).toBe('/trades/p9');
+    expect(pin.querySelector('sb-row-link')!.textContent).toContain('AAPL');
+    expect(pin.querySelector('sb-row-link .leg-icon')).not.toBeNull();
+    expect(pin.querySelector('.ticker-cell > sb-hint')).not.toBeNull();
+    expect(componentCss('app/workspaces/dashboard/dashboard.ts')).toMatch(/\.ticker-cell \{[^}]*display:\s*inline-flex/);
+    // Beside the ticker the label's 44px touch box centres its text; its default is the bottom edge (v253).
+    expect(componentCss('app/workspaces/dashboard/dashboard.ts')).toMatch(/\.ticker-cell \{[^}]*--leg-name-align:\s*center/);
+  });
+
   it('explains a partly closed position in a hint outside the row link', async () => {
     const row = tradeRow({ id: 'p9', status: 'PARTIAL', status_label: 'PARTIAL', banked_fraction: 0.5 });
     const el = await loadedWithRows([row]);

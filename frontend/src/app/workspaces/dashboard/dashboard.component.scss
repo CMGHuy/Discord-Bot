@@ -92,10 +92,20 @@ sb-row-link .leg-icon {
   font-size: var(--text-table);
   margin: 0;
 }
-.leg {
-  display: flex;
+/* v277 §2.4: the ticker, its hint and leg label on the row's one line (the link's anchor is a block box, and the
+   leg sat on its own line under the short id). */
+.ticker-cell {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-4);
+  white-space: nowrap;
+  --leg-name-align: center;
+}
+.leg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: var(--space-6);
   color: var(--text-muted);
   font-size: var(--text-chip);
   white-space: nowrap;

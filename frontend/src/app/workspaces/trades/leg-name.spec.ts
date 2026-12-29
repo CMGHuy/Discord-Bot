@@ -10,9 +10,9 @@ describe('sb-leg-name touch layout (v253 audit)', () => {
     return body;
   };
 
-  it('keeps the 44px touch target and the bottom-aligned text', () => {
+  it('keeps the 44px touch target, with bottom-aligned text unless the host centres it', () => {
     expect(touchName()).toContain('min-height: var(--control-h)');
-    expect(touchName()).toContain('align-items: flex-end');
+    expect(touchName()).toContain('align-items: var(--leg-name-align, flex-end)');
   });
 
   it('adds no block padding under the text: it lifted the cell ink 2px above the row middle', () => {

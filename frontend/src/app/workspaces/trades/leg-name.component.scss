@@ -16,11 +16,12 @@
 /* The identifier above the label is another target. Give the leg its own
    space on touch layouts so the two controls do not share a hit area.
    The text sits on the box's bottom edge (no block padding): a padded
-   bottom put the cell's ink 2px above the middle of the row (v253 audit). */
+   bottom put the cell's ink 2px above the middle of the row (v253 audit).
+   v277 §2.4: a host beside another line of text sets --leg-name-align to centre it instead. */
 @include touch {
   .name {
     display: inline-flex;
-    align-items: flex-end;
+    align-items: var(--leg-name-align, flex-end);
     min-width: var(--hit-min);
     min-height: var(--control-h);
   }

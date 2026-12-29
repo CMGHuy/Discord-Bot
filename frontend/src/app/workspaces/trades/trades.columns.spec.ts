@@ -106,16 +106,24 @@ describe('chipQuery', () => {
 // --- SR16: the two column sets -------------------------------------------
 
 describe('trade column sets', () => {
+  it('puts the symbol first and leaves the short id to the picker (v277 §2.4)', () => {
+    for (const set of [COMPACT_COLUMNS, FULL_COLUMNS, PHONE_COMPACT_COLUMNS]) {
+      expect(set[0]).toBe('ticker');
+      expect(set).not.toContain('num');
+    }
+    expect(tradeColumns().find((c) => c.key === 'num')!.inlineFrom).toBe('sm');
+  });
+
   it('compact is exactly the spec list', () => {
     expect(COMPACT_COLUMNS).toEqual([
-      'num', 'status', 'ticker', 'confidence_level', 'direction', 'badge',
+      'ticker', 'status', 'confidence_level', 'direction', 'badge',
       'now', 'plan', 'pnl_pct', 'r_multiple', 'held', 'opened_at', 'closed_at',
     ]);
   });
 
   it('full is exactly the spec list', () => {
     expect(FULL_COLUMNS).toEqual([
-      'num', 'status', 'ticker', 'confidence_level', 'direction', 'badge',
+      'ticker', 'status', 'confidence_level', 'direction', 'badge',
       'now', 'plan', 'risk_reward', 'r_multiple', 'strategy', 'horizon',
       'pnl_pct', 'realized_pnl_amount', 'held', 'opened_at', 'closed_at',
     ]);
@@ -279,7 +287,7 @@ describe('phone column baseline', () => {
   it('shows the same compact set, with P&L ahead of the 12rem Plan cell', () => {
     expect([...PHONE_COMPACT_COLUMNS].sort()).toEqual([...COMPACT_COLUMNS].sort());
     expect(PHONE_COMPACT_COLUMNS.indexOf('pnl_pct')).toBeLessThan(PHONE_COMPACT_COLUMNS.indexOf('plan'));
-    expect(PHONE_COMPACT_COLUMNS.slice(0, 4)).toEqual(['status', 'ticker', 'pnl_pct', 'plan']);
+    expect(PHONE_COMPACT_COLUMNS.slice(0, 4)).toEqual(['ticker', 'status', 'pnl_pct', 'plan']);
   });
 
   it('only re-orders compact: full is an explicit request for width', () => {

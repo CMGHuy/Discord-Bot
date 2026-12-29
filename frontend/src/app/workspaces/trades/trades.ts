@@ -528,26 +528,32 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         <sb-position-price [row]="row" />
       </ng-template>
 
+      <!-- v277 §2.4: the symbol is the first column and the row's link, the keyboard route into a row (row clicks are
+           mouse-only by design). The partial and trailing icons, the open-share hint and the leg label (v194 B3: a
+           leg row says which part it is; the hint sits outside the link, a button cannot nest in an anchor) moved
+           here from the short id, which is a picker column now. The wrapper keeps them on one line. -->
+      <ng-template #tickerCell let-row>
+        <span class="ticker-cell">
+          <sb-row-link [link]="['/trades', row.id]">
+            {{ row.ticker }}
+            @if (partialOpenTitle(row)) {
+              <sb-icon name="partial" class="leg-icon" />
+            }
+            @if (row.bar_kind === 'trailing') {
+              <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
+            }
+          </sb-row-link>
+          @if (partialOpenTitle(row); as openTitle) {
+            <sb-hint [text]="openTitle" label="About this partial position" align="left" />
+          }
+          @if (legLabel(row); as leg) {
+            <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
+          }
+        </span>
+      </ng-template>
+
       <ng-template #numCell let-row>
-        <sb-row-link [link]="['/trades', row.id]">
-          {{ shortId(row) }}
-          @if (partialOpenTitle(row)) {
-            <sb-icon name="partial" class="leg-icon" />
-          }
-          @if (row.bar_kind === 'trailing') {
-            <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
-          }
-        </sb-row-link>
-        @if (partialOpenTitle(row); as openTitle) {
-          <sb-hint [text]="openTitle" label="About this partial position" align="left" />
-        }
-        <!-- v79 split a scaled-out position into one row per leg, all
-             carrying the same id. v194 B3: every leg says which part it
-             is, and the hint (outside the link: a button cannot sit in an
-             anchor) says what a leg row's P&L and the page's N mean. -->
-        @if (legLabel(row); as leg) {
-          <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
-        }
+        <sb-row-link [link]="['/trades', row.id]">{{ shortId(row) }}</sb-row-link>
       </ng-template>
 
       <ng-template #statusCell let-row>
@@ -947,6 +953,7 @@ export class Trades {
   protected readonly bulk = signal<'open' | 'history' | null>(null);
 
   private readonly numCell = viewChild.required<TemplateRef<unknown>>('numCell');
+  private readonly tickerCell = viewChild.required<TemplateRef<unknown>>('tickerCell');
   private readonly statusCell = viewChild.required<TemplateRef<unknown>>('statusCell');
   private readonly directionCell = viewChild.required<TemplateRef<unknown>>('directionCell');
   private readonly planCell = viewChild.required<TemplateRef<unknown>>('planCell');
@@ -967,6 +974,7 @@ export class Trades {
   protected readonly allColumns = computed<ColumnDef<TradeRow>[]>(() => {
     const cells: Record<string, TemplateRef<{ $implicit: TradeRow }>> = {
       num: this.numCell(),
+      ticker: this.tickerCell(),
       status: this.statusCell(),
       direction: this.directionCell(),
       plan: this.planCell(),
