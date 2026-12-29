@@ -308,3 +308,66 @@ describe('sb-toolbar aligns fields on the bottom edge (v246 §A2)', () => {
     expect(el.querySelector('.toolbar-sheet > sb-field[slot="ticker"]')).toBe(field);
   });
 });
+
+@Component({
+  imports: [Toolbar],
+  template: `
+    <sb-toolbar [controls]="controls" [viewportAt]="viewportAt()">
+      <button slot="a">a</button>
+      <button slot="b">b</button>
+      <button slot="c">c</button>
+      <button slot="d">d</button>
+    </sb-toolbar>
+  `,
+})
+class LadderHost {
+  readonly viewportAt = signal<Viewport | null>('xl');
+  readonly controls: ToolbarControl[] = [
+    { id: 'a', label: 'a' },
+    { id: 'b', label: 'b', inlineFrom: 'sm' },
+    { id: 'c', label: 'c', inlineFrom: 'md' },
+    { id: 'd', label: 'd', inlineFrom: 'lg' },
+  ];
+}
+
+describe('sb-toolbar across several breakpoints (v277 V277-28)', () => {
+  let fixture: ComponentFixture<LadderHost>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    fixture = TestBed.createComponent(LadderHost);
+    fixture.detectChanges();
+  });
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const slots = (container: string) =>
+    [...el().querySelectorAll(`${container} > [slot]`)].map((node) => node.getAttribute('slot'));
+  const at = (viewport: Viewport) => {
+    fixture.componentInstance.viewportAt.set(viewport);
+    fixture.detectChanges();
+  };
+
+  it('keeps the sheet in declaration order while the bar narrows step by step', () => {
+    for (const viewport of ['lg', 'md', 'sm', 'xs'] as const) at(viewport);
+    expect(slots('.toolbar-inline')).toEqual(['a']);
+    expect(slots('.toolbar-sheet')).toEqual(['b', 'c', 'd']);
+  });
+
+  it.each(['md', 'lg', 'xl'] as const)('keeps the row in declaration order after narrowing step by step, then widening to %s', (wide) => {
+    for (const viewport of ['lg', 'md', 'sm', 'xs', wide] as const) at(viewport);
+    const row = slots('.toolbar-inline');
+    expect([...row, ...slots('.toolbar-sheet')]).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('closes the sheet once nothing is hidden, and does not reopen it on the next narrowing', () => {
+    at('sm');
+    const button = el().querySelector<HTMLButtonElement>('.toolbar-sheet-button')!;
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    at('xl');
+    at('sm');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(el().querySelector('.toolbar-sheet.open')).toBeNull();
+  });
+});

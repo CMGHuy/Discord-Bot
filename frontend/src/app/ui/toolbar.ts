@@ -123,18 +123,29 @@ export class Toolbar {
     effect(() => {
       if (!this.hidden().length) this.open.set(false);
     });
-    effect(() => {
-      const inlineIds = new Set(this.split().inline.map((control) => control.id));
-      const inlineHost = this.inlineHost().nativeElement;
-      const sheetHost = this.sheetHost().nativeElement;
+    effect(() => this.arrange());
+  }
 
-      for (const element of this.slotted()) {
-        const id = element.getAttribute('slot');
-        const target = id !== null && inlineIds.has(id) ? inlineHost : sheetHost;
-        // appendChild on a node already in `target` would still reorder it,
-        // so the parent check keeps a control that did not move in its place.
-        if (element.parentElement !== target) target.appendChild(element);
-      }
+  /**
+   * Puts every projected control in its container, in `controls` order; one
+   * that names no declared control goes to the end of the sheet. A node already
+   * at its position is left alone, so it keeps focus and uncommitted text.
+   */
+  private arrange(): void {
+    const inlineIds = new Set(this.split().inline.map((control) => control.id));
+    const order = new Map(this.controls().map((control, index) => [control.id, index]));
+    const rank = (element: HTMLElement) => order.get(element.getAttribute('slot') ?? '') ?? order.size;
+    const elements = this.slotted().sort((a, b) => rank(a) - rank(b));
+    const inline = elements.filter((element) => inlineIds.has(element.getAttribute('slot') ?? ''));
+
+    this.place(this.inlineHost().nativeElement, inline);
+    this.place(this.sheetHost().nativeElement, elements.filter((element) => !inline.includes(element)));
+  }
+
+  private place(host: HTMLElement, elements: HTMLElement[]): void {
+    elements.forEach((element, index) => {
+      const current = host.children[index] ?? null;
+      if (current !== element) host.insertBefore(element, current);
     });
   }
 
