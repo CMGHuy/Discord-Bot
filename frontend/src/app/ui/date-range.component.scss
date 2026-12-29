@@ -4,6 +4,64 @@
   display: inline-block;
   max-width: 100%;
 }
+/* v277 §2.2: one control from 1024px, drawn as sb-select's listbox trigger
+   (V277-23b), the range in words and the same caret. */
+.date-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  height: var(--control-h);
+  min-width: var(--field-m);
+  max-width: 100%;
+  padding: 0 var(--space-8);
+  background: var(--bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--panel-inner-radius);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-control);
+  text-align: left;
+  cursor: pointer;
+  @include transition(border-color);
+}
+.date-trigger::after {
+  content: '';
+  flex: none;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--text-muted);
+}
+.date-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.date-trigger:hover {
+  border-color: var(--text-muted);
+}
+.date-trigger:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+/* Open: the trigger's one state, so its one accent. */
+.date-trigger[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+/* The panel: .elev-overlay (sbPopoverPanel) gives its surface, border,
+   radius and shadow; placement is the directive's. */
+.date-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-10);
+}
+.date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
 .field {
   display: inline-flex;
   align-items: center;

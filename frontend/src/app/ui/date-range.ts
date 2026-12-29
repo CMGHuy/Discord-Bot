@@ -1,63 +1,176 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output,
+  signal, viewChild,
+} from '@angular/core';
 
+import { Button } from './button';
+import { DATE_PRESETS, DatePreset, datePresetRange, matchingPreset, rangeSummary } from './date-presets';
 import { SB_FIELD } from './field';
+import { PopoverDismiss, PopoverPanel } from './popover-panel';
+
+let nextRangeId = 0;
 
 /**
  * A reusable opened-at range picker (v85 D32, and R9-04's second consumer).
  *
- * Two native `<input type="date">` elements, not a calendar widget: the plan
- * forbids a third-party dependency, and a hand-rolled popover calendar is a
- * week of accessibility work to reproduce something the browser already gets
- * right on every platform, phones included.
+ * Two native `<input type="date">` elements, not a calendar widget: no
+ * third-party dependency, and the browser's date input is already right on
+ * every platform, phones included. `from`/`to` are `YYYY-MM-DD` or `null`;
+ * every change re-emits both as `changed`, an emptied input as `null`, never
+ * `''` (the `navigate()`/URL convention). v277 changes neither.
  *
- * Presentational only — `from`/`to` are the two bounds as `YYYY-MM-DD` or
- * `null`, and every change re-emits both together as `changed`, mapping an
- * emptied input to `null` rather than `''` so a caller writing straight into
- * a query object never has to special-case the empty string itself (the
- * `navigate()`/URL convention this app's other filters already follow).
+ * v277 §2.2: one control. A trigger words the range ("Any date", "From …",
+ * "This month") and opens a two-field panel on the shared popover
+ * (`sbPopoverPanel`: top layer, closes on route change, outside press and
+ * Escape). `presets` adds Today, This week, This month and All above the
+ * fields; off by default, since the Analytics scope bar has its own preset
+ * select. Tab runs presets, From, To; Escape and a preset refocus the trigger.
  *
- * v246 §A2: one field. In a bar it sits in `<sb-field label="Opened"
- * size="auto" [fullRow]="true">`: one caption, From and To inline at M
- * width with the dash between, and below 640px the whole row split 50/50.
- * The inputs take their names from the field's label ("Opened from").
+ * v246 §A2: in a bar it sits in `<sb-field label="Opened" size="auto">`; the
+ * inputs take their names from the field's label ("Opened from").
  */
 @Component({
   selector: 'sb-date-range',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Button, NgTemplateOutlet, PopoverPanel],
   template: `
-    <span class="field">
-      <input
-        type="date"
-        class="from"
-        [attr.aria-label]="fromName()"
-        [value]="from() ?? ''"
-        (change)="emit($any($event.target).value || null, to())"
-      />
-      <span class="sep" aria-hidden="true">–</span>
-      <input
-        type="date"
-        class="to"
-        [attr.aria-label]="toName()"
-        [attr.min]="from()"
-        [value]="to() ?? ''"
-        (change)="emit(from(), $any($event.target).value || null)"
-      />
-    </span>
+    <button
+      #trigger
+      type="button"
+      class="date-trigger"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="open()"
+      [attr.aria-controls]="panelId"
+      [attr.aria-label]="triggerName()"
+      (click)="toggle()"
+    >
+      <span class="date-value">{{ summary() }}</span>
+    </button>
+    <div
+      #panel
+      class="date-panel"
+      role="dialog"
+      [id]="panelId"
+      [attr.aria-label]="rangeName()"
+      [sbPopoverPanel]="trigger"
+      [open]="open()"
+      (dismissed)="onDismissed($event)"
+      (focusout)="onFocusOut($event)"
+    >
+      <div class="date-panel-body"><ng-container [ngTemplateOutlet]="fields" /></div>
+    </div>
+
+    <ng-template #fields>
+      @if (presets()) {
+        <div class="date-presets" role="group" aria-label="Presets">
+          @for (preset of presetList; track preset.value) {
+            <button
+              sb-button
+              type="button"
+              variant="secondary"
+              class="date-preset"
+              [pressed]="preset.value === activePreset()"
+              (click)="applyPreset(preset.value)"
+            >{{ preset.label }}</button>
+          }
+        </div>
+      }
+      <span class="field">
+        <input
+          type="date"
+          class="from"
+          [attr.aria-label]="fromName()"
+          [value]="from() ?? ''"
+          (change)="emit($any($event.target).value || null, to())"
+        />
+        <span class="sep" aria-hidden="true">–</span>
+        <input
+          type="date"
+          class="to"
+          [attr.aria-label]="toName()"
+          [attr.min]="from()"
+          [value]="to() ?? ''"
+          (change)="emit(from(), $any($event.target).value || null)"
+        />
+      </span>
+    </ng-template>
   `,
   styleUrl: './date-range.component.scss',
 })
 export class DateRange {
   readonly from = input<string | null>(null);
   readonly to = input<string | null>(null);
+  /** Today, This week, This month, All above the fields (v277 §2.2). Trades turns it on. */
+  readonly presets = input(false);
   readonly changed = output<{ from: string | null; to: string | null }>();
 
   private readonly field = inject(SB_FIELD, { optional: true });
+  private readonly injector = inject(Injector);
+  private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+
+  protected readonly presetList = DATE_PRESETS;
+  protected readonly open = signal(false);
+  protected readonly panelId = `sb-date-panel-${nextRangeId++}`;
+
   /** "Opened from" inside a labelled field; "From date" anywhere else. */
   protected readonly fromName = computed(() => this.boundName('from', 'From date'));
   protected readonly toName = computed(() => this.boundName('to', 'To date'));
+  /** The field's caption, else a generic name: names the panel and leads the trigger's name. */
+  protected readonly rangeName = computed(() => this.field?.label() || 'Date range');
+
+  /** The preset the bounds equal on today's local date; read only while the list is on. */
+  protected readonly activePreset = computed<DatePreset | null>(() =>
+    this.presets() ? matchingPreset(this.from(), this.to(), new Date()) : null,
+  );
+  protected readonly summary = computed(() => {
+    const preset = this.activePreset();
+    const named = preset && preset !== 'all' ? DATE_PRESETS.find((p) => p.value === preset)?.label : undefined;
+    return named ?? rangeSummary(this.from(), this.to());
+  });
+  /** The visible words stay inside the name (WCAG 2.5.3): "Opened: This month". */
+  protected readonly triggerName = computed(() => `${this.rangeName()}: ${this.summary()}`);
+
+  protected toggle(): void {
+    if (this.open()) this.close(false);
+    else this.openPanel();
+  }
+
+  protected applyPreset(preset: DatePreset): void {
+    const range = datePresetRange(preset, new Date());
+    this.emit(range.from, range.to);
+    this.close(true);
+  }
+
+  /** The popover asks; the range closes, refocusing the trigger after Escape (V277-22). */
+  protected onDismissed(reason: PopoverDismiss): void {
+    this.close(reason === 'escape');
+  }
+
+  /** Tab past To leaves no panel floating over the page. */
+  protected onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (!next || this.panel()?.nativeElement.contains(next) || this.trigger()?.nativeElement.contains(next)) return;
+    this.close(false);
+  }
+
+  protected close(refocus: boolean): void {
+    this.open.set(false);
+    if (refocus) this.trigger()?.nativeElement.focus();
+  }
 
   protected emit(from: string | null, to: string | null): void {
     this.changed.emit({ from, to });
+  }
+
+  private openPanel(): void {
+    this.open.set(true);
+    // sbPopoverPanel shows the panel during this render; a hidden element cannot take focus before it.
+    afterNextRender(
+      () => this.panel()?.nativeElement.querySelector<HTMLElement>('button, input')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   private boundName(bound: 'from' | 'to', fallback: string): string {

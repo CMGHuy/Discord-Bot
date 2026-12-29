@@ -1,7 +1,8 @@
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 import { DateRange } from './date-range';
 import { Field } from './field';
 import { componentCss, ruleBody } from './testing/component-css';
@@ -123,5 +124,159 @@ describe('DateRange as one field (v246 §A2)', () => {
     expect(ruleBody(RANGE_PHONE, ':host')).toBe('display: block; width: 100%;');
     expect(ruleBody(RANGE_PHONE, '.field')).toBe('display: flex;');
     expect(ruleBody(RANGE_PHONE, 'input')).toBe('flex: 1 1 0; width: auto;');
+  });
+});
+
+@Component({
+  imports: [Field, DateRange],
+  template: `
+    <sb-field label="Opened" size="auto">
+      <sb-date-range [from]="from()" [to]="to()" [presets]="presets()" (changed)="onChanged($event)" />
+    </sb-field>
+    <button type="button" class="after">After</button>
+  `,
+})
+class PanelHost {
+  readonly from = signal<string | null>(null);
+  readonly to = signal<string | null>(null);
+  readonly presets = signal(true);
+  readonly emitted: { from: string | null; to: string | null }[] = [];
+  onChanged(range: { from: string | null; to: string | null }): void {
+    this.emitted.push(range);
+    this.from.set(range.from);
+    this.to.set(range.to);
+  }
+}
+
+describe('DateRange panel (v277 §2.2, correction 3)', () => {
+  let fixture: ComponentFixture<PanelHost>;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const trigger = () => el().querySelector('button.date-trigger') as HTMLButtonElement;
+  const panel = () => el().querySelector('.date-panel') as HTMLElement;
+  const presetButtons = () => [...el().querySelectorAll<HTMLButtonElement>('.date-panel button.date-preset')];
+  const isOpen = () => panel().hasAttribute(POPOVER_OPEN_ATTR);
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  const mount = (presets = true) => {
+    fixture = TestBed.createComponent(PanelHost);
+    fixture.componentInstance.presets.set(presets);
+    fixture.detectChanges();
+  };
+  const openPanel = async () => {
+    trigger().click();
+    await settle();
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('draws one trigger naming the field and the range, wired to a closed dialog panel', () => {
+    mount(false);
+    const t = trigger();
+    expect(t.textContent!.trim()).toBe('Any date');
+    expect([t.type, t.getAttribute('aria-haspopup'), t.getAttribute('aria-expanded'), t.getAttribute('aria-label')])
+      .toEqual(['button', 'dialog', 'false', 'Opened: Any date']);
+    expect(t.getAttribute('aria-controls')).toBe(panel().id);
+    expect([panel().getAttribute('role'), panel().getAttribute('aria-label'), panel().getAttribute('popover')])
+      .toEqual(['dialog', 'Opened', 'manual']);
+    expect(panel().classList).toContain('elev-overlay');
+    expect(isOpen()).toBe(false);
+    expect(presetButtons()).toHaveLength(0);
+  });
+
+  it('words the bounds on the trigger', () => {
+    mount(false);
+    fixture.componentInstance.from.set('2026-04-01');
+    fixture.componentInstance.to.set('2026-04-28');
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('2026-04-01 – 2026-04-28');
+    fixture.componentInstance.to.set(null);
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('From 2026-04-01');
+  });
+
+  it('opens on click and puts focus on the first preset', async () => {
+    mount();
+    await openPanel();
+    expect(isOpen()).toBe(true);
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(presetButtons()[0]);
+  });
+
+  it('orders the panel: presets, then From, then To', () => {
+    mount();
+    const stops = [...panel().querySelectorAll<HTMLElement>('button, input')]
+      .map((node) => node.getAttribute('aria-label') ?? node.textContent!.trim());
+    expect(stops).toEqual(['Today', 'This week', 'This month', 'All', 'Opened from', 'Opened to']);
+  });
+
+  it('puts focus on From when the preset list is off', async () => {
+    mount(false);
+    await openPanel();
+    expect(document.activeElement).toBe(panel().querySelector('input.from'));
+  });
+
+  it('closes on Escape and gives focus back to the trigger', async () => {
+    mount();
+    await openPanel();
+    presetButtons()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('closes on a press outside without taking focus back', async () => {
+    mount();
+    await openPanel();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await settle();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).not.toBe(trigger());
+  });
+
+  it('closes when Tab leaves To for the next control on the page', async () => {
+    mount();
+    await openPanel();
+    const after = el().querySelector('button.after') as HTMLButtonElement;
+    panel().querySelector('input.to')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: after }));
+    await settle();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('applies a preset in local dates, closes, refocuses the trigger and shows the preset pressed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 17, 10, 0));
+    mount();
+    await openPanel();
+    presetButtons()[2].click();
+    await settle();
+    expect(fixture.componentInstance.emitted).toEqual([{ from: '2026-12-01', to: null }]);
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+    expect(trigger().textContent!.trim()).toBe('This month');
+    expect(presetButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
+  });
+
+  it('keeps the preset list off by default and names itself outside a field', () => {
+    const bare = TestBed.createComponent(DateRange);
+    bare.detectChanges();
+    const root = bare.nativeElement as HTMLElement;
+    expect(root.querySelector('.date-preset')).toBeNull();
+    expect(root.querySelector('button.date-trigger')!.getAttribute('aria-label')).toBe('Date range: Any date');
+  });
+
+  it('draws the trigger as the select trigger: control height, control border, control text', () => {
+    const rule = ruleBody(RANGE_CSS, '.date-trigger');
+    for (const declaration of ['height: var(--control-h)', 'border: 1px solid var(--control-border)',
+      'border-radius: var(--panel-inner-radius)', 'font-size: var(--text-control)', 'min-width: var(--field-m)']) {
+      expect(rule).toContain(declaration);
+    }
+    expect(RANGE_CSS).toMatch(/\.date-trigger\[aria-expanded=(?:'true'|true)\]\s*\{[^}]*border-color: var\(--accent\)/);
+    // Surface, border and shadow are .elev-overlay's (sbPopoverPanel), never restated.
+    expect(ruleBody(RANGE_CSS, '.date-panel-body')).not.toMatch(/background|box-shadow|border:/);
   });
 });
