@@ -212,3 +212,23 @@ describe('StatusCell without a price or without a position', () => {
     expect(render(levelless).querySelector('.hint')!.textContent!.trim()).toBe('no price');
   });
 });
+
+describe('status cell in a browser (V277-35b fix round)', () => {
+  const css = componentCss('app/ui/status-cell.ts');
+
+  it('never breaks an end figure', () => {
+    expect(css.match(/\.end \{[^}]*\}/)![0]).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it('wraps the ladder cell on a card so it stays within the card', () => {
+    expect(css).toMatch(/@container table \(max-width: 639px\) \{\s*\.cell \{[^}]*flex-wrap:\s*wrap/);
+  });
+
+  it('keeps a trailing runner\'s two ends beside the bar on a card: the ladder shrinks between them', () => {
+    expect(css).toMatch(/\.end \+ sb-price-ladder \{[^}]*flex:\s*1 1 0/);
+  });
+
+  it('is one line in a row from 640, the chip and its reason included (§2.4)', () => {
+    expect(css).toMatch(/@container table \(min-width: 640px\) \{\s*\.cell\.no-bar \{[^}]*flex-wrap:\s*nowrap/);
+  });
+});

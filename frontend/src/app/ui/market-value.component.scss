@@ -72,3 +72,9 @@
     white-space: normal;
   }
 }
+/* §2.4: one line per row from 640px; the table scrolls rather than stacking the age under the figure. */
+@container table (min-width: 640px) {
+  .mv {
+    flex-wrap: nowrap;
+  }
+}

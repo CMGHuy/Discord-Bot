@@ -29,6 +29,7 @@
 }
 
 .end {
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-chip);
@@ -48,3 +49,21 @@
   color: var(--text-muted);
 }
 /* v277 §1.2: "delayed" is an age, muted like the other hints; its own hint explains it. */
+
+/* A card wraps the ladder cell; a row from 640px is one line (§2.4), the chip's reason included. */
+@container table (max-width: 639px) {
+  .cell {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  /* A trailing runner: the ladder takes what the two figures leave and wraps its own words, so each stays by its end. */
+  .end + sb-price-ladder {
+    flex: 1 1 0;
+    min-width: 88px;
+  }
+}
+@container table (min-width: 640px) {
+  .cell.no-bar {
+    flex-wrap: nowrap;
+  }
+}

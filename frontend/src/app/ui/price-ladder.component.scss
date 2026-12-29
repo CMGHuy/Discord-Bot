@@ -16,8 +16,11 @@
   flex: none;
   width: 72px;
   height: 4px;
+  /* The marker and the caps hang past either end by up to the marker's half width; this keeps them in the box. */
+  margin-inline: var(--space-4);
   border-radius: var(--pill-radius);
-  background: var(--surface-raised);
+  /* Not --surface-raised: a hovered or expanded row is that colour. */
+  background: var(--border-strong);
 }
 
 /* Where the entry sits on the same axis. */
@@ -75,4 +78,14 @@
   font-variant-numeric: tabular-nums;
   font-size: var(--text-table);
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* A card (under 640px of table) cannot hold bar, words and R on one line. */
+@container table (max-width: 639px) {
+  :host {
+    flex-wrap: wrap;
+    min-width: 0;
+    white-space: normal;
+  }
 }

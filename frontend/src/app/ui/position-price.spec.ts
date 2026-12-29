@@ -1,3 +1,4 @@
+import { componentCss } from './testing/component-css';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
@@ -157,5 +158,17 @@ describe('PositionFigure', () => {
     expect(renderFigure(1.38, 'r', 'live').querySelector('.fig-suffix')).toBeNull();
     TestBed.resetTestingModule();
     expect(renderFigure(null, 'r', 'prev_close').querySelector('.fig')!.textContent!.trim()).toBe('—');
+  });
+});
+
+describe('position cells in a table row (V277-35b fix round)', () => {
+  it('keeps the price, its tag and the no-price reason on one line from 640 (§2.4)', () => {
+    expect(componentCss('app/ui/position-price.ts', 'sb-position-price'))
+      .toMatch(/@container table \(min-width: 640px\) \{\s*:host,\s*\.pp,\s*\.last-close \{[^}]*flex-wrap:\s*nowrap/);
+  });
+
+  it('keeps a figure beside its suffix from 640', () => {
+    expect(componentCss('app/ui/position-price.ts', 'sb-position-figure'))
+      .toMatch(/@container table \(min-width: 640px\) \{\s*:host \{[^}]*flex-wrap:\s*nowrap/);
   });
 });

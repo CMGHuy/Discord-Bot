@@ -140,3 +140,20 @@ describe('sb-price-ladder styles', () => {
     expect(css).not.toContain('--warn');
   });
 });
+
+describe('sb-price-ladder in a browser (V277-35b fix round)', () => {
+  const css = componentCss('app/ui/price-ladder.ts');
+
+  it('keeps the marker and the stop cap inside its own box: the track is inset by the marker\'s half width', () => {
+    expect(css.match(/\.track \{[^}]*\}/)![0]).toMatch(/margin-inline:\s*var\(--space-4\)/);
+  });
+
+  it('draws the track in a colour a highlighted row does not use (that row is --surface-raised)', () => {
+    expect(css.match(/\.track \{[^}]*\}/)![0]).toMatch(/background:\s*var\(--border-strong\)/);
+  });
+
+  it('wraps its words under the bar on a card, never the live R', () => {
+    expect(css).toMatch(/@container table \(max-width: 639px\) \{\s*:host \{[^}]*flex-wrap:\s*wrap[^}]*white-space:\s*normal/);
+    expect(css.match(/\.r \{[^}]*\}/)![0]).toMatch(/white-space:\s*nowrap/);
+  });
+});

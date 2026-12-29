@@ -311,3 +311,10 @@ describe('errorIsCurrent (v248)', () => {
   it('is not current when the price is newer than the error', () =>
     expect(errorIsCurrent(A, B)).toBe(false));
 });
+
+describe('sb-market-value in a table row (V277-35b fix round)', () => {
+  it('keeps the figure and its age on one line from 640 (§2.4)', () => {
+    expect(componentCss('app/ui/market-value.ts'))
+      .toMatch(/@container table \(min-width: 640px\) \{\s*\.mv \{[^}]*flex-wrap:\s*nowrap/);
+  });
+});

@@ -36,3 +36,11 @@
     align-items: flex-start;
   }
 }
+/* §2.4: one line per row from 640px. */
+@container table (min-width: 640px) {
+  :host,
+  .pp,
+  .last-close {
+    flex-wrap: nowrap;
+  }
+}
