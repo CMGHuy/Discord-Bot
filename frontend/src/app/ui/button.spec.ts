@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import { componentCss, ruleBody } from './testing/component-css';
 import { reducedMotionBlock, styleRules } from './testing/style-rules';
 import { allSources, stripComments } from './testing/all-sources';
 import { resolveToken } from './testing/resolve-token';
+import { TOKEN_THEMES, resolveTokenIn } from './testing/theme-tokens';
+import { oklab } from './testing/colour-distance';
 
 @Component({
   imports: [Button],
@@ -24,6 +26,62 @@ function render(variant: ButtonVariant): HTMLButtonElement {
   f.detectChanges();
   return f.nativeElement.querySelector('button')!;
 }
+
+@Component({
+  imports: [Button],
+  template: `<button sb-button variant="secondary" type="button" [pressed]="pressed()">Toggle</button>`,
+})
+class PressedHost {
+  readonly pressed = signal<boolean | null>(null);
+}
+
+/* v277 §2.1, correction 2: an independent toggle is a secondary button
+ * with `pressed`; the state is announced (aria-pressed) and drawn
+ * (accent text and border). A plain button carries no aria-pressed. */
+describe('Button.pressed (v277 §2.1)', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  function mount(pressed: boolean | null): HTMLButtonElement {
+    const f = TestBed.createComponent(PressedHost);
+    f.componentInstance.pressed.set(pressed);
+    f.detectChanges();
+    return f.nativeElement.querySelector('button')!;
+  }
+
+  it('renders no aria-pressed and no pressed class when pressed is null', () => {
+    const el = mount(null);
+    expect(el.hasAttribute('aria-pressed')).toBe(false);
+    expect(el.classList.contains('pressed')).toBe(false);
+  });
+
+  it('announces aria-pressed="false" without the pressed class when false', () => {
+    const el = mount(false);
+    expect(el.getAttribute('aria-pressed')).toBe('false');
+    expect(el.classList.contains('pressed')).toBe(false);
+    expect(el.classList.contains('secondary')).toBe(true);
+  });
+
+  it('announces aria-pressed="true" and adds the pressed class beside the variant when true', () => {
+    const el = mount(true);
+    expect(el.getAttribute('aria-pressed')).toBe('true');
+    expect([...el.classList].sort()).toEqual(['pressed', 'secondary']);
+  });
+
+  it('follows the input when it flips', () => {
+    const f = TestBed.createComponent(PressedHost);
+    f.detectChanges();
+    const el: HTMLButtonElement = f.nativeElement.querySelector('button');
+    f.componentInstance.pressed.set(true);
+    f.detectChanges();
+    expect(el.getAttribute('aria-pressed')).toBe('true');
+    f.componentInstance.pressed.set(false);
+    f.detectChanges();
+    expect(el.getAttribute('aria-pressed')).toBe('false');
+    expect(el.classList.contains('pressed')).toBe(false);
+  });
+});
 
 describe('Button variants', () => {
   beforeEach(() => {
@@ -66,14 +124,28 @@ const rule = (selector: string) => {
  * jsdom does not resolve var() inside a shorthand, so a computed-style
  * assertion here would be about jsdom rather than about the button. */
 describe('v80 D4: the button restyle', () => {
-  /* v195 §1.2: the fill is one flat tier-3 colour (--btn-fill), still set
-   * through the background shorthand so no gradient can creep back as an
-   * image under a background-color. */
+  /* v277 §2.1: the one primary per page reads its fill from --btn-fill,
+   * which is the neutral light ink under Trading desk and the blue fill
+   * under Dark blue. Pinned through the tokens, never a restated value. */
   it('fills primary with the flat button fill and its own ink', () => {
     const primary = rule(':host(.primary)');
     expect(primary).toContain('background: var(--btn-fill)');
     expect(primary).toContain('color: var(--on-accent)');
     expect(primary).not.toContain('background-color');
+  });
+
+  it('resolves the primary fill neutral light under Trading desk and blue under Dark blue', () => {
+    const chroma = (hex: string) => {
+      const [, a, b] = oklab(hex);
+      return Math.hypot(a, b);
+    };
+    expect(TOKEN_THEMES).toEqual(['desk', 'navy']);
+    const desk = resolveTokenIn('desk', '--btn-fill');
+    const navy = resolveTokenIn('navy', '--btn-fill');
+    expect(chroma(desk), `desk --btn-fill ${desk}`).toBeLessThan(0.02);
+    expect(oklab(desk)[0], `desk --btn-fill ${desk}`).toBeGreaterThan(0.85);
+    expect(chroma(navy), `navy --btn-fill ${navy}`).toBeGreaterThan(0.08);
+    expect(oklab(navy)[2], `navy --btn-fill ${navy} leans blue`).toBeLessThan(0);
   });
 
   it('hovers primary onto the lighter fill, not a color-mix', () => {
@@ -99,14 +171,59 @@ describe('v80 D4: the button restyle', () => {
     expect(rule(':host(.danger:not([disabled]):hover)')).toContain('filter: brightness(1.1)');
   });
 
-  it('outlines danger-quiet in the loss colour and fills it on hover (the old danger look)', () => {
+  /* v277 §2.1: danger-quiet is quiet at rest -- no outline, secondary
+   * text -- and takes the red text, outline and soft tint only when it is
+   * reached for (hover or keyboard focus), the danger-icon pattern. */
+  it('rests danger-quiet without an outline in secondary text', () => {
     const quiet = rule(':host(.danger-quiet)');
     expect(quiet).toContain('background: transparent');
-    expect(quiet).toContain('border-color: var(--neg)');
-    expect(quiet).toContain('color: var(--neg)');
-    const hover = rule(':host(.danger-quiet:not([disabled]):hover)');
-    expect(hover).toContain('background: var(--neg)');
-    expect(hover).toContain('color: var(--bg)');
+    expect(quiet).toContain('border-color: transparent');
+    expect(quiet).toContain('color: var(--text-secondary)');
+    expect(quiet).not.toContain('var(--neg)');
+  });
+
+  it('turns danger-quiet red with an outline and the soft tint on hover and on keyboard focus', () => {
+    expect(SOURCE_CSS).toMatch(
+      /:host\(\.danger-quiet:not\(\[disabled\]\):hover\),\s*:host\(\.danger-quiet:not\(\[disabled\]\):focus-visible\)\s*\{/,
+    );
+    const reached = rule(':host(.danger-quiet:not([disabled]):focus-visible)');
+    expect(reached).toContain('color: var(--neg)');
+    expect(reached).toContain('border-color: var(--neg)');
+    expect(reached).toContain('var(--neg-soft)');
+    expect(reached).not.toContain('background: var(--neg);');
+  });
+
+  /* Release 1 (v277 §1.2): red text on its tint over --surface-overlay
+   * falls below 4.5:1, so inside an overlay (.elev-overlay: confirm dialog,
+   * popovers, sheets, menus) the reached danger-quiet drops the tint and
+   * keeps the red text and outline. */
+  it('drops the soft tint inside an overlay, keeping the red text and outline', () => {
+    const reached = rule(':host(.danger-quiet:not([disabled]):focus-visible)');
+    expect(reached).toContain('background: var(--danger-quiet-reach-fill, var(--neg-soft))');
+    expect(rule(':host-context(.elev-overlay)')).toContain('--danger-quiet-reach-fill: transparent');
+  });
+
+  it('keeps --neg on --surface-overlay at 4.5:1 or more in both themes, so the untinted red reads', () => {
+    const lum = (hex: string) => {
+      const ch = (i: number) => {
+        const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * ch(0) + 0.7152 * ch(1) + 0.0722 * ch(2);
+    };
+    for (const theme of TOKEN_THEMES) {
+      const neg = resolveTokenIn(theme, '--neg');
+      const ground = resolveTokenIn(theme, '--surface-overlay');
+      const [hi, lo] = [lum(neg), lum(ground)].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `${theme}: ${neg} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('draws a pressed secondary in accent text and border, and keeps it on hover', () => {
+    const pressed = rule(':host(.secondary.pressed)');
+    expect(pressed).toContain('color: var(--accent)');
+    expect(pressed).toContain('border-color: var(--accent)');
+    expect(rule(':host(.secondary.pressed:not([disabled]):hover)')).toContain('border-color: var(--accent)');
   });
 
   it('keeps the solid danger ink readable: --bg on --neg clears WCAG AA', () => {

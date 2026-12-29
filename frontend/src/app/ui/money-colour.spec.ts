@@ -35,6 +35,11 @@ const STATUS_STATES: [file: string, selector: string, why: string][] = [
     ':host(.danger-icon:not([disabled]):hover), :host(.danger-icon:not([disabled]):focus-visible)',
     'the delete icon turns red on hover or focus: danger status; the ring stays :host(:focus-visible) accent',
   ],
+  [
+    'app/ui/button.component.scss',
+    ':host(.danger-quiet:not([disabled]):hover), :host(.danger-quiet:not([disabled]):focus-visible)',
+    'an irreversible action turns red on hover or focus: danger status; the ring stays :host(:focus-visible) accent',
+  ],
 ];
 
 const isStatus = (name: string, rule: StyleRule) =>
