@@ -253,6 +253,7 @@ describe('Versions', () => {
     for (const block of blocks) {
       expect(block.tagName).toBe('BUTTON');
       expect(block.hasAttribute('sb-button')).toBe(false);
+      expect(block.getAttribute('aria-label')).toMatch(/, filter$/);
     }
     expect(host.querySelectorAll('.timeline-block.current').length).toBeGreaterThan(0);
     expect(host.querySelector('.segment')).toBeNull();
