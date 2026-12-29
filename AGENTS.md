@@ -195,7 +195,7 @@ admin UI.
 Read the `docs/claude/` file:
 
 - `architecture.md`: changing `swingbot/core`, plan engine, scan pipeline or bear-regime shadow (v239, `BEAR_REGIME_MODE`; never a gate) or 23h plan lifecycle (v267).
-- `known-traps.md`: data caching (provider calls via `core/marketdata/shared/`), v262 `MARKETDATA_ASYNC`
+- `known-traps.md`: data caching (provider calls via `core/marketdata/shared/`), bulk watchlist adds (not in US session), v262 `MARKETDATA_ASYNC`
   (`md_loop` off the Discord loop; quote age = print), scan output,
   embeds, 2% stop cap, liquidity floor, production `.env` (never `sed -i`), v245 `ANALYSIS_CACHE`,
   v263 `ALERT_EARLY_POST`/`STREAM_MONITOR` (no alert withdrawal; `off` = byte-identical;
