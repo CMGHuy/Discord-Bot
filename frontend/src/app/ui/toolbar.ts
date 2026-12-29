@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -13,6 +14,8 @@ import {
 import { Viewport, ViewportService } from './breakpoints';
 import { PopoverDismiss, PopoverPanel } from './popover-panel';
 import { isInline } from './priority';
+import { Button } from './button';
+import { Icon } from './icon';
 
 /**
  * A control bar that collapses rather than stacks — v95 §4.2.
@@ -42,6 +45,9 @@ import { isInline } from './priority';
  * v277 §2.3 (correction 1): what does not fit goes behind **More filters**,
  * which says how many hidden filters are active ("More filters (2)").
  * From 1024px it opens a popover (sbPopoverPanel), below it the inline sheet.
+ * An active filter behind it shows as a removable chip on a line under the
+ * row; "N active" and Clear all end the row whenever any filter is on,
+ * inline or hidden, so Clear all never disappears (v277 §2.3, correction 1).
  */
 export interface ToolbarControl {
   /** Matches the projected element's `slot` attribute. */
@@ -49,8 +55,12 @@ export interface ToolbarControl {
   /** Used in the sheet's heading and for the accessible name. */
   label: string;
   inlineFrom?: Viewport;
-  /** Non-default — counted on More filters. See v95 §5 guard 1. */
+  /** Non-default: counted by More filters (n) and, while hidden, shown as a
+   *  removable chip. See v95 §5 guard 1 and v277 §2.3. */
   active?: boolean;
+  /** The chip's words while this control is hidden and active ("Ticker:
+   *  AAPL"); the label when absent or empty. */
+  chip?: string | null;
 }
 
 let nextToolbarId = 0;
@@ -74,7 +84,7 @@ export function splitControls(
 
 @Component({
   selector: 'sb-toolbar',
-  imports: [PopoverPanel],
+  imports: [PopoverPanel, Button, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="toolbar-inline" #inlineHost></div>
@@ -91,6 +101,14 @@ export function splitControls(
       (click)="open.set(!open())"
     >{{ buttonText() }}</button>
 
+    <!-- v277 §2.3: the summary ends the row whenever any filter is on, inline or hidden. -->
+    @if (activeTotal() > 0) {
+      <span class="toolbar-summary">
+        <span class="toolbar-active num">{{ activeTotal() }} active</span>
+        <button sb-button variant="ghost" type="button" class="toolbar-clear" (click)="clearedAll.emit()">Clear all</button>
+      </span>
+    }
+
     <!-- Never inside an @if: a control reparented into a destroyed block is destroyed with it. -->
     <div
       class="toolbar-popover"
@@ -104,6 +122,18 @@ export function splitControls(
       <div class="toolbar-popover-body" #popoverHost></div>
     </div>
 
+    <!-- v277 §2.3: one removable chip per hidden active filter; the line exists only while there is one. -->
+    @if (chips().length) {
+      <div class="toolbar-chips" role="group" aria-label="Hidden filters in use">
+        @for (chip of chips(); track chip.id) {
+          <button type="button" class="filter-chip" [attr.aria-label]="'Remove ' + chip.text" (click)="remove(chip.id)">
+            <span class="filter-chip-text">{{ chip.text }}</span>
+            <sb-icon name="close" title="" />
+          </button>
+        }
+      </div>
+    }
+
     <div class="toolbar-sheet" [id]="sheetId" [class.open]="open() && !wide()" #sheetHost></div>
 
     <div class="toolbar-source" hidden #sourceHost><ng-content /></div>
@@ -116,6 +146,13 @@ export class Toolbar {
   readonly controls = input<ToolbarControl[]>([]);
   /** Test override — jsdom resolves no media query. */
   readonly viewportAt = input<Viewport | null>(null);
+  /** v277 §2.3: every active filter, inline or hidden, as the caller counts
+   *  them; above 0 the row ends with "N active" and Clear all. */
+  readonly activeTotal = input(0);
+  /** A chip's remove: the id of the control whose filter to reset. */
+  readonly removed = output<string>();
+  /** Clear all: reset every filter, inline or hidden. */
+  readonly clearedAll = output<void>();
 
   protected readonly open = signal(false);
   private readonly id = nextToolbarId++;
@@ -139,6 +176,12 @@ export class Toolbar {
   /** Guard 1 (v95 §5): a filter you cannot see that narrows your data is a
    *  correctness bug, so the ACTIVE hidden ones are counted on the button. */
   readonly hiddenActive = computed(() => this.hidden().filter((control) => control.active).length);
+  /** The chip line: each hidden control that is narrowing the data, in its own words. */
+  protected readonly chips = computed(() =>
+    this.hidden()
+      .filter((control) => control.active)
+      .map((control) => ({ id: control.id, text: control.chip || control.label })),
+  );
   protected readonly buttonText = computed(() => {
     const active = this.hiddenActive();
     return active ? `More filters (${active})` : 'More filters';
@@ -175,6 +218,12 @@ export class Toolbar {
       const current = host.children[index] ?? null;
       if (current !== element) host.insertBefore(element, current);
     });
+  }
+
+  /** The chip leaves with its filter; More filters stays, since its control is still hidden. */
+  protected remove(id: string): void {
+    this.removed.emit(id);
+    this.moreButton().nativeElement.focus();
   }
 
   /** The popover asks; the toolbar closes it, refocusing More filters after Escape (V277-22). */

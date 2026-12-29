@@ -472,3 +472,143 @@ describe('sb-toolbar More filters popover from 1024px (v277 §2.3)', () => {
     expect(body).not.toMatch(/background|box-shadow|border:/);
   });
 });
+
+@Component({
+  imports: [Toolbar],
+  template: `
+    <sb-toolbar
+      [controls]="controls()"
+      [viewportAt]="viewportAt()"
+      [activeTotal]="activeTotal()"
+      (removed)="onRemoved($event)"
+      (clearedAll)="onCleared()"
+    >
+      <button slot="status">Status</button>
+      <button slot="ticker">Ticker</button>
+      <button slot="badge">Badge</button>
+    </sb-toolbar>
+  `,
+})
+class ChipHost {
+  readonly viewportAt = signal<Viewport | null>('sm');
+  readonly activeTotal = signal(0);
+  readonly controls = signal<ToolbarControl[]>([
+    { id: 'status', label: 'Status' },
+    { id: 'ticker', label: 'Ticker', inlineFrom: 'md' },
+    { id: 'badge', label: 'Badge', inlineFrom: 'md' },
+  ]);
+  readonly removed: string[] = [];
+  cleared = 0;
+  onRemoved(id: string): void {
+    this.removed.push(id);
+  }
+  onCleared(): void {
+    this.cleared += 1;
+  }
+}
+
+describe('sb-toolbar chip line and row-end summary (v277 §2.3, correction 1)', () => {
+  let fixture: ComponentFixture<ChipHost>;
+  let host: ChipHost;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const chips = () => [...el().querySelectorAll<HTMLButtonElement>('.toolbar-chips .filter-chip')];
+  const summary = () => el().querySelector('sb-toolbar > .toolbar-summary');
+  const set = (controls: ToolbarControl[], activeTotal: number, viewport: Viewport = 'sm') => {
+    host.controls.set(controls);
+    host.activeTotal.set(activeTotal);
+    host.viewportAt.set(viewport);
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    fixture = TestBed.createComponent(ChipHost);
+    host = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('draws no chip line and no summary while no filter is on', () => {
+    expect(el().querySelector('.toolbar-chips')).toBeNull();
+    expect(summary()).toBeNull();
+  });
+
+  it('lists each hidden active filter as a removable chip in its own words, and only those', () => {
+    set([
+      { id: 'status', label: 'Status', active: true, chip: 'Status: Open' },
+      { id: 'ticker', label: 'Ticker', inlineFrom: 'md', active: true, chip: 'Ticker: AAPL' },
+      { id: 'badge', label: 'Badge', inlineFrom: 'md', active: true },
+    ], 3);
+    const line = el().querySelector('.toolbar-chips')!;
+    expect([line.getAttribute('role'), line.getAttribute('aria-label')]).toEqual(['group', 'Hidden filters in use']);
+    expect(chips().map((chip) => chip.querySelector('.filter-chip-text')!.textContent!.trim()))
+      .toEqual(['Ticker: AAPL', 'Badge']);
+    expect(chips().map((chip) => chip.getAttribute('aria-label'))).toEqual(['Remove Ticker: AAPL', 'Remove Badge']);
+    expect(chips().every((chip) => chip.type === 'button' && chip.querySelector('sb-icon') !== null)).toBe(true);
+  });
+
+  it('keeps the chip line in popover mode too: it is about what is hidden, not where', () => {
+    set([
+      { id: 'status', label: 'Status' },
+      { id: 'ticker', label: 'Ticker', inlineFrom: 'lg', active: true, chip: 'Ticker: AAPL' },
+      { id: 'badge', label: 'Badge', inlineFrom: 'lg' },
+    ], 1, 'md');
+    expect(chips().map((chip) => chip.textContent!.trim())).toEqual(['Ticker: AAPL']);
+  });
+
+  it('emits the control id when a chip is removed, and hands focus to More filters', () => {
+    set([
+      { id: 'status', label: 'Status' },
+      { id: 'ticker', label: 'Ticker', inlineFrom: 'md', active: true, chip: 'Ticker: AAPL' },
+      { id: 'badge', label: 'Badge', inlineFrom: 'md' },
+    ], 1);
+    chips()[0].click();
+    expect(host.removed).toEqual(['ticker']);
+    expect(document.activeElement).toBe(el().querySelector('.toolbar-sheet-button'));
+  });
+
+  it('drops the chip line when only an inline filter is on, and keeps the summary', () => {
+    set([
+      { id: 'status', label: 'Status', active: true, chip: 'Status: Open' },
+      { id: 'ticker', label: 'Ticker', inlineFrom: 'md' },
+      { id: 'badge', label: 'Badge', inlineFrom: 'md' },
+    ], 1);
+    expect(el().querySelector('.toolbar-chips')).toBeNull();
+    expect(summary()).not.toBeNull();
+  });
+
+  it('ends the row with "N active" and Clear all even when every control is inline', () => {
+    set([
+      { id: 'status', label: 'Status', active: true },
+      { id: 'ticker', label: 'Ticker', inlineFrom: 'md', active: true },
+      { id: 'badge', label: 'Badge', inlineFrom: 'md' },
+    ], 2, 'xl');
+    expect((el().querySelector('.toolbar-sheet-button') as HTMLButtonElement).hidden).toBe(true);
+    expect(el().querySelector('.toolbar-chips')).toBeNull();
+    expect(summary()!.querySelector('.toolbar-active')!.textContent!.trim()).toBe('2 active');
+    const clear = summary()!.querySelector<HTMLButtonElement>('button.toolbar-clear')!;
+    expect(clear.textContent!.trim()).toBe('Clear all');
+    expect(clear.classList).toContain('ghost');
+    // In the row, after More filters: the summary is the toolbar's own child.
+    expect(el().querySelector('.toolbar-sheet-button')!.nextElementSibling).toBe(summary());
+  });
+
+  it('clears every filter in one click', () => {
+    set([{ id: 'status', label: 'Status', active: true }], 1);
+    summary()!.querySelector<HTMLButtonElement>('.toolbar-clear')!.click();
+    expect(host.cleared).toBe(1);
+  });
+
+  it('pushes the summary to the row end and gives the chips their own wrapping line', () => {
+    expect(toolbarRule('.toolbar-summary')).toContain('margin-left: auto');
+    const line = toolbarRule('.toolbar-chips');
+    expect(line).toContain('flex: 1 1 100%');
+    expect(line).toContain('flex-wrap: wrap');
+    const chip = toolbarRule('.filter-chip');
+    expect(chip).toContain('min-height: var(--control-h)');
+    expect(chip).toContain('border: 1px solid var(--border-strong)');
+    expect(chip).toContain('border-radius: var(--chip-radius)');
+    expect(chip).not.toContain('accent');
+    expect(toolbarRule('.filter-chip:focus-visible')).toContain('outline: 1px solid var(--accent)');
+    expect(toolbarRule('.filter-chip-text')).toContain('text-overflow: ellipsis');
+  });
+});
