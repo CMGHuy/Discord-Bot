@@ -452,6 +452,16 @@ Measured peak in any 60 s: alpaca 103, yfinance 27.
 
 Refresher: `market_data_refresh: hit its` lines per day 2026-12-21..28 were 4, 2, 1, 3, 1, 1, 1, 2 (15 in 8 days; 11 in 6 days before v262). Partner raised `MARKET_DATA_REFRESH_BUDGET_SECONDS` 120 to 180 on 2026-12-29T18:05:43Z; containers healthy afterwards.
 
+### Watchlist steps (V262-25)
+
+| Step | Start (UTC) | Tickers | Scan p50 / p90 (s) | 3-phase p50 (s) | Quote age p95 (s) | Refetches per alert | Stale-labelled share (upper bound) | Alerts/day | Added: median $ vol / spread (bps) | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-29T18:15:57 | 115 | pending | pending | pending | pending | pending | pending | $846M / not usable | pending, readout from about 2027-01-05 |
+
+Step 1 added TSM, ANET, NET, ZS, MDB, RDDT, MS, BAC, MA, AXP, ABBV, MRK, VRTX, CAT, LMT, RTX, XOM, NEM, COST, DASH, CMG, OKLO, NRG (partner's picks). The spread readings (median 148 bps, several large caps over 400 bps) are not credible as market spreads and are left out.
+
+**The first scan after the add took 3019.6 s** (18:20:58 to 19:11:17 UTC, crawl 2985.8 s, 0 errors). No scan completed between 18:16 and 19:11, so no new alerts were posted for any ticker; the stale-scan watchdog alerted at 18:27 and cleared at 19:11. The partner chose to let it finish. The next scans ran at 31 to 65 s. Exclude that one scan from the step's p50 / p90.
+
 ## Panel review
 
 Panel 2026-12-02 (staff-engineer, quant-engineer, veteran-trader).
