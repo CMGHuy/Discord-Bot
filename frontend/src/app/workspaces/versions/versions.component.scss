@@ -270,7 +270,7 @@
   color: var(--text-muted);
   margin-left: calc(var(--lane-w) + var(--space-8));
 }
-.legend span {
+.legend-item {
   display: flex;
   align-items: center;
   gap: var(--space-6);
