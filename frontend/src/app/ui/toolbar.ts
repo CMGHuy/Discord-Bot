@@ -37,6 +37,9 @@ import { isInline } from './priority';
  * element carrying `slot="<id>"`, and must not sit inside a host-side `@if`
  * or `@for` — Angular would reinsert it at its declared position, undoing the
  * move.
+ *
+ * v277 §2.3 (correction 1): what does not fit goes behind **More filters**,
+ * which says how many hidden filters are active ("More filters (2)").
  */
 export interface ToolbarControl {
   /** Matches the projected element's `slot` attribute. */
@@ -44,8 +47,25 @@ export interface ToolbarControl {
   /** Used in the sheet's heading and for the accessible name. */
   label: string;
   inlineFrom?: Viewport;
-  /** Non-default — feeds the badge. See v95 §5 guard 1. */
+  /** Non-default — counted on More filters. See v95 §5 guard 1. */
   active?: boolean;
+}
+
+/**
+ * Which controls sit in the row and which go behind More filters (v277 §2.3).
+ * The row is the longest declaration-order prefix whose floors are met: the
+ * first control below its floor and every one after it are hidden, so the
+ * last-declared leave first, by declared floor, never by measurement. A
+ * caller whose floors fall (an `xs` control after an `md` one) sees the `xs`
+ * one hidden too (index Handoff item 4).
+ */
+export function splitControls(
+  controls: readonly ToolbarControl[],
+  viewport: Viewport,
+): { inline: ToolbarControl[]; hidden: ToolbarControl[] } {
+  const cut = controls.findIndex((control) => !isInline(control.inlineFrom, viewport));
+  const at = cut === -1 ? controls.length : cut;
+  return { inline: controls.slice(0, at), hidden: controls.slice(at) };
 }
 
 @Component({
@@ -54,19 +74,15 @@ export interface ToolbarControl {
   template: `
     <div class="toolbar-inline" #inlineHost></div>
 
-    @if (demoted().length) {
-      <button
-        type="button"
-        class="toolbar-sheet-button"
-        [attr.aria-expanded]="open()"
-        [attr.aria-label]="sheetLabel()"
-        (click)="open.set(!open())"
-      >
-        Filters
-        <span class="count num">{{ demoted().length }}</span>
-        @if (activeCount()) { <span class="active-dot" [attr.data-count]="activeCount()"></span> }
-      </button>
-    }
+    <!-- Always rendered (V277-28b anchors its popover here); hidden while nothing is hidden. -->
+    <button
+      type="button"
+      class="toolbar-sheet-button"
+      [hidden]="!hidden().length"
+      [attr.aria-expanded]="open()"
+      [attr.aria-label]="buttonLabel()"
+      (click)="open.set(!open())"
+    >{{ buttonText() }}</button>
 
     <div class="toolbar-sheet" [class.open]="open()" #sheetHost></div>
 
@@ -87,37 +103,28 @@ export class Toolbar {
   private readonly sheetHost = viewChild.required<ElementRef<HTMLElement>>('sheetHost');
   private readonly sourceHost = viewChild.required<ElementRef<HTMLElement>>('sourceHost');
 
-  private readonly viewport = computed<Viewport>(
+  protected readonly viewport = computed<Viewport>(
     () => this.viewportAt() ?? this.viewportService.viewport(),
   );
+  protected readonly split = computed(() => splitControls(this.controls(), this.viewport()));
+  protected readonly hidden = computed(() => this.split().hidden);
 
-  protected readonly inlineControls = computed(() =>
-    this.controls().filter((c) => isInline(c.inlineFrom, this.viewport())),
-  );
-
-  protected readonly demoted = computed(() => {
-    const inline = new Set(this.inlineControls().map((c) => c.id));
-    return this.controls().filter((c) => !inline.has(c.id));
+  /** Guard 1 (v95 §5): a filter you cannot see that narrows your data is a
+   *  correctness bug, so the ACTIVE hidden ones are counted on the button. */
+  readonly hiddenActive = computed(() => this.hidden().filter((control) => control.active).length);
+  protected readonly buttonText = computed(() => {
+    const active = this.hiddenActive();
+    return active ? `More filters (${active})` : 'More filters';
   });
-
-  /** Guard 1 (v95 §5): a filter you cannot see that is narrowing your data is
-   *  a correctness bug, so the count of ACTIVE demoted controls is surfaced
-   *  separately from the count of demoted ones. */
-  protected readonly activeCount = computed(
-    () => this.demoted().filter((c) => c.active).length,
-  );
-
-  protected readonly sheetLabel = computed(() => {
-    const active = this.activeCount();
-    const total = this.demoted().length;
-    return active
-      ? `Filters — ${total} hidden, ${active} active`
-      : `Filters — ${total} hidden`;
-  });
+  protected readonly buttonLabel = computed(() => `${this.buttonText()}, ${this.hidden().length} hidden`);
 
   constructor() {
+    // Nothing hidden, nothing to show: never reopen on the next narrowing.
     effect(() => {
-      const inlineIds = new Set(this.inlineControls().map((c) => c.id));
+      if (!this.hidden().length) this.open.set(false);
+    });
+    effect(() => {
+      const inlineIds = new Set(this.split().inline.map((control) => control.id));
       const inlineHost = this.inlineHost().nativeElement;
       const sheetHost = this.sheetHost().nativeElement;
 
@@ -125,8 +132,7 @@ export class Toolbar {
         const id = element.getAttribute('slot');
         const target = id !== null && inlineIds.has(id) ? inlineHost : sheetHost;
         // appendChild on a node already in `target` would still reorder it,
-        // so the parent check is not an optimisation -- it keeps a control
-        // that did not move from jumping to the end of its row.
+        // so the parent check keeps a control that did not move in its place.
         if (element.parentElement !== target) target.appendChild(element);
       }
     });

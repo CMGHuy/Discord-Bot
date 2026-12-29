@@ -1,9 +1,10 @@
 import { Component,provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { describe, beforeEach, expect, it } from 'vitest';
 
 import { Viewport } from './breakpoints';
-import { Toolbar, ToolbarControl } from './toolbar';
+import { splitControls, Toolbar, ToolbarControl } from './toolbar';
 import { Field } from './field';
 import { TextInput } from './form-controls';
 import { componentCss } from './testing/component-css';
@@ -55,14 +56,15 @@ describe('sb-toolbar', () => {
       .toBe('false');
   });
 
-  it('offers no sheet button when nothing is demoted', () => {
+  it('hides More filters while nothing is hidden', () => {
     host.viewportAt.set('xl');
     fixture.detectChanges();
-    expect(el().querySelector('.toolbar-sheet-button')).toBeNull();
+    expect((el().querySelector('.toolbar-sheet-button') as HTMLButtonElement).hidden).toBe(true);
+    expect(toolbarRule('.toolbar-sheet-button[hidden]')).toContain('display: none');
   });
 
-  it('names how many demoted controls it holds', () => {
-    expect(el().querySelector('.toolbar-sheet-button')!.textContent).toContain('2');
+  it('reads "More filters" while no hidden filter is active', () => {
+    expect(el().querySelector('.toolbar-sheet-button')!.textContent!.trim()).toBe('More filters');
   });
 
   it('moves the same element back inline rather than rebuilding it', () => {
@@ -75,7 +77,7 @@ describe('sb-toolbar', () => {
   });
 });
 
-describe('sb-toolbar active badge', () => {
+describe('sb-toolbar More filters (n) (v277 §2.3, correction 1)', () => {
   let fixture: ComponentFixture<Host>;
   let host: Host;
 
@@ -89,31 +91,66 @@ describe('sb-toolbar active badge', () => {
 
   const el = () => fixture.nativeElement as HTMLElement;
   const button = () => el().querySelector('.toolbar-sheet-button')!;
+  const toolbar = () => fixture.debugElement.query(By.directive(Toolbar)).componentInstance as Toolbar;
 
-  it('shows no active marker when every demoted control is at its default', () => {
-    expect(el().querySelector('.active-dot')).toBeNull();
-    expect(button().getAttribute('aria-label')).toBe('Filters — 2 hidden');
+  it('names how many controls it holds, and shows no count while none is active', () => {
+    expect(button().getAttribute('aria-label')).toBe('More filters, 2 hidden');
+    expect(el().querySelector('.toolbar-sheet-button .count, .active-dot')).toBeNull();
+    expect(toolbar().hiddenActive()).toBe(0);
   });
 
-  it('marks the sheet when a demoted control is engaged', () => {
+  it('counts the active hidden filters in its words', () => {
     host.controls.set([
       { id: 'status', label: 'Status' },
       { id: 'ticker', label: 'Ticker', inlineFrom: 'md', active: true },
-      { id: 'badge', label: 'Badge', inlineFrom: 'md' },
+      { id: 'badge', label: 'Badge', inlineFrom: 'md', active: true },
     ]);
     fixture.detectChanges();
-    expect(el().querySelector('.active-dot')).not.toBeNull();
-    expect(button().getAttribute('aria-label')).toBe('Filters — 2 hidden, 1 active');
+    expect(button().textContent!.trim()).toBe('More filters (2)');
+    expect(button().getAttribute('aria-label')).toBe('More filters (2), 2 hidden');
+    expect(toolbar().hiddenActive()).toBe(2);
   });
 
-  it('counts only DEMOTED actives — an inline active is already visible', () => {
+  it('counts only HIDDEN actives -- an inline active is already visible', () => {
     host.controls.set([
       { id: 'status', label: 'Status', active: true },
       { id: 'ticker', label: 'Ticker', inlineFrom: 'md' },
       { id: 'badge', label: 'Badge', inlineFrom: 'md' },
     ]);
     fixture.detectChanges();
-    expect(el().querySelector('.active-dot')).toBeNull();
+    expect(button().textContent!.trim()).toBe('More filters');
+    expect(toolbar().hiddenActive()).toBe(0);
+  });
+});
+
+describe('splitControls (v277 §2.3, correction 1)', () => {
+  const c = (id: string, inlineFrom?: Viewport): ToolbarControl => ({ id, label: id, inlineFrom });
+  const ids = (controls: ToolbarControl[]) => controls.map((control) => control.id);
+  const LADDER = [c('a'), c('b', 'sm'), c('c', 'md'), c('d', 'lg')];
+
+  it('keeps every control inline once every floor is met', () => {
+    expect(ids(splitControls(LADDER, 'xl').inline)).toEqual(['a', 'b', 'c', 'd']);
+    expect(splitControls(LADDER, 'xl').hidden).toEqual([]);
+  });
+
+  it.each([
+    ['lg', []], ['md', ['d']], ['sm', ['c', 'd']], ['xs', ['b', 'c', 'd']],
+  ] as [Viewport, string[]][])('hides the last controls first as the bar narrows (%s)', (viewport, hidden) => {
+    expect(ids(splitControls(LADDER, viewport).hidden)).toEqual(hidden);
+  });
+
+  it('treats an undeclared floor as always inline', () => {
+    expect(ids(splitControls([c('a'), c('b')], 'xs').inline)).toEqual(['a', 'b']);
+  });
+
+  it('hides an xs control declared after an md one: the row is a prefix (index Handoff item 4)', () => {
+    const split = splitControls([c('a', 'md'), c('b', 'xs')], 'sm');
+    expect(ids(split.inline)).toEqual([]);
+    expect(ids(split.hidden)).toEqual(['a', 'b']);
+  });
+
+  it('splits an empty list into two empty lists', () => {
+    expect(splitControls([], 'md')).toEqual({ inline: [], hidden: [] });
   });
 });
 
@@ -132,7 +169,7 @@ describe('sb-toolbar one row pattern (v179 §3.3)', () => {
     fixture.detectChanges();
   });
 
-  it('styles Filters as a normal control button, not the browser-default grey block', () => {
+  it('styles More filters as a normal control button, not the browser-default grey block', () => {
     const rule = toolbarRule('.toolbar-sheet-button');
     expect(rule).toContain('min-height: var(--control-h)');
     expect(rule).toContain('background: var(--surface-raised)');
@@ -140,16 +177,10 @@ describe('sb-toolbar one row pattern (v179 §3.3)', () => {
     expect(rule).toContain('font: inherit');
   });
 
-  it('shows the demoted count as a numeric badge', () => {
-    const badge = (fixture.nativeElement as HTMLElement).querySelector('.toolbar-sheet-button .count')!;
-    expect(badge.classList).toContain('num');
-    expect(badge.textContent!.trim()).toBe('2');
-    expect(toolbarRule('.count')).toContain('border-radius: var(--chip-radius)');
-    // v195 Phase 2: a count is not a state, so it takes no accent.
-    expect(toolbarRule('.count')).toContain('border: 1px solid var(--border-strong)');
-    expect(toolbarRule('.count')).toContain('color: var(--text-secondary)');
-    expect(toolbarRule('.count')).not.toContain('accent');
-    expect(toolbarRule('.count')).not.toContain('background');
+  it('says its count in words: no badge, no dot (v277 §2.3)', () => {
+    expect((fixture.nativeElement as HTMLElement).querySelector('.toolbar-sheet-button .count')).toBeNull();
+    expect(toolbarRule('.count')).toBe('');
+    expect(TOOLBAR_CSS).not.toContain('.active-dot');
   });
 
   it('edges the Filters button in the accent while its sheet is open, its one state (v195 Phase 2)', () => {
