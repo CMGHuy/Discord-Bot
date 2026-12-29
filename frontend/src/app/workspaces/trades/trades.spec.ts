@@ -1358,10 +1358,10 @@ describe('Trades — hidden filters as removable chips (v277 §2.3)', () => {
 
   it('names each hidden filter that is on, in the words its control shows', () => {
     const { words } = narrowWith({
-      opened_from: '2026-04-01', ticker: 'AAPL', origin: 'plan', confidence: '3', tier: 'A', badge: 'WEAK', has_note: '1',
+      opened_from: '2026-04-01', ticker: 'AAPL', origin: 'plan', horizon: '4w', confidence: '3', tier: 'A', badge: 'WEAK', has_note: '1',
     });
     expect(words()).toEqual([
-      'Opened: From 2026-04-01', 'Ticker: AAPL', 'Origin: Plan', 'Confidence: Lv3', 'Tier: A', 'Badge: Weak', 'Note: Has a note',
+      'Opened: From 2026-04-01', 'Ticker: AAPL', 'Origin: Plan', 'Horizon: 4w', 'Confidence: Lv3', 'Tier: A', 'Badge: Weak', 'Note: Has a note',
     ]);
   });
 

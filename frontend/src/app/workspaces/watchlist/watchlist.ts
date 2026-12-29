@@ -782,10 +782,13 @@ export class Watchlist {
    *  search, both always inline, so no chip ever names them. */
   protected readonly activeFilters = computed(() => this.toolbarControls().filter((control) => control.active).length);
 
-  /** One filter back to its default, by toolbar control id. */
+  /** One filter back to its default, by toolbar control id, and the table to
+   *  page 1: the pager remembers the page asked for, even while a narrower
+   *  result clamps it. */
   onFilterRemoved(id: string): void {
     if (id === 'tag') this.tagFilter.set(null);
     if (id === 'search') this.symbolQuery.set('');
+    this.watchlistPage.setPage(1);
   }
 
   /** Clear all: every symbol back, the scanner untouched (view-only filters). */

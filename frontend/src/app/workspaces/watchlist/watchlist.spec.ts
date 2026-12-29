@@ -990,6 +990,41 @@ describe('Watchlist filters summary (v277 §2.3)', () => {
     expect(searchBox(f).value).toBe('');
   });
 
+  /** 120 symbols, all tagged and all matching "S", on page 3: neither filter
+   *  drops a row, so only an explicit reset can move the page. */
+  function onPageThree() {
+    const symbols = Array.from({ length: 120 }, (_, i) => `S${100 + i}`);
+    const f = render({ symbols, tags: Object.fromEntries(symbols.map((s) => [s, ['Tech']])) });
+    const pageBox = () => host(f).querySelector<HTMLInputElement>('input[aria-label="Page number"]')!;
+    const turnTo = (n: number) => {
+      pageBox().value = String(n);
+      pageBox().dispatchEvent(new Event('change'));
+      f.detectChanges();
+    };
+    return { f, turnTo, page: () => pageBox().value };
+  }
+
+  it('returns to page 1 on Clear all, not to the page left behind', () => {
+    const { f, turnTo, page } = onPageThree();
+    turnTo(3);
+    search(f, 'S');
+    expect(page()).toBe('3');
+    summary(f)!.querySelector<HTMLButtonElement>('.toolbar-clear')!.click();
+    f.detectChanges();
+    expect(page()).toBe('1');
+  });
+
+  it.each(['tag', 'search'])('returns to page 1 when the %s filter is removed', (id) => {
+    const { f, turnTo, page } = onPageThree();
+    chip(f, 'Tech').click();
+    search(f, 'S');
+    turnTo(3);
+    expect(page()).toBe('3');
+    f.componentInstance.onFilterRemoved(id);
+    f.detectChanges();
+    expect(page()).toBe('1');
+  });
+
   it('resets one filter by its control id', () => {
     const f = render({ tags: { AAPL: ['Tech'] }, symbols: ['AAPL', 'XOM'] });
     chip(f, 'Tech').click();
