@@ -1,13 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output,
-  signal, viewChild,
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input,
+  output, signal, viewChild,
 } from '@angular/core';
 
+import { ViewportService } from './breakpoints';
 import { Button } from './button';
 import { DATE_PRESETS, DatePreset, datePresetRange, matchingPreset, rangeSummary } from './date-presets';
 import { SB_FIELD } from './field';
 import { PopoverDismiss, PopoverPanel } from './popover-panel';
+import { isInline } from './priority';
 
 let nextRangeId = 0;
 
@@ -26,6 +28,8 @@ let nextRangeId = 0;
  * Escape). `presets` adds Today, This week, This month and All above the
  * fields; off by default, since the Analytics scope bar has its own preset
  * select. Tab runs presets, From, To; Escape and a preset refocus the trigger.
+ * Below 1024px the same body (presets, From, To) renders inline in
+ * `.date-inline`; one template, two places.
  *
  * v246 §A2: in a bar it sits in `<sb-field label="Opened" size="auto">`; the
  * inputs take their names from the field's label ("Opened from").
@@ -35,33 +39,39 @@ let nextRangeId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Button, NgTemplateOutlet, PopoverPanel],
   template: `
-    <button
-      #trigger
-      type="button"
-      class="date-trigger"
-      aria-haspopup="dialog"
-      [attr.aria-expanded]="open()"
-      [attr.aria-controls]="panelId"
-      [attr.aria-label]="triggerName()"
-      (click)="toggle()"
-      (keydown.escape)="onTriggerEscape($event)"
-      (focusout)="onFocusOut($event)"
-    >
-      <span class="date-value">{{ summary() }}</span>
-    </button>
-    <div
-      #panel
-      class="date-panel"
-      role="dialog"
-      [id]="panelId"
-      [attr.aria-label]="rangeName()"
-      [sbPopoverPanel]="trigger"
-      [open]="open()"
-      (dismissed)="onDismissed($event)"
-      (focusout)="onFocusOut($event)"
-    >
-      <div class="date-panel-body"><ng-container [ngTemplateOutlet]="fields" /></div>
-    </div>
+    @if (wide()) {
+      <button
+        #trigger
+        type="button"
+        class="date-trigger"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="open()"
+        [attr.aria-controls]="panelId"
+        [attr.aria-label]="triggerName()"
+        (click)="toggle()"
+        (keydown.escape)="onTriggerEscape($event)"
+        (focusout)="onFocusOut($event)"
+      >
+        <span class="date-value">{{ summary() }}</span>
+      </button>
+      <div
+        #panel
+        class="date-panel"
+        role="dialog"
+        [id]="panelId"
+        [attr.aria-label]="rangeName()"
+        [sbPopoverPanel]="trigger"
+        [open]="open()"
+        (dismissed)="onDismissed($event)"
+        (focusout)="onFocusOut($event)"
+      >
+        <div class="date-panel-body"><ng-container [ngTemplateOutlet]="fields" /></div>
+      </div>
+    } @else {
+      <!-- Below 1024px: the native inputs in place -- in the toolbar sheet when slotted
+           there -- never a sheet of their own (v277 §2.2). -->
+      <div class="date-inline"><ng-container [ngTemplateOutlet]="fields" /></div>
+    }
 
     <ng-template #fields>
       @if (presets()) {
@@ -108,6 +118,9 @@ export class DateRange {
   readonly changed = output<{ from: string | null; to: string | null }>();
 
   private readonly field = inject(SB_FIELD, { optional: true });
+  private readonly viewport = inject(ViewportService);
+  /** v277 §2.2: the trigger and panel from 1024px wide; the inputs inline below it. */
+  protected readonly wide = computed(() => isInline('md', this.viewport.viewport()));
   private readonly injector = inject(Injector);
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
@@ -115,6 +128,13 @@ export class DateRange {
   protected readonly presetList = DATE_PRESETS;
   protected readonly open = signal(false);
   protected readonly panelId = `sb-date-panel-${nextRangeId++}`;
+
+  constructor() {
+    // Crossing below 1024px drops the panel, so it never comes back open on the way up.
+    effect(() => {
+      if (!this.wide()) this.open.set(false);
+    });
+  }
 
   /** "Opened from" inside a labelled field; "From date" anywhere else. */
   protected readonly fromName = computed(() => this.boundName('from', 'From date'));

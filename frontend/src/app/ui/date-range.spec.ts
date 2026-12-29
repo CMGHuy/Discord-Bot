@@ -1,11 +1,13 @@
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
+import { Viewport, ViewportService } from './breakpoints';
 import { DateRange } from './date-range';
 import { Field } from './field';
 import { componentCss, ruleBody } from './testing/component-css';
+import { viewportStub } from './testing/viewport-stub';
 
 function setup(from: string | null = null, to: string | null = null) {
   const f = TestBed.createComponent(DateRange);
@@ -21,7 +23,7 @@ function input(f: ReturnType<typeof setup>, which: 'from' | 'to'): HTMLInputElem
 
 describe('DateRange (v85 D32)', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: viewportStub('sm') }] });
   });
 
   it('renders both bounds as native date inputs', () => {
@@ -81,7 +83,7 @@ class RangeInField {
 
 describe('DateRange as one field (v246 §A2)', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: viewportStub('sm') }] });
   });
 
   function mount(label = 'Opened') {
@@ -170,7 +172,7 @@ describe('DateRange panel (v277 §2.2, correction 3)', () => {
   };
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: viewportStub('md') }] });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -340,5 +342,53 @@ describe('DateRange panel (v277 §2.2, correction 3)', () => {
     expect(RANGE_CSS).toMatch(/\.date-trigger\[aria-expanded=(?:'true'|true)\]\s*\{[^}]*border-color: var\(--accent\)/);
     // Surface, border and shadow are .elev-overlay's (sbPopoverPanel), never restated.
     expect(ruleBody(RANGE_CSS, '.date-panel-body')).not.toMatch(/background|box-shadow|border:/);
+  });
+});
+
+describe('DateRange below 1024px (v277 §2.2)', () => {
+  let stub: Partial<ViewportService>;
+
+  function mount(viewport: Viewport, presets = false) {
+    stub = viewportStub(viewport);
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: stub }],
+    });
+    const f = TestBed.createComponent(DateRange);
+    f.componentRef.setInput('presets', presets);
+    f.detectChanges();
+    return f;
+  }
+  const root = (f: ReturnType<typeof mount>) => f.nativeElement as HTMLElement;
+
+  it.each(['xs', 'sm'] as Viewport[])('renders the two date inputs inline at %s: no trigger, no panel', (viewport) => {
+    const el = root(mount(viewport));
+    expect(el.querySelector('.date-trigger')).toBeNull();
+    expect(el.querySelector('.date-panel, [role="dialog"], [popover]')).toBeNull();
+    expect(el.querySelector('.date-inline > .field > input.from')).not.toBeNull();
+    expect(el.querySelector('.date-inline > .field > input.to')).not.toBeNull();
+  });
+
+  it('puts the presets inline above the fields and emits from them', () => {
+    const f = mount('sm', true);
+    let emitted: unknown = null;
+    f.componentInstance.changed.subscribe((v: unknown) => (emitted = v));
+    const presets = [...root(f).querySelectorAll<HTMLButtonElement>('.date-inline > .date-presets button.date-preset')];
+    expect(presets.map((b) => b.textContent!.trim())).toEqual(['Today', 'This week', 'This month', 'All']);
+    presets[3].click();
+    expect(emitted).toEqual({ from: null, to: null });
+  });
+
+  it('becomes the trigger at 1024px and back, never reopening a panel left open', () => {
+    const f = mount('md');
+    (root(f).querySelector('button.date-trigger') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(root(f).querySelector('.date-trigger')!.getAttribute('aria-expanded')).toBe('true');
+    (stub.viewport as WritableSignal<Viewport>).set('sm');
+    f.detectChanges();
+    expect(root(f).querySelector('.date-trigger')).toBeNull();
+    expect(root(f).querySelector('.date-inline input.to')).not.toBeNull();
+    (stub.viewport as WritableSignal<Viewport>).set('lg');
+    f.detectChanges();
+    expect(root(f).querySelector('.date-trigger')!.getAttribute('aria-expanded')).toBe('false');
   });
 });

@@ -62,6 +62,12 @@
   flex-wrap: wrap;
   gap: var(--space-6);
 }
+/* Below 1024px: presets (when on) above the two inputs, in place. */
+.date-inline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
 .field {
   display: inline-flex;
   align-items: center;
