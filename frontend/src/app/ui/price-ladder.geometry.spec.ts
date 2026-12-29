@@ -81,6 +81,17 @@ describe.each(SIDES)('ladderGeometry, $side (v277 §2.4, correction 5)', ({ row,
       .toMatchObject({ pricePct: 0, past: 'stop', notes: [LADDER_NOTES.trailing, LADDER_NOTES.pastStop] });
   });
 
+  it('a trailing runner past its stop without a best price sits at the left end', () => {
+    expect(g({ status: 'PARTIAL', bar_kind: 'trailing', stop_loss: at(104), runner_best: null }, at(103)))
+      .toMatchObject({ right: null, pricePct: 0, past: 'stop', notes: [LADDER_NOTES.trailing, LADDER_NOTES.pastStop] });
+  });
+
+  it.each([['equal to the stop', 104], ['beyond it on the loss side', 102]])(
+    'a trailing runner ignores a best price %s', (_, best) => {
+      expect(g({ status: 'PARTIAL', bar_kind: 'trailing', stop_loss: at(104), runner_best: at(best) }, at(108)))
+        .toMatchObject({ right: null, pricePct: 100, past: null });
+    });
+
   it('a trailing runner with neither level stays "trailing" with no marker', () => {
     expect(g({ status: 'PARTIAL', bar_kind: 'trailing', stop_loss: null, runner_best: null }, at(108))).toMatchObject({
       kind: 'trailing', left: null, right: null, pricePct: null, marker: 'none', notes: [LADDER_NOTES.trailing],
