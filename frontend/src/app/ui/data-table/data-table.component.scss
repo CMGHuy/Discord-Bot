@@ -282,6 +282,30 @@ thead th:not(.expander-cell) {
 .phone .phone-sort {
   display: flex;
 }
+/* v277 §2.4: a table wider than its box scrolls inside .scroller at any width with the symbol pinned; the host
+   carries .scrolls only while it overflows (data-table.ts `scrolls`). Opaque, so scrolled cells pass under it; a
+   selected row's pinned cell layers the tint over it (the rule at the end of this file). No shadow here: the cue
+   edge (§2.6) is a box-shadow on the first cell. */
+:host(.scrolls) .pin {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+:host(.scrolls) thead th.pin {
+  z-index: 3;
+}
+:host(.scrolls) .row:hover .pin {
+  background: var(--surface-raised);
+}
+/* The expansion cell spans the whole table: while it scrolls, hold its content to the visible width (100cqw is
+   .wrap, less the cell's two var(--space-14) paddings) and keep it in place, so text wraps and figures stay on screen. */
+:host(.scrolls) .expansion-view {
+  position: sticky;
+  left: var(--space-14);
+  width: calc(100cqw - 2 * var(--space-14));
+}
+
 .phone .pin {
   position: sticky;
   left: 0;

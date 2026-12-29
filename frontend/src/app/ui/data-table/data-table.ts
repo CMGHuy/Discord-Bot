@@ -3,7 +3,9 @@ import {
   type AnimationCallbackEvent,
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   TemplateRef,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -12,6 +14,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -51,6 +54,11 @@ export const SPINNER_DELAY_MS = 200;
 
 /** Column keys that name a row, in preference order. */
 const PIN_KEYS = ['ticker', 'symbol'];
+
+/** v277 §2.4: the table is wider than its scroller (one rounding pixel tolerated). */
+export function overflowsX(box: { scrollWidth: number; clientWidth: number }): boolean {
+  return box.scrollWidth > box.clientWidth + 1;
+}
 
 /** ↑/↓ on a grid table (spec v254 §1.2); ←/→ stay the row's own. */
 const GRID_STEP: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 };
@@ -94,6 +102,7 @@ function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
   selector: 'sb-data-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgTemplateOutlet, EmptyStateComponent, Hint, Icon, PaginationComponent, Drawer, RouterLink, SbAttention, SplitDetail, SplitHost],
+  host: { '[class.scrolls]': 'scrolls()' },
   template: `
     <!-- v254 §1.3: a rowDetail table opens its detail at every width. -->
     @if (rowDetail(); as detailTpl) {
@@ -157,7 +166,7 @@ function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
           </p>
         }
       } @else {
-      <div class="scroller" [attr.tabindex]="gridSelection() ? null : 0">
+      <div #scroller class="scroller" [attr.tabindex]="gridSelection() ? null : 0">
       <table [attr.role]="gridSelection() ? 'grid' : null" [attr.tabindex]="gridSelection() ? 0 : null"
              [attr.aria-activedescendant]="activeRowId()" (keydown)="onGridKeydown($event)">
         <thead>
@@ -231,27 +240,29 @@ function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
             @if (hasDetail() && isExpanded(row)) {
               <tr class="expansion row-detail" (animate.enter)="onRowEnter($event, row)" (animate.leave)="onRowLeave($event, row, false)">
                 <td [attr.colspan]="colspan()">
-                  @for (col of demotedColumns(); track col.key) {
-                    <div class="detail-item">
-                      <span class="detail-label sb-label">{{ col.header }}</span>
-                      <span class="detail-value">
-                        @if (col.cell; as cellTemplate) {
-                          <ng-container
-                            [ngTemplateOutlet]="cellTemplate"
-                            [ngTemplateOutletContext]="{ $implicit: row }"
-                          />
-                        } @else {
-                          {{ text(col, row) }}
-                        }
-                      </span>
-                    </div>
-                  }
-                  @if (expansion(); as expansionTemplate) {
-                    <ng-container
-                      [ngTemplateOutlet]="expansionTemplate"
-                      [ngTemplateOutletContext]="{ $implicit: row }"
-                    />
-                  }
+                  <div class="expansion-view">
+                    @for (col of demotedColumns(); track col.key) {
+                      <div class="detail-item">
+                        <span class="detail-label sb-label">{{ col.header }}</span>
+                        <span class="detail-value">
+                          @if (col.cell; as cellTemplate) {
+                            <ng-container
+                              [ngTemplateOutlet]="cellTemplate"
+                              [ngTemplateOutletContext]="{ $implicit: row }"
+                            />
+                          } @else {
+                            {{ text(col, row) }}
+                          }
+                        </span>
+                      </div>
+                    }
+                    @if (expansion(); as expansionTemplate) {
+                      <ng-container
+                        [ngTemplateOutlet]="expansionTemplate"
+                        [ngTemplateOutletContext]="{ $implicit: row }"
+                      />
+                    }
+                  </div>
                 </td>
               </tr>
             }
@@ -761,6 +772,32 @@ export class DataTable<T> {
   protected readonly pinKey = computed(() => {
     const shown = this.renderedColumns();
     return (shown.find((column) => PIN_KEYS.includes(column.key)) ?? shown[0])?.key ?? null;
+  });
+
+  /**
+   * v277 §2.4: true while the table is wider than its box. From 640px rows stay on one line (V277-36b), so a column
+   * set wider than the table scrolls inside `.scroller`; the host class pins the symbol then, at any width, and no
+   * default column is meant to need it at 1440. Observes the scroller (the page resized) and the table (columns
+   * changed); jsdom reports zero widths, so it stays false there unless a test sets them.
+   */
+  protected readonly scrolls = signal(false);
+  private readonly scrollerRef = viewChild<ElementRef<HTMLElement>>('scroller');
+
+  /** Field initialiser, so it runs in the injection context beside the constructor. */
+  private readonly watchScroll = afterRenderEffect((onCleanup) => {
+    const scroller = this.scrollerRef()?.nativeElement;
+    if (!scroller) {
+      this.scrolls.set(false);
+      return;
+    }
+    const read = () => this.scrolls.set(overflowsX(scroller));
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(read);
+    observer.observe(scroller);
+    const table = scroller.querySelector('table');
+    if (table) observer.observe(table);
+    onCleanup(() => observer.disconnect());
   });
   /** A test override, for the reason `cardsAt` is one: jsdom evaluates no
    *  media query, so the viewport is the only thing a test cannot observe. */

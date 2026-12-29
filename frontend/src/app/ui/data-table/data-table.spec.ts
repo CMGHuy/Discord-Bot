@@ -18,6 +18,7 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { ROW_ENTER_MS } from './row-motion';
 import { compactKeys, drawerKeys, openRowDrawer } from './testing/reachability';
 import { componentCss, ruleBody } from '../testing/component-css';
+import { styleRules } from '../testing/style-rules';
 import type { Browser, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,7 +31,7 @@ import { isInline } from '../priority';
 import { RowLink } from '../row-link';
 import { SelectionModel } from '../selection';
 import { viewportStub } from '../testing/viewport-stub';
-import { DataTable, SPINNER_DELAY_MS } from './data-table';
+import { DataTable, SPINNER_DELAY_MS, overflowsX } from './data-table';
 import {
   ColumnDef,
   DetailLink,
@@ -1024,6 +1025,84 @@ describe('DataTable rows and alignment (v277 §2.4)', () => {
     const numeric = (selector: string) => [...el.querySelectorAll(selector)].map((cell) => cell.classList.contains('num'));
     expect(numeric('thead th')).toEqual([false, true, false]);
     expect(numeric('tbody tr.row td')).toEqual([false, true, false]);
+  });
+});
+
+describe('DataTable wide tables (v277 §2.4)', () => {
+  const observers: ResizeObserverCallback[] = [];
+
+  beforeEach(() => {
+    observers.length = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { observers.push(callback); }
+      observe(): void {}
+      disconnect(): void {}
+    });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** jsdom lays nothing out: give the scroller its widths, then let the observer report a resize. */
+  function mount(scrollWidth: number, clientWidth: number): HTMLElement {
+    const fixture = TestBed.createComponent(AlignHost);
+    fixture.detectChanges();
+    const table = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('sb-data-table')!;
+    const scroller = table.querySelector<HTMLElement>('.scroller')!;
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: scrollWidth });
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: clientWidth });
+    for (const callback of observers) callback([], {} as ResizeObserver);
+    fixture.detectChanges();
+    return table;
+  }
+
+  it('overflowsX: wider than the box by more than a rounding pixel', () => {
+    expect(overflowsX({ scrollWidth: 1302, clientWidth: 1300 })).toBe(true);
+    expect(overflowsX({ scrollWidth: 1301, clientWidth: 1300 })).toBe(false);
+    expect(overflowsX({ scrollWidth: 0, clientWidth: 0 })).toBe(false);
+  });
+
+  it('flags the host while the table is wider than its box, at a desktop width, and clears it when it fits', () => {
+    expect(mount(2000, 1300).classList).toContain('scrolls');
+    expect(mount(1300, 1300).classList).not.toContain('scrolls');
+  });
+
+  it('pins the symbol, header and cells, while the table scrolls at any width', () => {
+    const table = mount(2000, 1300);
+    expect(table.querySelector('thead th.pin')!.textContent!.trim()).toBe('Ticker');
+    expect(table.querySelector('tbody tr.row td.pin')!.textContent).toContain('AAPL');
+    const pin = tableRule(':host(.scrolls) .pin');
+    for (const declaration of ['position: sticky', 'left: 0', 'z-index: 1', 'background: var(--surface)']) {
+      expect(pin).toContain(declaration);
+    }
+    expect(tableRule(':host(.scrolls) thead th.pin')).toContain('z-index: 3');
+    expect(tableRule(':host(.scrolls) .row:hover .pin')).toContain('background: var(--surface-raised)');
+  });
+
+  it('keeps the phone pin rules: below 640 the symbol pins whether or not the host scrolls', () => {
+    expect(DATA_TABLE_CSS).toMatch(/@container table \(max-width: 639px\)\s*\{[\s\S]*?\.pin\s*\{[^}]*position:\s*sticky/);
+    expect(tableRule('.phone .pin')).toContain('position: sticky');
+  });
+
+  it('keeps the expansion content to the box the reader sees while the table scrolls', () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.withExpansion.set(true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.expander')!.click();
+    fixture.detectChanges();
+    const view = el.querySelector('tr.expansion > td > .expansion-view')!;
+    expect(view.querySelector('.expansion-body')!.textContent).toContain('AAPL detail');
+    const rule = tableRule(':host(.scrolls) .expansion-view');
+    expect(rule).toContain('position: sticky');
+    expect(rule).toContain('left: var(--space-14)');
+    expect(rule).toContain('width: calc(100cqw - 2 * var(--space-14))');
+  });
+
+  it('draws a selected row as the accent tint only: no edge, outline, border or shadow of its own', () => {
+    const selected = styleRules('data-table.css', DATA_TABLE_CSS).filter(({ selector }) => selector.includes('.selected'));
+    expect(selected.length).toBeGreaterThan(0);
+    for (const { selector, body } of selected) expect(body, selector).not.toMatch(/box-shadow|outline|border/);
+    expect(tableRule('tbody tr.row.selected > td')).toContain('background: var(--accent-soft)');
   });
 });
 
