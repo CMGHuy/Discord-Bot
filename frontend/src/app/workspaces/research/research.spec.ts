@@ -304,8 +304,16 @@ describe('Research ledger filters as chips and Clear all (v277 §2.3)', () => {
     expect(el.querySelector('sb-toolbar > .toolbar-summary .toolbar-active')!.textContent!.trim()).toBe('3 active');
   });
 
+  /** The same, with the URL already carrying the filters, so "gone" and "kept" both mean something. */
+  async function filteredUrl() {
+    const made = filtered();
+    await made.router.navigateByUrl('/?verdict=FAIL&instrument=v1&q=avwap');
+    for (const param of ['verdict=FAIL', 'instrument=v1', 'q=avwap']) expect(made.router.url).toContain(param);
+    return made;
+  }
+
   it('removes one filter from the URL with its chip and keeps the others', async () => {
-    const { fixture, router, chips } = filtered();
+    const { fixture, router, chips } = await filteredUrl();
     chips()[0].click();
     await fixture.whenStable();
     expect(router.url).not.toContain('instrument=');
@@ -313,11 +321,22 @@ describe('Research ledger filters as chips and Clear all (v277 §2.3)', () => {
     expect(router.url).toContain('q=avwap');
   });
 
+  it('removes the search with its own chip and keeps verdict and instrument', async () => {
+    const { fixture, router, chips } = await filteredUrl();
+    chips()[1].click();
+    await fixture.whenStable();
+    expect(router.url).not.toContain('q=');
+    expect(router.url).toContain('verdict=FAIL');
+    expect(router.url).toContain('instrument=v1');
+  });
+
   it('clears every ledger filter from the URL in one click', async () => {
-    const { fixture, router, el } = filtered();
+    const { fixture, router, el } = await filteredUrl();
     el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
     await fixture.whenStable();
-    expect(router.url).not.toMatch(/verdict=|instrument=|q=/);
+    expect(router.url).not.toContain('verdict=');
+    expect(router.url).not.toContain('instrument=');
+    expect(router.url).not.toContain('q=');
   });
 
   it('shows no summary while the ledger is unfiltered', () => {
