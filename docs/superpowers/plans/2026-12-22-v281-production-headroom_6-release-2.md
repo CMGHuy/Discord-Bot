@@ -483,7 +483,7 @@ Skip this step if every process keeps its call. Otherwise work in a worktree (`w
 | `admin` | the whole file `swingbot/admin/heap_trim_job.py`; in `swingbot/admin/app.py`: its import and the `heap_trim_job.install(app)` call | the whole file `tests/admin/test_heap_trim_job.py` |
 
 If **all three** go, delete the switch as well: `swingbot/core/infra/heap_trim.py`, the `HEAP_TRIM` field in
-`swingbot/config.py`, its lines in `.env.example`, `tests/infra/test_heap_trim.py` and `tests/test_config_v281_keys.py`. Keep
+`swingbot/config.py`, its lines in `.env.example`, its pin in `tests/conftest.py`, `tests/infra/test_heap_trim.py` and `tests/test_config_v281_keys.py`. Keep
 `headroom_report.py`: it still reads the old logs.
 
 In `DEPLOY_HETZNER.md` § v281 production headroom, delete the process's row and write
