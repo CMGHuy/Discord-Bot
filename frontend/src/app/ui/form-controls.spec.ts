@@ -499,4 +499,30 @@ describe('sb-select listbox mode (v277 §2.2)', () => {
     fixture.detectChanges();
     expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('draws the trigger as the select\'s twin and the list from tokens', () => {
+    const css = componentCss('app/ui/form-controls.ts', 'sb-select');
+    const twin = ruleBody(css, '.select-trigger');
+    for (const declaration of [
+      'height: var(--control-h)', 'width: var(--sb-control-w, auto)', 'max-width: 100%', 'background: var(--bg)',
+      'border: 1px solid var(--control-border)', 'border-radius: var(--panel-inner-radius)',
+      'color: var(--text)', 'font-size: var(--text-control)',
+    ]) expect(twin, declaration).toContain(declaration);
+    expect(ruleBody(css, '.select-trigger:hover:not(:disabled)')).toBe(ruleBody(css, 'select:hover:not(:disabled)'));
+    expect(ruleBody(css, '.select-trigger:focus-visible')).toBe(ruleBody(css, 'select:focus-visible'));
+    expect(ruleBody(css, '.select-trigger:disabled')).toContain('opacity: 0.45');
+    expect(ruleBody(css, '.select-value')).toContain('text-overflow: ellipsis');
+  });
+
+  it('lets the list scroll inside the overlay surface, with the active and selected options marked', () => {
+    const css = componentCss('app/ui/form-controls.ts', 'sb-select');
+    const list = ruleBody(css, '.select-list');
+    for (const declaration of ['list-style: none', 'overflow-y: auto', 'max-height: calc(var(--control-h) * 8)']) {
+      expect(list, declaration).toContain(declaration);
+    }
+    // The surface, border and shadow are .elev-overlay's, never restated here.
+    expect(list).not.toMatch(/background|border|box-shadow/);
+    expect(ruleBody(css, '.select-option.active')).toBe('background: var(--surface-raised);');
+    expect(ruleBody(css, ".select-option[aria-selected='true']")).toBe('color: var(--accent);');
+  });
 });
