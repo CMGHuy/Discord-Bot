@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TestBed } from '@angular/core/testing';
-import { Component, provideZonelessChangeDetection } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Component, WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
+import { ViewportService } from './breakpoints';
 import { Checkbox, Select, TextArea, TextInput } from './form-controls';
 import { Field } from './field';
 import { componentCss, ruleBody } from './testing/component-css';
+import { viewportStub } from './testing/viewport-stub';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/form-controls.ts'), 'utf8');
 /** v252: the three form controls' compiled CSS, wherever it lives. */
@@ -342,5 +345,157 @@ describe('v275: sb-textarea', () => {
     expect(ruleBody(css, 'textarea:focus-visible')).toBe('outline: 1px solid var(--accent); outline-offset: 1px;');
     expect(ruleBody(css, '.field-error')).toContain('color: var(--neg);');
     expect(css).not.toContain('--text-faint');
+  });
+});
+
+/* -- v277 §2.2: the listbox mode -------------------------------------------- */
+
+const LIST_OPTIONS = [
+  { value: 'rsi', label: 'RSI' },
+  { value: 'macd', label: 'MACD' },
+  { value: 'bb', label: 'Bollinger bands' },
+  { value: 'mfi', label: 'MFI' },
+];
+
+@Component({
+  imports: [Field, Select],
+  template: `
+    <sb-select id="strategy" label="Strategy" placeholder="Any strategy"
+      [options]="options" [(value)]="value" [disabled]="off()" />
+    <sb-field id="f-horizon" label="Horizon" size="s">
+      <sb-select id="horizon" [options]="options" />
+    </sb-field>
+    <p class="elsewhere">Elsewhere</p>
+  `,
+})
+class ListHost {
+  readonly options = LIST_OPTIONS;
+  readonly value = signal('');
+  readonly off = signal(false);
+}
+
+describe('sb-select listbox mode (v277 §2.2)', () => {
+  let fixture: ComponentFixture<ListHost>;
+  let stub: Partial<ViewportService>;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const trigger = (id = 'strategy') => el().querySelector(`#${id} button.select-trigger`) as HTMLButtonElement;
+  const list = (id = 'strategy') => el().querySelector(`#${id} ul.select-list`) as HTMLElement;
+  const options = (id = 'strategy') => [...list(id).querySelectorAll<HTMLElement>('li.select-option')];
+  const fire = (target: EventTarget, event: Event) => {
+    target.dispatchEvent(event);
+    fixture.detectChanges();
+  };
+  const click = () => new MouseEvent('click', { bubbles: true });
+
+  function mount(listboxSelect: boolean): void {
+    stub = viewportStub('md', { finePointer: listboxSelect, listboxSelect });
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: stub }],
+    });
+    fixture = TestBed.createComponent(ListHost);
+    fixture.detectChanges();
+  }
+
+  it('keeps the native select, unchanged, when the mode is native', () => {
+    mount(false);
+    expect(el().querySelector('#strategy .select-trigger')).toBeNull();
+    expect([...el().querySelectorAll('#strategy select option')].map((o) => o.textContent!.trim()))
+      .toEqual(['Any strategy', 'RSI', 'MACD', 'Bollinger bands', 'MFI']);
+  });
+
+  it('draws a combobox trigger and a listbox in place of the select', () => {
+    mount(true);
+    expect(el().querySelector('#strategy select')).toBeNull();
+    const t = trigger();
+    expect([t.type, t.getAttribute('role'), t.getAttribute('aria-haspopup'), t.getAttribute('aria-expanded')])
+      .toEqual(['button', 'combobox', 'listbox', 'false']);
+    expect(t.getAttribute('aria-controls')).toBe(list().id);
+    expect(t.hasAttribute('aria-activedescendant')).toBe(false);
+    expect([list().getAttribute('role'), list().getAttribute('popover')]).toEqual(['listbox', 'manual']);
+    expect(list().classList).toContain('elev-overlay');
+    expect(list().closest('label')).toBeNull();
+    expect(options().map((o) => [o.getAttribute('role'), o.textContent!.trim()])).toEqual([
+      ['option', 'Any strategy'], ['option', 'RSI'], ['option', 'MACD'], ['option', 'Bollinger bands'], ['option', 'MFI'],
+    ]);
+    expect(new Set(options().map((o) => o.id)).size).toBe(5);
+    expect(t.textContent!.trim()).toBe('Any strategy');
+  });
+
+  it('keeps the visible label and the names sb-field gives, on the trigger and the list', () => {
+    mount(true);
+    expect(el().querySelector('#strategy label .sb-label')!.textContent!.trim()).toBe('Strategy');
+    // The <label> names the trigger, as it names the native select.
+    expect(trigger().hasAttribute('aria-label')).toBe(false);
+    expect(list().getAttribute('aria-label')).toBe('Strategy');
+    expect(trigger('horizon').getAttribute('aria-label')).toBe('Horizon');
+    expect(list('horizon').getAttribute('aria-label')).toBe('Horizon');
+    expect(el().querySelector('#horizon')!.classList).toContain('in-field');
+  });
+
+  it('opens on a click with the selected option active and marked selected', () => {
+    mount(true);
+    fixture.componentInstance.value.set('macd');
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('MACD');
+    fire(trigger(), click());
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(list().hasAttribute(POPOVER_OPEN_ATTR)).toBe(true);
+    expect(trigger().getAttribute('aria-activedescendant')).toBe(options()[2].id);
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true', 'false', 'false']);
+    expect(options()[2].classList).toContain('active');
+  });
+
+  it('chooses an option on click, closes, and gives focus back to the trigger', () => {
+    mount(true);
+    fire(trigger(), click());
+    fire(options()[4], click());
+    expect(fixture.componentInstance.value()).toBe('mfi');
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(trigger().hasAttribute('aria-activedescendant')).toBe(false);
+    expect(list().hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+    expect(trigger().textContent!.trim()).toBe('MFI');
+  });
+
+  it('keeps focus on the trigger while an option is pressed, and follows the pointer', () => {
+    mount(true);
+    fire(trigger(), click());
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    fire(options()[1], press);
+    expect(press.defaultPrevented).toBe(true);
+    fire(options()[3], new Event('pointermove', { bubbles: true }));
+    expect(trigger().getAttribute('aria-activedescendant')).toBe(options()[3].id);
+  });
+
+  it('closes on a second click of the trigger, or a press outside, without choosing', () => {
+    mount(true);
+    fire(trigger(), click());
+    fire(trigger(), click());
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    fire(trigger(), click());
+    fire(el().querySelector('.elsewhere')!, new Event('pointerdown', { bubbles: true }));
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.componentInstance.value()).toBe('');
+  });
+
+  it('disables the trigger and closes an open list when disabled', () => {
+    mount(true);
+    fire(trigger(), click());
+    fixture.componentInstance.off.set(true);
+    fixture.detectChanges();
+    expect(trigger().disabled).toBe(true);
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('swaps to the native select when the mode changes, and comes back closed', () => {
+    mount(true);
+    fire(trigger(), click());
+    const mode = stub.listboxSelect as WritableSignal<boolean>;
+    mode.set(false);
+    fixture.detectChanges();
+    expect(el().querySelector('#strategy select')).not.toBeNull();
+    mode.set(true);
+    fixture.detectChanges();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
   });
 });

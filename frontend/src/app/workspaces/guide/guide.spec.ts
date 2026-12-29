@@ -40,7 +40,7 @@ type Width = 'phone' | 'tablet' | 'desktop';
 const VIEWPORT = { phone: 'xs', tablet: 'sm', desktop: 'lg' } as const;
 /** ViewportService pinned to one width: sb-drawer and sb-panel read `viewport()`, the page reads the two flags. */
 const fakeViewport = (width: Width) => ({
-  viewport: signal(VIEWPORT[width]), isPhone: signal(width === 'phone'), isNarrow: signal(width !== 'desktop'),
+  viewport: signal(VIEWPORT[width]), isPhone: signal(width === 'phone'), isNarrow: signal(width !== 'desktop'), listboxSelect: signal(false),
 });
 
 async function openGuide(slug: string | undefined, opts: { fragment?: string | null; status?: number; width?: Width } = {}) {
