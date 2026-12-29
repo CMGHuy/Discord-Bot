@@ -265,7 +265,7 @@ V277-62's status block (`liveValues`, `regime`, `killswitchState`, `statusEntrie
 **`shell.component.scss`.** The v203 comment above `.workspace-row` becomes `/* The workspace row: the page alone at every width (v277 §3.2: the Live panel opens in the activity drawer). */`. Delete `.dock-open { … }`, `.dock-collapsed { … }`, the v254 comment with `.dock-folded { … }`, `.live-column.folded { … }` and `.live-column { … }`; `.workspace-row` and `.workspace-row > .workspace` stay.
 
 **Gates.**
-- `ui/layout.spec.ts`, `'leaves every sticky element on its current offset; …'`: delete the pin `'app/shell/shell top=var(--topbar-h)',` (its only rule was `.live-column`); `'app/shell/shell top=0'` and `'app/ui/split-host top=var(--topbar-h)'` stay.
+- `ui/layout.spec.ts`: delete the pin `'app/shell/shell top=var(--topbar-h)',` (`.live-column`'s).
 - `ui/primitives.spec.ts` `RAW_BUTTON_ALLOWLIST`: delete the rows for `shell/live/live-edge-tab.ts`, `shell/live/live-strip.ts` and `shell/live/live-fold-strip.ts` and the v254 comment line above the last. In the v203 comment above them, "a chip, the status button, an edge tab or a full-width strip" (as V277-62 left it) becomes "a chip or the status button", and "(dot + words, a rotated 40px tab, a state line)" becomes "(dot + words, a label and a count)".
 - `ui/warn-readers.spec.ts`: delete every `KEEP`, `EXEMPT` or `PENDING_WARN` row naming `app/shell/live/live-edge-tab`, `app/shell/live/live-strip`, `app/shell/live/live-fold-strip` or `app/shell/live/live-sheet`; the `live-*-section` rows stay.
 - `tests/.audit-keep.toml`: delete the lines whose keys are
@@ -293,7 +293,7 @@ Run: `git grep -n "live-column" -- frontend/src/app/shell/shell.html` — Expect
 ```bash
 git rm -q frontend/src/app/shell/live/live-strip.ts frontend/src/app/shell/live/live-strip.component.scss frontend/src/app/shell/live/live-strip.spec.ts frontend/src/app/shell/live/live-edge-tab.ts frontend/src/app/shell/live/live-edge-tab.component.scss frontend/src/app/shell/live/live-edge-tab.spec.ts frontend/src/app/shell/live/live-fold-strip.ts frontend/src/app/shell/live/live-fold-strip.component.scss frontend/src/app/shell/live/live-fold-strip.spec.ts frontend/src/app/shell/live/live-sheet.ts frontend/src/app/shell/live/live-sheet.component.scss frontend/src/app/shell/live/live-sheet.spec.ts frontend/src/app/shell/live/dock-state.ts frontend/src/app/shell/live/dock-state.spec.ts
 git add frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.component.scss frontend/src/app/shell/shell.spec.ts frontend/src/app/shell/live/live-dock.ts frontend/src/app/shell/live/live-dock.component.scss frontend/src/app/shell/live/live-dock.spec.ts frontend/src/app/ui/primitives.spec.ts frontend/src/app/ui/layout.spec.ts frontend/src/app/ui/warn-readers.spec.ts tests/.audit-keep.toml
-git commit -m "feat(v277): Open activity shows the Live panel in a drawer; the docked column, strip, edge tab, fold strip and sheet deleted (V277-63)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): Open activity shows the Live panel in a drawer; the docked column, strip, edge tab, fold strip and sheet deleted (V277-63)"
 ```
 
 ### Task V277-63c: The dock's words and preference helpers deleted; the as-of check and the screenshot plan open "Open activity"
@@ -438,9 +438,9 @@ Expected: no output.
 
 ```bash
 git add frontend/src/app/shell/live/live-state.ts frontend/src/app/shell/live/live-state.spec.ts frontend/src/app/ui/freshness.ts frontend/src/app/stores/live.store.ts frontend/src/app/workspaces/credit/public-credit.spec.ts
-git commit -m "refactor(v277): the dock's warning list and preference helpers deleted from live-state (V277-63c)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "refactor(v277): the dock's warning list and preference helpers deleted from live-state (V277-63c)"
 git add frontend/scripts/v249-as-of-mark-check.mjs frontend/scripts/v249-as-of-mark-check-lib.mjs frontend/scripts/v249-as-of-mark-check-lib.test.mjs scripts/dev/ui_screenshot_plan.json
-git commit -m "test(v277): the as-of check and the screenshot plan open the Live panel through Open activity (V277-63c)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "test(v277): the as-of check and the screenshot plan open the Live panel through Open activity (V277-63c)"
 ```
 
 # Phase 35: split view without the fold
@@ -546,6 +546,6 @@ Expected: no output.
 ```bash
 git rm -q frontend/src/app/ui/split-layout.service.ts frontend/src/app/ui/split-layout.service.spec.ts
 git add frontend/src/app/ui/split-host.ts frontend/src/app/ui/split-host.spec.ts
-git commit -m "refactor(v277): split view decides by its own width; the live-column fold and SplitLayoutService deleted (V277-63b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "refactor(v277): split view decides by its own width; the live-column fold and SplitLayoutService deleted (V277-63b)"
 ```
 

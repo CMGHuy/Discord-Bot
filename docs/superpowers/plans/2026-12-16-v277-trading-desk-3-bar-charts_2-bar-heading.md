@@ -266,7 +266,7 @@ Expected: PASS, 0 failed. (Drop `radius.spec.ts` from the line if `git ls-files 
 
 ```bash
 git add frontend/src/app/shell/parent-link.ts frontend/src/app/shell/parent-link.component.scss frontend/src/app/shell/parent-link.spec.ts
-git commit -m "feat(v277): sb-parent-link and parentTargetFor (V277-57)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): sb-parent-link and parentTargetFor (V277-57)"
 ```
 
 ### Task V277-57b: The bar shows the parent link; the breadcrumb is deleted
@@ -418,7 +418,7 @@ Expected: no output.
 ```bash
 git rm frontend/src/app/shell/breadcrumb.ts frontend/src/app/shell/breadcrumb.component.scss frontend/src/app/shell/breadcrumb.spec.ts
 git add frontend/src/app/shell/nav.ts frontend/src/app/shell/nav.spec.ts frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.component.scss frontend/src/app/shell/shell.spec.ts frontend/src/app/ui/money-colour.spec.ts frontend/src/app/ui/hit-area.spec.ts frontend/src/app/workspaces/credit/public-credit.spec.ts frontend/scripts/layout-audit.allow.json tests/.audit-keep.toml
-git commit -m "feat(v277): the bar shows the parent link; the breadcrumb is deleted (V277-57b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): the bar shows the parent link; the breadcrumb is deleted (V277-57b)"
 ```
 
 # Phase 28: the one h1 is the bar's
@@ -720,7 +720,7 @@ Expected: no output (v278 gate A1; no page binds the deleted input).
 
 ```bash
 git add frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.component.scss frontend/src/app/shell/shell.spec.ts frontend/src/app/ui/page.ts frontend/src/app/ui/page.component.scss frontend/src/app/ui/page.spec.ts frontend/src/app/ui/headings.spec.ts frontend/src/app/workspaces/workspace-consistency.spec.ts frontend/src/app/workspaces/calendar/day/calendar-day.ts frontend/src/app/workspaces/guide/guide.ts frontend/src/app/workspaces/watchlist/ticker-detail.ts frontend/src/app/workspaces/credit tests/.audit-keep.toml
-git commit -m "feat(v277): the one h1 is the bar's; sb-page draws none (V277-58)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): the one h1 is the bar's; sb-page draws none (V277-58)"
 ```
 
 ### Task V277-58b: The as-of mark check re-pointed
@@ -875,7 +875,7 @@ The browser run itself needs the local admin and is V277-74's (release check); t
 
 ```bash
 git add frontend/scripts/v249-as-of-mark-check.mjs frontend/scripts/v249-as-of-mark-check-lib.mjs frontend/scripts/v249-as-of-mark-check-lib.test.mjs
-git commit -m "test(v277): the as-of mark check reads the mark in sb-page and the title in the bar (V277-58b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "test(v277): the as-of mark check reads the mark in sb-page and the title in the bar (V277-58b)"
 ```
 
 ### Task V277-58c: Section heads draw h2 only; route focus and Retry land on the bar's h1
@@ -1117,6 +1117,6 @@ Expected: no output (v278 A2 and A1; no level input; ui/ reads nothing from shel
 
 ```bash
 git add frontend/src/app/ui/section-head.ts frontend/src/app/ui/section-head.component.scss frontend/src/app/ui/section-head.spec.ts frontend/src/app/workspaces/gallery/gallery.ts frontend/src/app/workspaces/gallery/gallery.component.scss frontend/src/app/ui/headings.spec.ts frontend/src/app/ui/primitives.spec.ts frontend/src/app/ui/focus-heading.ts frontend/src/app/ui/focus-heading.spec.ts frontend/src/app/shell/route-focus.ts frontend/src/app/shell/route-focus.spec.ts frontend/src/app/ui/as-of-mark.ts frontend/src/app/ui/as-of-mark.spec.ts frontend/src/app/ui/page.spec.ts
-git commit -m "feat(v277): section heads draw h2; route focus and Retry land on the bar's h1 (V277-58c)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): section heads draw h2; route focus and Retry land on the bar's h1 (V277-58c)"
 ```
 
