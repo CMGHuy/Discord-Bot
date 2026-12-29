@@ -28,7 +28,9 @@ import { pageMemoryInterceptor } from '../../routing/page-memory.interceptor';
 import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { ViewportService } from '../../ui/breakpoints';
 import { componentCss } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { Calendar } from './calendar';
 import { calendarRoutes } from './calendar.routes';
 import { CalendarStore } from '../../stores/calendar.store';
@@ -103,6 +105,8 @@ export function seed(payload: PnlCalendar = RESPONSE): ComponentFixture<Calendar
       provideHttpClientTesting(),
       { provide: LiveValuesStore, useClass: FakeLiveValues },
       CalendarStore,
+      // v277 §2.2: the month row's selects are driven as native selects.
+      { provide: ViewportService, useValue: viewportStub('md') },
     ],
   });
   const fixture = TestBed.createComponent(Calendar);

@@ -5,7 +5,9 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { ViewportService } from '../../ui/breakpoints';
 import { componentCss } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { DEFAULT_SCOPE } from '../../stores/analytics.store';
 import { ConnectionStore } from '../../stores/connection.store';
 import { ACCOUNT_WIDE_NOTE, ScopeBar, fxMissingOf, fxMissingText } from './scope-bar';
@@ -131,7 +133,11 @@ describe('ScopeBar fields (v246 §A2)', () => {
     TestBed.resetTestingModule();
     connection.currency.set('€');
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), { provide: ConnectionStore, useValue: connection }],
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: ConnectionStore, useValue: connection },
+        { provide: ViewportService, useValue: viewportStub('md') },
+      ],
     });
   });
 
@@ -149,6 +155,16 @@ describe('ScopeBar fields (v246 §A2)', () => {
     const fields = filterFields(create().el);
     for (const field of fields) expect(field.querySelectorAll('.sb-label'), caption(field)).toHaveLength(1);
     expect(fields.map((f) => f.querySelector('select')!.getAttribute('aria-label')))
+      .toEqual(['Range', 'Ledger', 'Strategy', 'Horizon', 'Direction']);
+  });
+
+  it('names every listbox trigger from its field when the select is a listbox (v277 §2.2)', () => {
+    TestBed.overrideProvider(ViewportService, {
+      useValue: viewportStub('md', { finePointer: true, listboxSelect: true }),
+    });
+    const fields = filterFields(create().el);
+    expect(fields.map((f) => f.querySelector('select'))).toEqual([null, null, null, null, null]);
+    expect(fields.map((f) => f.querySelector('button.select-trigger')!.getAttribute('aria-label')))
       .toEqual(['Range', 'Ledger', 'Strategy', 'Horizon', 'Direction']);
   });
 

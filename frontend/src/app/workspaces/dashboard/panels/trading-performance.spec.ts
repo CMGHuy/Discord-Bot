@@ -482,6 +482,7 @@ describe('trading performance scope on a phone (v181 §1)', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: EquityCandlesStore, useValue: equityCandlesStoreStub() },
+        // v277 §2.2: the phone preset picker is the native select.
         { provide: ViewportService, useValue: { isPhone: signal(true), listboxSelect: signal(false) } },
       ],
     });

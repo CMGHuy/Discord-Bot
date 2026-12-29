@@ -471,3 +471,40 @@ describe('every control in a bar sits in an sb-field (v246 §A2)', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/* v277 §2.2: sb-select's mode comes from ViewportService. A spec that
+ * reaches the native element inside it says which mode it runs in. */
+describe('specs that drive a native select state the select mode (v277 §2.2)', () => {
+  const APP = join(process.cwd(), 'src/app');
+  /** A query for the native element inside sb-select: 'sb-select select', 'sb-select.x select'. */
+  const NATIVE_DRIVER = /sb-select[^'"`]*\sselect\b/;
+
+  function specFiles(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) specFiles(full, out);
+      else if (entry.name.endsWith('.spec.ts')) out.push(full);
+    }
+    return out;
+  }
+
+  const drivers = specFiles(APP)
+    .map((path) => ({ name: relative(APP, path).replace(/\\/g, '/'), source: readFileSync(path, 'utf8') }))
+    .filter(({ source }) => NATIVE_DRIVER.test(source));
+
+  it('finds the known native-select drivers', () => {
+    expect(drivers.map((d) => d.name)).toEqual(expect.arrayContaining([
+      'ui/controls.spec.ts',
+      'workspaces/analytics/tabs/tuning.spec.ts',
+      'workspaces/calendar/calendar.spec.ts',
+      'workspaces/dashboard/panels/trading-performance.spec.ts',
+      'workspaces/guide/guide.spec.ts',
+      'workspaces/system/voice-settings.spec.ts',
+    ]));
+  });
+
+  it('has every one of them state its mode through listboxSelect or viewportStub', () => {
+    const silent = drivers.filter(({ source }) => !/listboxSelect|viewportStub\(/.test(source)).map((d) => d.name);
+    expect(silent).toEqual([]);
+  });
+});

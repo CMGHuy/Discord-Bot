@@ -38,9 +38,11 @@ class TestFigure {}
 
 type Width = 'phone' | 'tablet' | 'desktop';
 const VIEWPORT = { phone: 'xs', tablet: 'sm', desktop: 'lg' } as const;
-/** ViewportService pinned to one width: sb-drawer and sb-panel read `viewport()`, the page reads the two flags. */
+/** ViewportService pinned to one width: sb-drawer and sb-panel read `viewport()`, the page reads the two flags,
+ *  and the phone chapter picker is driven as the native select (v277 §2.2). */
 const fakeViewport = (width: Width) => ({
-  viewport: signal(VIEWPORT[width]), isPhone: signal(width === 'phone'), isNarrow: signal(width !== 'desktop'), listboxSelect: signal(false),
+  viewport: signal(VIEWPORT[width]), isPhone: signal(width === 'phone'), isNarrow: signal(width !== 'desktop'),
+  listboxSelect: signal(false),
 });
 
 async function openGuide(slug: string | undefined, opts: { fragment?: string | null; status?: number; width?: Width } = {}) {

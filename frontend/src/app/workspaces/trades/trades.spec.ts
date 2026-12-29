@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { provideZonelessChangeDetection, signal, Provider } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { patchState } from '@ngrx/signals';
@@ -26,7 +26,9 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { isInline } from '../../ui/priority';
 import { ToolbarControl } from '../../ui/toolbar';
+import { ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
@@ -122,7 +124,14 @@ interface FooterFixture {
  *  chips" need -- neither reads the URL. Passing `footer` additionally seeds
  *  the store's pagination for the count-footer tests below; every earlier
  *  call site here omits it and is unaffected. */
-function render(footer?: FooterFixture): ComponentFixture<Trades> {
+/** v277 §2.2: the two sb-select modes, stated by the tests that read a select. */
+const NATIVE_SELECT: Provider = { provide: ViewportService, useValue: viewportStub('md') };
+const LISTBOX_SELECT: Provider = {
+  provide: ViewportService,
+  useValue: viewportStub('md', { finePointer: true, listboxSelect: true }),
+};
+
+function render(footer?: FooterFixture, providers: Provider[] = []): ComponentFixture<Trades> {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -135,6 +144,7 @@ function render(footer?: FooterFixture): ComponentFixture<Trades> {
       { provide: ATTENTION_STORAGE, useValue: seenStore },
       { provide: ConnectionStore, useValue: connectionStub },
       { provide: PreferencesStore, useValue: preferencesStub },
+      ...providers,
     ],
   });
   signInAs(role);
@@ -311,12 +321,20 @@ describe('Trades toolbar fields (v246 §A2)', () => {
   });
 
   it('names every wrapped control from its field', () => {
-    const el = render().nativeElement as HTMLElement;
+    const el = render(undefined, [NATIVE_SELECT]).nativeElement as HTMLElement;
     for (const [id, label] of FIELDS.filter(([id]) => id !== 'density' && id !== 'dates')) {
       expect(slot(el, id).querySelector('select, input')!.getAttribute('aria-label'), id).toBe(label);
     }
     expect(slot(el, 'dates').querySelector('input.from')!.getAttribute('aria-label')).toBe('Opened from');
     expect(slot(el, 'dates').querySelector('input.to')!.getAttribute('aria-label')).toBe('Opened to');
+  });
+
+  it('names every wrapped control from its field when the select is a listbox (v277 §2.2)', () => {
+    const el = render(undefined, [LISTBOX_SELECT]).nativeElement as HTMLElement;
+    for (const [id, label] of FIELDS.filter(([id]) => id !== 'density' && id !== 'dates')) {
+      expect(slot(el, id).querySelector('select'), id).toBeNull();
+      expect(slot(el, id).querySelector('button.select-trigger, input')!.getAttribute('aria-label'), id).toBe(label);
+    }
   });
 
   it('gives the date range the whole row: flex row on a phone, grid row in the sheet', () => {

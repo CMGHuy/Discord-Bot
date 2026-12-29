@@ -11,9 +11,14 @@ import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ControlRow, Drawer, Tab, TabBar } from './layout';
 import { EXIT_FALLBACK_MS } from './motion/exit';
 import { provideMotion } from './motion/motion.service';
+import { ViewportService } from './breakpoints';
 import { SelectionModel } from './selection';
 import { componentCss } from './testing/component-css';
 import { compileScssFile } from './testing/compile-scss';
+import { viewportStub } from './testing/viewport-stub';
+
+/** v277 §2.2: sb-select's mode is stated, never left to jsdom's missing matchMedia. */
+const NATIVE_SELECT = { provide: ViewportService, useValue: viewportStub('md') };
 
 /* NG41 — input and layout.
  *
@@ -131,7 +136,7 @@ describe('input and layout components', () => {
     // jsdom has no showModal()/close(); see the polyfill for why `<dialog>`
     // stays anyway.
     installDialogPolyfill();
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), NATIVE_SELECT] });
     fixture = TestBed.createComponent(Host);
     host = fixture.componentInstance;
     fixture.detectChanges();
@@ -374,6 +379,28 @@ describe('input and layout components', () => {
 
     expect(host.drawerOpen()).toBe(false);
     expect(drawer.open).toBe(false);
+  });
+});
+
+describe('input and layout components with the listbox select (v277 §2.2)', () => {
+  it('binds the listbox select two ways and keeps its label element', () => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: ViewportService, useValue: viewportStub('md', { finePointer: true, listboxSelect: true }) },
+      ],
+    });
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-select select')).toBeNull();
+    expect(el.querySelector('sb-select label')).not.toBeNull();
+    (el.querySelector('sb-select button.select-trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (el.querySelector('sb-select li.select-option') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.strategy()).toBe('rsi');
   });
 });
 
