@@ -53,6 +53,13 @@ export const VERDICT_TONE: Record<string, ChipTone> = {
 const fixed = (value: number | null, digits: number): string | null =>
   value === null ? null : formatFixed(value, digits);
 
+/** v277 §2.3: what a ledger filter's chip remove resets, by toolbar control id. */
+const RESEARCH_FILTER_RESET: Readonly<Record<string, Partial<LedgerFilters>>> = {
+  verdict: { verdicts: [] },
+  instrument: { instrument: '' },
+  search: { search: '' },
+};
+
 /**
  * Research — every pre-registration this repo has measured, and the badge
  * each strategy earned.
@@ -64,13 +71,6 @@ const fixed = (value: number | null, digits: number): string | null =>
  * Two stacked sections rather than tabs: the registry is about a dozen rows
  * and reads as context for the ledger below it.
  */
-/** v277 §2.3: what a ledger filter's chip remove resets, by toolbar control id. */
-const RESEARCH_FILTER_RESET: Readonly<Record<string, Partial<LedgerFilters>>> = {
-  verdict: { verdicts: [] },
-  instrument: { instrument: '' },
-  search: { search: '' },
-};
-
 @Component({
   selector: 'sb-research',
   changeDetection: ChangeDetectionStrategy.OnPush,
