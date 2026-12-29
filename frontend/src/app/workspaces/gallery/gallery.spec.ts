@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { Segmented } from '../../ui/segmented';
 import { join } from 'node:path';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -124,6 +125,19 @@ describe('the gallery renders', () => {
     expect(segments[4].getAttribute('aria-pressed')).toBe('true');
     expect(segments[0].getAttribute('aria-pressed')).toBe('false');
     expect(el.textContent).toContain('Request failed');
+  });
+
+  it('ignores a value the sb-async demo does not list (v277 §2.1)', () => {
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const gallery = fixture.componentInstance as unknown as { asyncDemo(): string };
+    const segmented = fixture.debugElement.queryAll(By.directive(Segmented))
+      .map((d) => d.componentInstance as Segmented)
+      .find((s) => s.label() === 'sb-async state')!;
+    segmented.value.set('error');
+    expect(gallery.asyncDemo()).toBe('error');
+    segmented.value.set('nope');
+    expect(gallery.asyncDemo()).toBe('error');
   });
 
   it('shows the whole icon set at each of the three sizes', () => {
