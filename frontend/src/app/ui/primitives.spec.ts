@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { focusHeading } from './focus-heading';
 import { allSources, allStyleSources, stripComments } from './testing/all-sources';
 import { callSites } from './testing/call-sites';
 import { globalCss } from './testing/component-css';
@@ -555,5 +556,27 @@ describe('v252 §2.1: controls nest inside their panels', () => {
   it('rounds a control no rounder than the panel that holds it: both 3px (v277 §1.4)', () => {
     expect(resolveToken('--panel-inner-radius')).toBe('3px');
     expect(resolveToken('--panel-radius')).toBe('3px');
+  });
+});
+
+/* v277 §2.5: the route heading keeps programmatic focus for screen readers
+ * (focusHeading sets tabindex="-1") and draws no ring: it is not a control.
+ * Every control keeps the global :focus-visible ring. */
+describe('a programmatically focused heading draws no ring (v277 §2.5)', () => {
+  const GLOBAL = globalCss();
+
+  it('turns the outline off for a tabindex=-1 h1 only', () => {
+    expect(GLOBAL).toMatch(/h1\[tabindex=["']?-1["']?\]:is\(:focus,\s*:focus-visible\)\s*\{\s*outline:\s*none;?\s*\}/);
+    expect(GLOBAL).toMatch(/(?:^|[\n}])\s*:focus-visible\s*\{\s*outline:/);
+  });
+
+  it('focusHeading still makes the heading focusable without a tab stop', () => {
+    const heading = document.createElement('h1');
+    heading.textContent = 'Trades';
+    document.body.appendChild(heading);
+    focusHeading(heading);
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(heading);
+    heading.remove();
   });
 });

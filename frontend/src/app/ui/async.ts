@@ -91,9 +91,9 @@ export function barWidth(col: number): string {
  * reader starts reading. A spinner swapped for a table moves every element on
  * the page. `shape` (required, v253 §3) picks the outline — a table, a
  * panel, a single figure or a row of stat tiles — and `size` its rows and
- * cols or its tile count; thin bars shimmer under a 3px top
- * bar (sb-load-bar) to mark it as loading (spec v253 §3); under OS reduced
- * motion the bars rest as a static tint and the bar as a still strip
+ * cols or its tile count; thin static bars (v277 §2.5) sit under a 3px top
+ * bar (sb-load-bar) that marks it as loading (spec v253 §3); under OS reduced
+ * motion the bar rests as a still strip
  * (styles/_motion.scss).
  *
  * Branch order is error > loading > empty > content, so a refetch that fails

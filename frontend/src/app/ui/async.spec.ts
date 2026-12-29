@@ -221,9 +221,9 @@ describe('Async skeleton shapes (v168 #4)', () => {
     const bar = sourceCss.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
     expect(bar).toContain('height: 8px;');
     expect(bar).toContain('border-radius: var(--radius-sm);');
-    expect(bar).toContain('animation: sb-shimmer 1.4s linear infinite;');
-    expect(bar).toContain('background-size: 200% 100%;');
-    expect(bar).toContain('background-image: linear-gradient(90deg, transparent 35%, var(--text-muted) 50%, transparent 65%);');
+    // v277 §2.5: the skeleton keeps its shape and loses its shimmer.
+    expect(bar).toContain('background-color: var(--border-strong);');
+    expect(bar).not.toMatch(/animation|background-image|background-size|gradient/);
     expect(sourceCss.match(/\.skeleton-cell::before\s*\{[^}]*\}/)![0]).toContain('width: var(--bar-w, 60%);');
     expect(sourceCss.match(/\.skeleton-bar\.label\s*\{[^}]*\}/)![0]).toContain('width: 35%;');
     expect(sourceCss.match(/\.skeleton-bar\.value\s*\{[^}]*\}/)![0]).toContain('width: 60%;');

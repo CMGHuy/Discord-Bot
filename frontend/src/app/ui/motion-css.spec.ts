@@ -87,8 +87,8 @@ const KEYFRAMES = [
   // new (v168 §3), less the route entrance and the ambient drift (v195 §1.2)
   'sb-fade-in', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
   'sb-fade-out', 'sb-ping', 'sb-draw-inset', 'sb-draw-circle', 'sb-halo-blink',
-  // v253 §3: the skeleton shimmers again (a background-position sweep), and the top load bar
-  'sb-shimmer', 'sb-load-bar',
+  // v253 §3: the top load bar (v277 §2.5 removed the skeleton shimmer)
+  'sb-load-bar',
   // v253 §2: the attention halo, the named box-shadow exception
   'sb-att-halo', 'sb-att-halo-cell',
   // v256 §1: a new route's sb-page sections fade up in order
@@ -128,7 +128,7 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
 
   it('merges the pulse copies by shape, each shape unchanged (amendment 7)', () => {
     /* Four copies in three shapes before v168. The skeleton's soft pulse
-     * (.45) became the shimmer in MO9, so two shapes remain. */
+     * (.45) became the shimmer in MO9, removed in v277 with the status-cell blink: one shape remains. */
     const body = Object.fromEntries(keyframeList(MOTION));
     expect(body['sb-pulse-soft']).toBeUndefined();
     expect(body['sb-pulse-dim']).toBe('50% { opacity: 0.35; }');
@@ -247,8 +247,8 @@ describe('the one reduced-motion block (v253 §1)', () => {
     expect(inBlock(':root .sb-drawer-out')).toContain('animation-name: sb-fade-out;');
   });
 
-  it('draws no chart in and stills the skeleton bars', () => {
-    for (const selector of [':root .sb-draw-in', ':root .sb-draw-in-radial', ':root .sb-draw-in-canvas', ':root sb-async .skeleton-cell::before', ':root sb-async .skeleton-bar']) {
+  it('draws no chart in', () => {
+    for (const selector of [':root .sb-draw-in', ':root .sb-draw-in-radial', ':root .sb-draw-in-canvas']) {
       expect(inBlock(selector).join(' '), selector).toContain('animation: none;');
     }
   });
@@ -284,17 +284,21 @@ describe('the one reduced-motion block (v253 §1)', () => {
     expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-ambient-drift');
   });
 
-  it('sweeps the skeleton by background-position and the load bar by transform (v253 §3)', () => {
+  it('sweeps the load bar by transform (v253 §3); the skeleton has no sweep (v277 §2.5)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
     expect(body['sb-skeleton-pulse']).toBeUndefined();
-    expect(body['sb-shimmer']).toBe('from { background-position: 100% 0; } to { background-position: 0 0; }');
+    expect(body['sb-shimmer']).toBeUndefined();
     expect(body['sb-load-bar']).toBe('from { transform: translateX(-100%); } to { transform: translateX(300%); }');
   });
 
-  it('rests the skeleton as a static tint and the load bar as a static strip', () => {
-    expect(inBlock(':root sb-async .skeleton-bar')).toEqual(['animation: none; background-image: none;']);
-    expect(inBlock(':root sb-async .skeleton-cell::before')).toEqual(['animation: none; background-image: none;']);
+  it('rests the load bar as a static strip; the static skeleton needs no rule here', () => {
+    expect(MOTION).not.toContain('skeleton');
     expect(inBlock(':root sb-load-bar .seg')).toEqual(['animation: none; transform: none; width: 100%; opacity: .4;']);
+  });
+
+  it('no source anywhere animates a skeleton with sb-shimmer (v277 §2.5)', () => {
+    const offenders = allSources().filter(({ source }) => /sb-shimmer/.test(stripComments(source))).map(({ name }) => name);
+    expect(offenders).toEqual([]);
   });
 });
 
