@@ -48,9 +48,11 @@
   border: 1px solid var(--text-muted);
 }
 
-/* The end a raw price went past; the words beside the bar say which. */
+/* The end a raw price went past; the words beside the bar say which. The marker sits on that same end, so the caps are
+   raised above it: without this it paints over the stop cap, which precedes it in the DOM. */
 .cap {
   position: absolute;
+  z-index: 1;
   top: -3px;
   width: 2px;
   height: 10px;

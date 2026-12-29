@@ -90,6 +90,10 @@ describe.each(SIDES)('sb-price-ladder, $side (v277 §2.4, correction 5)', ({ row
 describe('sb-price-ladder: live R beside the bar', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
+  it('hides the visible notes from a screen reader: the track label already says them', () => {
+    expect(render(LONG, 94).querySelector('.notes')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('prints the live R after the bar when given, and nothing when not', () => {
     expect(render(LONG, 103, 'live', 1.2).querySelector('.r')!.textContent!.trim()).toBe(rMultiple(1.2));
     expect(render(LONG, 103, 'live', -0.5).querySelector('.r')!.textContent!.trim()).toBe(rMultiple(-0.5));
@@ -98,6 +102,15 @@ describe('sb-price-ladder: live R beside the bar', () => {
 });
 
 describe('ladderSummary', () => {
+  it.each([
+    ['live', 'price shown'],
+    ['prev_close', 'previous close shown'],
+  ] as const)('claims no share of the way without both ends (%s, trailing runner with no best price)', (kind, words) => {
+    const g = ladderGeometry({ ...LONG, status: 'PARTIAL', bar_kind: 'trailing', stop_loss: 104 }, 108, kind);
+    expect(g.right).toBeNull();
+    expect(ladderSummary(g)).toBe(`Trailing stop 104.00, ${words}. ${LADDER_NOTES.trailing}`);
+  });
+
   it('joins the notes after the levels and the position', () => {
     const g = ladderGeometry({ ...LONG, status: 'PARTIAL', stop_loss: 100 }, 99, 'live');
     expect(ladderSummary(g)).toBe(`Stop 100.00, Target 110.00, price at 0% of the way. ${LADDER_NOTES.pastStop}. ${LADDER_NOTES.stopMoved}`);
@@ -110,6 +123,10 @@ describe('sb-price-ladder styles', () => {
   it('keeps the track a thin pill that does not clip its marker or caps', () => {
     expect(css).toMatch(/\.track \{[^}]*border-radius:\s*var\(--pill-radius\)/);
     expect(css).not.toMatch(/\.track \{[^}]*overflow:\s*hidden/);
+  });
+
+  it('paints the caps above the marker, which sits on the same end when the price is past it', () => {
+    expect(css).toMatch(/\.cap \{[^}]*z-index:\s*1/);
   });
 
   it('draws the hollow marker neutral and the caps in the level colours', () => {

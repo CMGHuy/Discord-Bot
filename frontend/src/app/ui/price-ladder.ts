@@ -3,6 +3,13 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { num, rMultiple } from './format';
 import { LadderGeometry } from './price-ladder.geometry';
 
+/** Where the price is, in words. A share of the way needs both ends: a runner with no best price yet has no right one. */
+function positionWords(g: LadderGeometry): string {
+  if (g.pricePct === null) return 'no price';
+  const name = g.marker === 'hollow' ? 'previous close' : 'price';
+  return g.left && g.right ? `${name} at ${g.pricePct}% of the way` : `${name} shown`;
+}
+
 /**
  * v277 §2.4: what a screen reader hears for the ladder. It is the only place the two levels are named: their figures
  * are printed by the Plan column's `sb-plan-cell` (correction 5: not a second copy beside the bar).
@@ -11,8 +18,7 @@ export function ladderSummary(g: LadderGeometry): string {
   const parts: string[] = [];
   if (g.left) parts.push(`${g.left.label} ${num(g.left.price)}`);
   if (g.right) parts.push(`${g.right.label} ${num(g.right.price)}`);
-  if (g.pricePct === null) parts.push('no price');
-  else parts.push(`${g.marker === 'hollow' ? 'previous close' : 'price'} at ${g.pricePct}% of the way`);
+  parts.push(positionWords(g));
   const head = parts.join(', ');
   return g.notes.length ? `${head}. ${g.notes.join('. ')}` : head;
 }
@@ -45,7 +51,7 @@ export function ladderSummary(g: LadderGeometry): string {
       }
     </span>
     @if (g.notes.length) {
-      <span class="notes">{{ g.notes.join(' · ') }}</span>
+      <span class="notes" aria-hidden="true">{{ g.notes.join(' · ') }}</span>
     }
     @if (r(); as text) {
       <span class="r">{{ text }}</span>
