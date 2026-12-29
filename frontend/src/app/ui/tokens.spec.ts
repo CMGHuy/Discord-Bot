@@ -320,6 +320,8 @@ const NOT_CONTROL_ROWS = new Set([
   // layout audit (v227 results) measured these as baseline-clean; bottom-aligning a switch with a
   // hint line is the regression sb-control-row would introduce.
   'kind', 'voice-controls', 'rate-row',
+  // Versions timeline legend: a colour swatch beside its wording, no control in it.
+  'legend-item',
 ]);
 
 describe('no workspace hand-rolls a control row', () => {
