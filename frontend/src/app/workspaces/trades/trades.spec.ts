@@ -575,6 +575,13 @@ describe('Trades - price age and Refresh (v201)', () => {
   const priced = (id: string, ticker: string, status: string) =>
     row({ id, ticker, status, pnl_pct: 1, current_price: 100, price_as_of: AT });
 
+  it('prints the stop and the target as figures in the Plan column (v277 §2.4)', () => {
+    const el = renderRows([row({ status: 'ACTIVE', entry: 100, target: 110, target1: 110, stop_loss: 96 })]);
+    const plan = el.querySelector('tbody tr.row sb-plan-cell')!;
+    expect(plan.querySelector('.target')!.textContent).toContain('110');
+    expect(plan.querySelector('.stop')!.textContent).toContain('96');
+  });
+
   it('the Now column shows price and age', () => {
     const el = renderPriced([priced('a', 'MSFT', 'ACTIVE'), priced('b', 'AAPL', 'ACTIVE')]);
     const cells = el.querySelectorAll('tbody sb-market-value');

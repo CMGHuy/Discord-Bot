@@ -986,6 +986,47 @@ describe('DataTable row tints leave the insert tint visible (v256 §1)', () => {
   });
 });
 
+interface AlignRow { id: string; ticker: string; pnl: number }
+
+@Component({
+  imports: [DataTable],
+  template: `<sb-data-table [rows]="rows" [columns]="columns" [visible]="visible" [rowKey]="key" viewportAt="md" [cardsAt]="false" />`,
+})
+class AlignHost {
+  readonly rows: AlignRow[] = [{ id: 'a', ticker: 'AAPL', pnl: 4.2 }];
+  readonly columns: ColumnDef<AlignRow>[] = [
+    { key: 'ticker', header: 'Ticker', value: (row) => row.ticker },
+    { key: 'pnl', header: 'P&L %', value: (row) => row.pnl, numeric: true, sortable: true },
+    { key: 'note', header: 'Note', value: () => 'text' },
+  ];
+  readonly visible = ['ticker', 'pnl', 'note'];
+  readonly key = (row: AlignRow) => row.id;
+}
+
+describe('DataTable rows and alignment (v277 §2.4)', () => {
+  it('keeps every row on one line from a 640px container, and leaves the phone form below it alone', () => {
+    expect(DATA_TABLE_CSS).toMatch(/@container table \(min-width: 640px\)\s*\{\s*tbody tr\.row > td\s*\{\s*white-space:\s*nowrap;\s*\}/);
+    expect(DATA_TABLE_CSS.match(/tbody tr\.row > td\s*\{[^}]*white-space/g)).toHaveLength(1);
+  });
+
+  it('right-aligns figures and left-aligns text, headers included', () => {
+    expect(tableRule('th, td')).toContain('text-align: left');
+    expect(tableRule('.num')).toContain('text-align: right');
+    expect(tableRule('.num.sort, th.num .sort')).toContain('justify-content: flex-end');
+    expect(tableRule('.compact-cell.num')).toContain('text-align: right');
+  });
+
+  it('marks a numeric column\'s header and its cells alike, and no text column', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(AlignHost);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const numeric = (selector: string) => [...el.querySelectorAll(selector)].map((cell) => cell.classList.contains('num'));
+    expect(numeric('thead th')).toEqual([false, true, false]);
+    expect(numeric('tbody tr.row td')).toEqual([false, true, false]);
+  });
+});
+
 describe('DataTable compact rows (v179 §3.1)', () => {
   let fixture: ComponentFixture<CompactHost>;
   let host: CompactHost;

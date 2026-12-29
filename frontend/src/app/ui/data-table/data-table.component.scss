@@ -82,6 +82,9 @@ table {
  * stuff -- status phrases, plan names, strategy labels -- which is width
  * the table did not need. The scroller stays as the backstop for the
  * genuinely un-shrinkable case. */
+/* v277 §2.4 overrides that from a 640px container: one line per row (the rule after `.num` below). A column set wider
+ * than the table then scrolls inside .scroller (the symbol is pinned there by V277-37), never wraps a row.
+ * Below 640 the phone form keeps wrapping. Headers still wrap. */
 /* v195 §1.4: cell padding follows row density (_tokens.scss: 4px/8px dense,
    10px/14px comfortable, 10px/10px on touch), as --row-h does the height. */
 th,
@@ -108,6 +111,11 @@ td.num {
   text-align: right;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+@container table (min-width: 640px) {
+  tbody tr.row > td {
+    white-space: nowrap;
+  }
 }
 tbody tr.row > td {
   height: var(--row-h);

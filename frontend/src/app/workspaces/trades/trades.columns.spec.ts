@@ -345,3 +345,24 @@ describe('tradeColumns text renderers (v248)', () => {
     expect(val('pnl_pct', { pnl_pct: null })).toBe('—');
   });
 });
+
+describe('Trades figures and the printed plan (v277 §2.4)', () => {
+  const columns = tradeColumns();
+  const def = (key: string) => columns.find((column) => column.key === key)!;
+  /** Single figures: right-aligned in header and cell through `numeric`. */
+  const FIGURES = ['now', 'pnl_pct', 'held', 'entry', 'stop_loss', 'target', 'risk_reward', 'r_multiple', 'shares',
+    'position_value', 'realized_pnl_amount', 'exit_price', 'trigger_price', 'target2', 'follow_score'];
+  /** Words, dates and composite cells: left-aligned. */
+  const TEXT = ['ticker', 'num', 'status', 'direction', 'badge', 'plan', 'strategy', 'horizon', 'tier', 'origin', 'opened_at', 'closed_at'];
+
+  it.each(FIGURES)('%s is a right-aligned figure', (key) => expect(def(key).numeric).toBe(true));
+  it.each(TEXT)('%s is left-aligned text', (key) => expect(def(key).numeric).toBeFalsy());
+
+  it('prints stop and target in the row from 1024 and on the phone card: the plan column', () => {
+    const plan = def('plan');
+    expect(isInline(plan.inlineFrom, 'md')).toBe(true);
+    expect(isInline(plan.inlineFrom, 'xs')).toBe(true);
+    expect(plan.compact).toEqual({ line: 2, order: 1 });
+    for (const set of [COMPACT_COLUMNS, FULL_COLUMNS, PHONE_COMPACT_COLUMNS]) expect(set).toContain('plan');
+  });
+});
