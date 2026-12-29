@@ -181,6 +181,19 @@ interface ContractRow {
   heldHours: number;
 }
 
+/** The states the sb-async demo can show (v253 §3); one sb-segmented picks one (v277 §2.1). */
+type AsyncDemo = 'content' | 'refreshing' | 'stale' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero';
+
+const ASYNC_DEMOS: readonly SegmentOption[] = [
+  { value: 'content', label: 'content' },
+  { value: 'refreshing', label: 'refreshing' },
+  { value: 'stale', label: 'stale' },
+  { value: 'loading', label: 'loading' },
+  { value: 'error', label: 'error' },
+  { value: 'no-data-yet', label: 'empty: no-data-yet' },
+  { value: 'measured-zero', label: 'empty: measured-zero' },
+];
+
 /**
  * `/ui` -- every shared primitive, every variant, side by side.
  *
@@ -580,22 +593,8 @@ interface ContractRow {
     <!-- -- sb-async: all four branches side by side ------------------------ -->
     <sb-section-head [heading]="'sb-async -- all four states'" [level]="2" />
     <sb-panel>
-      <sb-control-row>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'content'"
-                (click)="asyncDemo.set('content')">content</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'refreshing'"
-                (click)="asyncDemo.set('refreshing')">refreshing</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'stale'"
-                (click)="asyncDemo.set('stale')">stale</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'loading'"
-                (click)="asyncDemo.set('loading')">loading</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'error'"
-                (click)="asyncDemo.set('error')">error</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'no-data-yet'"
-                (click)="asyncDemo.set('no-data-yet')">empty: no-data-yet</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'measured-zero'"
-                (click)="asyncDemo.set('measured-zero')">empty: measured-zero</button>
-      </sb-control-row>
+      <sb-segmented label="sb-async state" [options]="asyncDemoOptions" [value]="asyncDemo()"
+                    (valueChange)="setAsyncDemo($event)" />
       <sb-async
         [loading]="asyncDemo() === 'loading'"
         [refreshing]="asyncDemo() === 'refreshing'"
@@ -1281,9 +1280,14 @@ export class Gallery {
     { label: 'Absent', value: null },
   ];
 
-  protected readonly asyncDemo = signal<'content' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero' | 'refreshing' | 'stale'>(
-    'content',
-  );
+  protected readonly asyncDemo = signal<AsyncDemo>('content');
+  protected readonly asyncDemoOptions: SegmentOption[] = [...ASYNC_DEMOS];
+
+  /** sb-segmented emits a string; only a listed state is taken. */
+  protected setAsyncDemo(value: string): void {
+    const option = ASYNC_DEMOS.find((o) => o.value === value);
+    if (option) this.asyncDemo.set(option.value as AsyncDemo);
+  }
   protected readonly asyncEmptyReason = signal<AsyncEmptyReason>('no-data-yet');
 
   protected readonly statusCellRow: StatusCellRow = {

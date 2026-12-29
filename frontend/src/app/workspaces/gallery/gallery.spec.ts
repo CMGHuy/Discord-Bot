@@ -107,6 +107,25 @@ describe('the gallery renders', () => {
     expect(() => fixture.detectChanges()).not.toThrow();
   });
 
+  it('switches the sb-async demo with one sb-segmented and shows the chosen state (v277 §2.1)', () => {
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const group = el.querySelector<HTMLElement>('sb-segmented [aria-label="sb-async state"]')!;
+    expect(group).not.toBeNull();
+    const segments = [...group.querySelectorAll<HTMLButtonElement>('button.segment')];
+    expect(segments.map((s) => s.textContent!.trim())).toEqual([
+      'content', 'refreshing', 'stale', 'loading', 'error', 'empty: no-data-yet', 'empty: measured-zero',
+    ]);
+    expect(segments[0].getAttribute('aria-pressed')).toBe('true');
+    expect(el.textContent).not.toContain('Request failed');
+    segments[4].click();
+    fixture.detectChanges();
+    expect(segments[4].getAttribute('aria-pressed')).toBe('true');
+    expect(segments[0].getAttribute('aria-pressed')).toBe('false');
+    expect(el.textContent).toContain('Request failed');
+  });
+
   it('shows the whole icon set at each of the three sizes', () => {
     // The gallery is where a redraw is reviewed by eye: every name, at the
     // table (16), list (20) and rail (24) sizes, one wrapping row each.
@@ -182,15 +201,17 @@ describe('the gallery renders', () => {
 
 describe('the gallery is the v80 D6 reference', () => {
   it("shows every button variant, including v77's danger-icon", () => {
-    for (const variant of ['primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link', 'chip', 'segment']) {
+    for (const variant of ['primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link']) {
       expect(GALLERY).toContain(`'${variant}'`);
     }
   });
 
-  it('demos the two in-place states of sb-async (v253 §3)', () => {
+  it('demos the two in-place states of sb-async (v253 §3), switched by one sb-segmented (v277 §2.1)', () => {
     expect(GALLERY).toContain(`[refreshing]="asyncDemo() === 'refreshing'"`);
     expect(GALLERY).toContain(`[stale]="asyncDemo() === 'stale'"`);
-    expect(GALLERY).toContain(`(click)="asyncDemo.set('stale')"`);
+    expect(GALLERY).toContain(`<sb-segmented label="sb-async state" [options]="asyncDemoOptions"`);
+    expect(GALLERY).not.toContain('(click)="asyncDemo.set(');
+    expect(GALLERY).not.toContain('variant="chip"');
   });
 
   it('shows all nine chip tones', () => {

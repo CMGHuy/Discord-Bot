@@ -113,8 +113,8 @@ const fixed = (value: number | null, digits: number): string | null =>
         <sb-toolbar [controls]="controls()">
           <div slot="verdict" class="verdicts" role="group" aria-label="Verdict">
             @for (verdict of store.verdicts(); track verdict) {
-              <button sb-button variant="chip" type="button" class="verdict"
-                      [class.on]="isOn(verdict)" [attr.aria-pressed]="isOn(verdict)"
+              <button sb-button variant="secondary" type="button" class="verdict"
+                      [pressed]="isOn(verdict)"
                       (click)="toggleVerdict(verdict)">
                 {{ verdict }} <span class="num">{{ store.verdictCounts()[verdict] }}</span>
               </button>

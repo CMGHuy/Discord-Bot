@@ -102,11 +102,16 @@ describe('Research', () => {
     expect(text(fixture)).toContain('No strategy has a registry entry');
   });
 
-  it('offers one chip per server verdict, each with its count', () => {
+  it('offers one toggle per server verdict, each with its count, as pressed secondary buttons (v277 §2.1)', () => {
     const { fixture } = create();
-    const chips = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button.verdict'));
-    expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, ' ').trim()))
+    const toggles = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.verdict'));
+    expect(toggles.map((t) => t.textContent?.replace(/\s+/g, ' ').trim()))
       .toEqual(['PASS 1', 'FAIL 1', 'SCREEN-FAIL 1']);
+    for (const toggle of toggles) {
+      expect(toggle.classList.contains('secondary')).toBe(true);
+      expect(toggle.classList.contains('chip')).toBe(false);
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    }
   });
 
   it('writes a verdict toggle to the URL, and the URL filters the rows', async () => {
@@ -124,6 +129,7 @@ describe('Research', () => {
     expect(ledger).toContain('e33-avwap');
     expect(ledger).not.toContain('v136-rs');
     expect(fail.getAttribute('aria-pressed')).toBe('true');
+    expect(fail.classList.contains('pressed')).toBe(true);
   });
 
   it('says what the q-value is, and over how many rows, in the drawer', () => {
