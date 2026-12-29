@@ -8,6 +8,7 @@ import { splitControls, Toolbar, ToolbarControl } from './toolbar';
 import { Field } from './field';
 import { TextInput } from './form-controls';
 import { componentCss } from './testing/component-css';
+import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 
 @Component({
   imports: [Toolbar],
@@ -356,7 +357,7 @@ describe('sb-toolbar across several breakpoints (v277 V277-28)', () => {
   it.each(['md', 'lg', 'xl'] as const)('keeps the row in declaration order after narrowing step by step, then widening to %s', (wide) => {
     for (const viewport of ['lg', 'md', 'sm', 'xs', wide] as const) at(viewport);
     const row = slots('.toolbar-inline');
-    expect([...row, ...slots('.toolbar-sheet')]).toEqual(['a', 'b', 'c', 'd']);
+    expect([...row, ...slots('.toolbar-popover-body'), ...slots('.toolbar-sheet')]).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('closes the sheet once nothing is hidden, and does not reopen it on the next narrowing', () => {
@@ -369,5 +370,105 @@ describe('sb-toolbar across several breakpoints (v277 V277-28)', () => {
     at('sm');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(el().querySelector('.toolbar-sheet.open')).toBeNull();
+  });
+});
+
+@Component({
+  imports: [Toolbar],
+  template: `
+    <sb-toolbar [controls]="controls()" [viewportAt]="viewportAt()">
+      <button slot="status">Status</button>
+      <button slot="ticker">Ticker</button>
+    </sb-toolbar>
+    <button type="button" class="outside">Outside</button>
+  `,
+})
+class WideHost {
+  readonly viewportAt = signal<Viewport | null>('md');
+  readonly controls = signal<ToolbarControl[]>([
+    { id: 'status', label: 'Status' },
+    { id: 'ticker', label: 'Ticker', inlineFrom: 'lg', active: true },
+  ]);
+}
+
+describe('sb-toolbar More filters popover from 1024px (v277 §2.3)', () => {
+  let fixture: ComponentFixture<WideHost>;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const button = () => el().querySelector('.toolbar-sheet-button') as HTMLButtonElement;
+  const popover = () => el().querySelector('.toolbar-popover') as HTMLElement;
+  const isOpen = () => popover().hasAttribute(POPOVER_OPEN_ATTR);
+  const fire = (target: EventTarget, event: Event) => {
+    target.dispatchEvent(event);
+    fixture.detectChanges();
+  };
+  const click = () => fire(button(), new MouseEvent('click', { bubbles: true }));
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    fixture = TestBed.createComponent(WideHost);
+    fixture.detectChanges();
+  });
+
+  it('holds a hidden control in a closed popover, never in the sheet', () => {
+    expect(el().querySelector('.toolbar-popover-body > [slot="ticker"]')).not.toBeNull();
+    expect(el().querySelector('.toolbar-sheet [slot="ticker"]')).toBeNull();
+    expect([popover().getAttribute('role'), popover().getAttribute('aria-label'), popover().getAttribute('popover')])
+      .toEqual(['group', 'More filters', 'manual']);
+    expect(popover().classList).toContain('elev-overlay');
+    expect(isOpen()).toBe(false);
+    expect(button().getAttribute('aria-controls')).toBe(popover().id);
+    expect(button().textContent!.trim()).toBe('More filters (1)');
+  });
+
+  it('opens the popover on click, and not the sheet', () => {
+    click();
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(isOpen()).toBe(true);
+    expect(el().querySelector('.toolbar-sheet.open')).toBeNull();
+  });
+
+  it('closes on Escape inside it and hands focus back to More filters', () => {
+    click();
+    fire(el().querySelector('[slot="ticker"]')!, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isOpen()).toBe(false);
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('closes on a press outside it and its button, and toggles shut from the button', () => {
+    click();
+    fire(el().querySelector('.outside')!, new Event('pointerdown', { bubbles: true }));
+    expect(isOpen()).toBe(false);
+    click();
+    fire(button(), new Event('pointerdown', { bubbles: true }));
+    expect(isOpen()).toBe(true);
+    click();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('moves the same element into the sheet below 1024px, and the button follows', () => {
+    const ticker = el().querySelector('[slot="ticker"]');
+    fixture.componentInstance.viewportAt.set('sm');
+    fixture.detectChanges();
+    expect(el().querySelector('.toolbar-sheet > [slot="ticker"]')).toBe(ticker);
+    expect(button().getAttribute('aria-controls')).toBe(el().querySelector('.toolbar-sheet')!.id);
+    click();
+    expect(el().querySelector('.toolbar-sheet.open')).not.toBeNull();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('brings it inline once its floor is met, and hides the button', () => {
+    const ticker = el().querySelector('[slot="ticker"]');
+    fixture.componentInstance.viewportAt.set('lg');
+    fixture.detectChanges();
+    expect(el().querySelector('.toolbar-inline > [slot="ticker"]')).toBe(ticker);
+    expect(button().hidden).toBe(true);
+  });
+
+  it('lays the popover out without restating the overlay surface', () => {
+    const body = toolbarRule('.toolbar-popover-body');
+    expect(body).toContain('flex-wrap: wrap');
+    expect(body).toContain('padding: var(--space-12)');
+    expect(body).not.toMatch(/background|box-shadow|border:/);
   });
 });

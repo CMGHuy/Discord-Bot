@@ -57,6 +57,17 @@
 .toolbar-sheet-button[hidden] {
   display: none;
 }
+/* v277 §2.3: from 1024px More filters opens a popover. sbPopoverPanel gives
+   its surface, border, radius, shadow and place; the body sets out the hidden
+   fields as the sheet does, up to three L fields a line. */
+.toolbar-popover-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  max-width: calc(var(--field-l) * 3 + var(--space-10) * 2 + var(--space-12) * 2);
+}
 /* Selects in the sheet share one width rule: equal columns, two on a
    phone-width bar (the rule sb-filter-bar's container query already uses). */
 .toolbar-sheet {

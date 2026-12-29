@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 
 import { Viewport, ViewportService } from './breakpoints';
+import { PopoverDismiss, PopoverPanel } from './popover-panel';
 import { isInline } from './priority';
 
 /**
@@ -40,6 +41,7 @@ import { isInline } from './priority';
  *
  * v277 §2.3 (correction 1): what does not fit goes behind **More filters**,
  * which says how many hidden filters are active ("More filters (2)").
+ * From 1024px it opens a popover (sbPopoverPanel), below it the inline sheet.
  */
 export interface ToolbarControl {
   /** Matches the projected element's `slot` attribute. */
@@ -50,6 +52,8 @@ export interface ToolbarControl {
   /** Non-default — counted on More filters. See v95 §5 guard 1. */
   active?: boolean;
 }
+
+let nextToolbarId = 0;
 
 /**
  * Which controls sit in the row and which go behind More filters (v277 §2.3).
@@ -70,21 +74,37 @@ export function splitControls(
 
 @Component({
   selector: 'sb-toolbar',
+  imports: [PopoverPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="toolbar-inline" #inlineHost></div>
 
-    <!-- Always rendered (V277-28b anchors its popover here); hidden while nothing is hidden. -->
+    <!-- Always rendered: it anchors the popover. Hidden while nothing is hidden. -->
     <button
+      #moreButton
       type="button"
       class="toolbar-sheet-button"
       [hidden]="!hidden().length"
       [attr.aria-expanded]="open()"
+      [attr.aria-controls]="wide() ? popoverId : sheetId"
       [attr.aria-label]="buttonLabel()"
       (click)="open.set(!open())"
     >{{ buttonText() }}</button>
 
-    <div class="toolbar-sheet" [class.open]="open()" #sheetHost></div>
+    <!-- Never inside an @if: a control reparented into a destroyed block is destroyed with it. -->
+    <div
+      class="toolbar-popover"
+      role="group"
+      aria-label="More filters"
+      [id]="popoverId"
+      [sbPopoverPanel]="moreButton"
+      [open]="open() && wide()"
+      (dismissed)="onDismissed($event)"
+    >
+      <div class="toolbar-popover-body" #popoverHost></div>
+    </div>
+
+    <div class="toolbar-sheet" [id]="sheetId" [class.open]="open() && !wide()" #sheetHost></div>
 
     <div class="toolbar-source" hidden #sourceHost><ng-content /></div>
   `,
@@ -98,6 +118,11 @@ export class Toolbar {
   readonly viewportAt = input<Viewport | null>(null);
 
   protected readonly open = signal(false);
+  private readonly id = nextToolbarId++;
+  protected readonly popoverId = `sb-toolbar-more-${this.id}`;
+  protected readonly sheetId = `sb-toolbar-sheet-${this.id}`;
+  private readonly moreButton = viewChild.required<ElementRef<HTMLButtonElement>>('moreButton');
+  private readonly popoverHost = viewChild.required<ElementRef<HTMLElement>>('popoverHost');
 
   private readonly inlineHost = viewChild.required<ElementRef<HTMLElement>>('inlineHost');
   private readonly sheetHost = viewChild.required<ElementRef<HTMLElement>>('sheetHost');
@@ -106,6 +131,8 @@ export class Toolbar {
   protected readonly viewport = computed<Viewport>(
     () => this.viewportAt() ?? this.viewportService.viewport(),
   );
+  /** v277 §2.3: from 1024px hidden controls open in a popover; below it, in the inline sheet. */
+  protected readonly wide = computed(() => isInline('md', this.viewport()));
   protected readonly split = computed(() => splitControls(this.controls(), this.viewport()));
   protected readonly hidden = computed(() => this.split().hidden);
 
@@ -128,8 +155,8 @@ export class Toolbar {
 
   /**
    * Puts every projected control in its container, in `controls` order; one
-   * that names no declared control goes to the end of the sheet. A node already
-   * at its position is left alone, so it keeps focus and uncommitted text.
+   * that names no declared control goes to the end of the hidden ones (the
+   * popover from 1024px, the sheet below). A node already at its position is left alone, so it keeps focus and uncommitted text.
    */
   private arrange(): void {
     const inlineIds = new Set(this.split().inline.map((control) => control.id));
@@ -139,7 +166,8 @@ export class Toolbar {
     const inline = elements.filter((element) => inlineIds.has(element.getAttribute('slot') ?? ''));
 
     this.place(this.inlineHost().nativeElement, inline);
-    this.place(this.sheetHost().nativeElement, elements.filter((element) => !inline.includes(element)));
+    const hiddenHost = (this.wide() ? this.popoverHost() : this.sheetHost()).nativeElement;
+    this.place(hiddenHost, elements.filter((element) => !inline.includes(element)));
   }
 
   private place(host: HTMLElement, elements: HTMLElement[]): void {
@@ -149,9 +177,15 @@ export class Toolbar {
     });
   }
 
+  /** The popover asks; the toolbar closes it, refocusing More filters after Escape (V277-22). */
+  protected onDismissed(reason: PopoverDismiss): void {
+    this.open.set(false);
+    if (reason === 'escape') this.moreButton().nativeElement.focus();
+  }
+
   /** Every projected control, wherever it currently sits. */
   private slotted(): HTMLElement[] {
-    return [this.sourceHost(), this.inlineHost(), this.sheetHost()]
+    return [this.sourceHost(), this.inlineHost(), this.popoverHost(), this.sheetHost()]
       .flatMap((host) => [...host.nativeElement.children])
       .filter((node): node is HTMLElement => node instanceof HTMLElement && node.hasAttribute('slot'));
   }
