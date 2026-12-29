@@ -788,7 +788,9 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
         <button filters sb-button variant="ghost" type="button">Open</button>
         <sb-select scope label="Range" placeholder="YTD" [options]="selectOptions" />
       </sb-control-bar>
-      <sb-date-range [from]="'2026-01-01'" [to]="'2026-09-12'" />
+      <sb-field label="Opened" size="auto">
+        <sb-date-range [from]="'2026-01-01'" [to]="'2026-09-12'" [presets]="true" />
+      </sb-field>
       <sb-field label="Strategy" size="m">
         <sb-select ariaLabel="Strategy" placeholder="All" [options]="selectOptions" />
       </sb-field>

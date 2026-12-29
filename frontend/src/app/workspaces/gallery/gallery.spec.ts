@@ -17,6 +17,8 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer } from '../../ui/data-table/testing/reachability';
 import { componentCss } from '../../ui/testing/component-css';
 import { Gallery } from './gallery';
+import { ViewportService } from '../../ui/breakpoints';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Hint } from '../../ui/hint';
 import { ICON_NAMES } from '../../ui/icon';
@@ -501,5 +503,20 @@ describe('row motion call sites (v256 §1)', () => {
       'workspaces/watchlist/ticker-detail.ts',
       'workspaces/watchlist/watchlist.ts',
     ]);
+  });
+});
+
+describe('the gallery shows the date range with its presets (v277 §2.2)', () => {
+  it('draws the trigger and the four presets in its panel at 1024px', () => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideRouter([]),
+        { provide: ConnectionStore, useValue: { marketActive: () => true } },
+        { provide: ViewportService, useValue: viewportStub('md') }],
+    });
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const range = (fixture.nativeElement as HTMLElement).querySelector('sb-field sb-date-range') as HTMLElement;
+    expect(range.querySelector('button.date-trigger')!.getAttribute('aria-label')).toBe('Opened: 2026-01-01 – 2026-09-12');
+    expect(range.querySelectorAll('.date-panel button.date-preset')).toHaveLength(4);
   });
 });

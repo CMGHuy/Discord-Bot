@@ -508,3 +508,14 @@ describe('specs that drive a native select state the select mode (v277 §2.2)', 
     expect(silent).toEqual([]);
   });
 });
+
+describe('only Trades turns the date presets on (v277 §2.2)', () => {
+  it('leaves the Analytics scope bar on its own preset select', () => {
+    const scopeBar = SOURCES.find(({ name }) => name === 'analytics/scope-bar.ts')!.source;
+    expect(scopeBar).toContain('<sb-date-range');
+    const withPresets = SOURCES
+      .filter(({ source }) => /<sb-date-range\b[^>]*\[presets\]=/.test(source))
+      .map(({ name }) => name);
+    expect(withPresets).toEqual(['trades/trades.ts']);
+  });
+});

@@ -328,6 +328,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
           <sb-date-range
             [from]="opened_from() ?? null"
             [to]="opened_to() ?? null"
+            [presets]="true"
             (changed)="onDateRange($event)"
           />
         </sb-field>

@@ -221,6 +221,21 @@ describe('ScopeBar fields (v246 §A2)', () => {
     // \s before label: ariaLabel= is not a caption.
     expect(bar).not.toMatch(/<sb-(select|date-range)\b[^>]*\slabel=/);
   });
+
+  it('keeps the date range presets off: the Range select is this bar\'s preset list (v277 §2.2)', () => {
+    for (const inputs of [{ scope: CUSTOM }, { benchmark: true }]) {
+      const range = create(inputs).el.querySelector('sb-date-range') as HTMLElement;
+      expect(range.querySelector('button.date-trigger'), JSON.stringify(inputs)).not.toBeNull();
+      expect(range.querySelector('.date-preset'), JSON.stringify(inputs)).toBeNull();
+    }
+  });
+
+  it('draws the custom dates inline below 1024px (v277 §2.2)', () => {
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub('sm') });
+    const range = create({ scope: CUSTOM }).el.querySelector('sb-date-range') as HTMLElement;
+    expect(range.querySelector('.date-trigger')).toBeNull();
+    expect(range.querySelector('.date-inline input.from')!.getAttribute('aria-label')).toBe('From date');
+  });
 });
 
 describe('fxMissingText', () => {

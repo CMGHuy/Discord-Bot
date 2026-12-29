@@ -272,7 +272,7 @@ describe('Trades — the opened-at range', () => {
    * real `change` event on the mounted native input, assert the exact patch.
    */
   it('translates a date-range change into opened_from/opened_to and navigates', () => {
-    const f = render();
+    const f = render(undefined, [NATIVE_SELECT]);
     const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     const to = (f.nativeElement as HTMLElement).querySelector(
@@ -281,6 +281,46 @@ describe('Trades — the opened-at range', () => {
     to.value = '2026-04-28';
     to.dispatchEvent(new Event('change'));
 
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      queryParams: { opened_from: null, opened_to: '2026-04-28', page: null },
+      queryParamsHandling: 'merge',
+    });
+  });
+});
+
+/* -- v277 §2.2 -- Trades turns the date presets on -------------------------- */
+
+describe('Trades — date presets and the narrow range (v277 §2.2)', () => {
+  /** Below 1024px: the toolbar's sheet holds the range, drawn inline. */
+  const NARROW: Provider = { provide: ViewportService, useValue: viewportStub('sm') };
+  afterEach(() => vi.useRealTimers());
+
+  it('offers Today, This week, This month and All in the panel from 1024px, and navigates on one', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 17, 10, 0));
+    const f = render(undefined, [NATIVE_SELECT]);
+    const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const dates = (f.nativeElement as HTMLElement).querySelector('sb-toolbar [slot=dates]') as HTMLElement;
+    (dates.querySelector('button.date-trigger') as HTMLButtonElement).click();
+    f.detectChanges();
+    const presets = [...dates.querySelectorAll<HTMLButtonElement>('.date-panel button.date-preset')];
+    expect(presets.map((b) => b.textContent!.trim())).toEqual(['Today', 'This week', 'This month', 'All']);
+    presets[2].click();
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      queryParams: { opened_from: '2026-12-01', opened_to: null, page: null },
+      queryParamsHandling: 'merge',
+    });
+  });
+
+  it('draws the two inputs inline in the filter sheet below 1024px, never a second sheet', () => {
+    const f = render(undefined, [NARROW]);
+    const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-toolbar .date-trigger, sb-toolbar .date-panel')).toBeNull();
+    expect(el.querySelectorAll('.toolbar-sheet [slot=dates] .date-inline button.date-preset')).toHaveLength(4);
+    const to = el.querySelector('.toolbar-sheet [slot=dates] .date-inline input.to') as HTMLInputElement;
+    to.value = '2026-04-28';
+    to.dispatchEvent(new Event('change'));
     expect(navigateSpy).toHaveBeenCalledWith([], {
       queryParams: { opened_from: null, opened_to: '2026-04-28', page: null },
       queryParamsHandling: 'merge',
