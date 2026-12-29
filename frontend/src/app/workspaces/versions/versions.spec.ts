@@ -189,8 +189,8 @@ describe('Versions', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     // components: ['ui', 'bot'] -- the ui lane renders first, so this is
-    // its current segment (ui 1.2.0, closed by release a2).
-    const current = host.querySelector('.segment.current') as HTMLButtonElement;
+    // its current timeline block (ui 1.2.0, closed by release a2).
+    const current = host.querySelector('.timeline-block.current') as HTMLButtonElement;
     current.dispatchEvent(new Event('pointerenter'));
     fixture.detectChanges();
 
@@ -232,6 +232,36 @@ describe('Versions', () => {
     const srcCss = componentCss('app/workspaces/versions/versions.ts');
     expect(srcCss).not.toBe('');
     expect(srcCss).not.toMatch(/\.headline\s*\{[^}]*display:\s*flex/);
+  });
+
+  it('filters with pressed secondary buttons and draws the timeline as plain blocks (v277 §2.1)', async () => {
+    const fixture = seed(PAIRED);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const chip = host.querySelector<HTMLButtonElement>('sb-control-row.headline button.chip')!;
+    expect(chip.classList.contains('secondary')).toBe(true);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    chip.click();
+    fixture.detectChanges();
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect(chip.classList.contains('pressed')).toBe(true);
+
+    const blocks = [...host.querySelectorAll<HTMLButtonElement>('.timeline-block')];
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      expect(block.tagName).toBe('BUTTON');
+      expect(block.hasAttribute('sb-button')).toBe(false);
+    }
+    expect(host.querySelectorAll('.timeline-block.current').length).toBeGreaterThan(0);
+    expect(host.querySelector('.segment')).toBeNull();
+
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/versions/versions.ts'), 'utf8');
+    expect(src).not.toMatch(/variant="(chip|segment)"/);
+    const css = componentCss('app/workspaces/versions/versions.ts');
+    expect(css).not.toMatch(/\.chip\.on\b/);
+    expect(css).toMatch(/\.timeline-block:focus-visible\s*\{[^}]*outline:/);
   });
 });
 

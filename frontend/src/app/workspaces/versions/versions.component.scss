@@ -61,22 +61,18 @@
    page cannot be widened by adding one -- sb-control-row wraps by
    default (v54), which is why these two rows now use it rather than a
    hand-rolled .chips flex rule. Do not replace with a grid. */
-/* font-family/font-size/colour/padding override the chip variant's
-   defaults for this denser, monospaced release-version scale; the
-   variant owns background, border and the .on state. */
+/* The monospaced release-version scale on the versions' secondary buttons
+   (v277 §2.1). Colour, border and the pressed state belong to the button
+   variant; .chip.quiet is a plain span for an unchanged component. */
 .chip {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--register-label);
-  color: var(--text-muted);
   padding: var(--space-4) var(--space-6);
 }
 .chip strong {
   color: var(--text);
   font-weight: 600;
-}
-.chip.on {
-  color: var(--accent);
 }
 .chip.quiet {
   color: var(--text-muted);
@@ -139,11 +135,11 @@
   height: 15px;
   min-width: 0;
 }
-/* The 2px surface-colour ring is the separator between two segments that
-   happen to land on adjacent shades -- not a border drawn AROUND data,
-   which is why it is inset rather than added stroke width. Every segment
-   gets one, current included, so the seam is consistent end to end. */
-.segment {
+/* One version's span on a lane (v277 §2.1: a positioned block, not a
+   button variant). The 1px ground-colour ring separates two blocks that
+   land on adjacent shades -- inset, so it adds no width. Every block gets
+   one, current included, so the seam is consistent end to end. */
+.timeline-block {
   position: absolute;
   top: 0;
   height: 100%;
@@ -151,9 +147,14 @@
   padding: 0;
   border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1px var(--bg);
+  cursor: pointer;
 }
-.segment.current {
+.timeline-block.current {
   background: var(--accent);
+}
+.timeline-block:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 .absent {
   position: absolute;

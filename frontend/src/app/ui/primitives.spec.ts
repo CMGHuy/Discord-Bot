@@ -54,6 +54,9 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
   // v259: the phone intraday pill is a top-bar chip of the same family -- a 44px
   // target around a 24px face, named by its aria-label.
   ['shell/intraday-pill.ts', 'class="intraday-pill"'],
+  // v277 §2.1: a timeline block is an absolutely positioned span of a lane, sized and tinted by
+  // data, not a button style. It pads to 44px with .sb-hit and carries its own accessible name.
+  ['workspaces/versions/versions.ts', 'class="timeline-block sb-hit"'],
 ]);
 
 describe('no call site hand-rolls a button', () => {
