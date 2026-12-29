@@ -48,7 +48,7 @@ import { ColumnPickerComponent } from '../../ui/column-picker';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { DataTable } from '../../ui/data-table/data-table';
 import { ColumnDef, DetailLink, SortSpec } from '../../ui/data-table/data-table.types';
-import { FilterBar, FilterChips } from '../../ui/filter-bar';
+import { FilterChips } from '../../ui/filter-bar';
 import { Flash } from '../../ui/flash';
 import { dateTime, money, text } from '../../ui/format';
 import { figureTone } from '../../ui/position-format';
@@ -184,7 +184,6 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
     Field,
     Segmented,
     ColumnPickerComponent,
-    FilterBar,
     FilterChips,
     Select,
     TextInput,
@@ -284,8 +283,13 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
            the sheet below its declared floor. sb-filter-chips (not deprecated
            sb-segmented: this lane needs the "All" leading chip and the
            three-key write onLaneChip already provides) still owns the chip
-           markup; only its data and handler changed. -->
-      <sb-toolbar [controls]="toolbarControls()">
+           markup; only its data and handler changed.
+           v277 §2.3: "N active" and Clear all end the toolbar row whenever a filter is on. -->
+      <sb-toolbar
+        [controls]="toolbarControls()"
+        [activeTotal]="store.activeFilterCount()"
+        (clearedAll)="clearFilters()"
+      >
         <sb-filter-chips
           slot="status"
           [chips]="laneChips"
@@ -400,13 +404,6 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
           />
         </sb-field>
       </sb-toolbar>
-
-      <!-- What sb-filter-bar keeps after C1: no projected controls (those all
-           moved into sb-toolbar above), just the "N active / Clear all"
-           summary -- a persistent, always-inline affordance distinct from the
-           toolbar's own per-control Guard-1 badge, which counts only DEMOTED
-           actives. -->
-      <sb-filter-bar [activeCount]="store.activeFilterCount()" (cleared)="clearFilters()" />
       @if (closedNote(); as note) {
         <p class="close-window" role="note">
           <span>{{ note }}</span>

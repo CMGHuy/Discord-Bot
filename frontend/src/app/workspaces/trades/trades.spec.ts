@@ -196,12 +196,17 @@ describe('Trades — the promoted status/outcome/direction lane', () => {
     expect(el.querySelector('.chip')!.classList).toContain('active');
   });
 
-  it('keeps a persistent Clear-all summary now that its filters live in the toolbar', () => {
-    // v95 C1: sb-filter-bar no longer wraps the eight field filters (they
-    // moved into sb-toolbar's sheet) -- it keeps only its own
-    // activeCount/Clear-all summary, distinct from the toolbar's own
-    // per-control Guard-1 badge.
-    expect((render().nativeElement as HTMLElement).querySelector('sb-filter-bar')).not.toBeNull();
+  it('ends the toolbar row with "N active" and Clear all once a filter is on (v277 §2.3)', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-filter-bar')).toBeNull();
+    expect(el.querySelector('sb-toolbar > .toolbar-summary')).toBeNull();
+    fixture.componentRef.setInput('ticker', 'AAPL');
+    fixture.detectChanges();
+    fixture.detectChanges();
+    const summary = el.querySelector('sb-toolbar > .toolbar-summary')!;
+    expect(summary.querySelector('.toolbar-active')!.textContent!.trim()).toBe('1 active');
+    expect(summary.querySelector('.toolbar-clear')!.textContent!.trim()).toBe('Clear all');
   });
 
   /*
@@ -1026,7 +1031,7 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
     const scope = el(mountPage()).querySelector('sb-page [page-scope]')!;
     expect(scope.querySelector('sb-toolbar [slot="status"]')).toBeTruthy();
     expect(scope.querySelector('sb-toolbar [slot="columns"]')).toBeTruthy();
-    expect(scope.querySelector('sb-filter-bar')).toBeTruthy();
+    expect(scope.querySelector('sb-filter-bar')).toBeNull();
     expect(scope.querySelector('[slot^="clear"]')).toBeNull();
     expect(scope.querySelector('.danger, .danger-quiet')).toBeNull();
   });
@@ -1322,7 +1327,7 @@ describe('Trades — the close window of a day link (v257)', () => {
       queryParams: { closed_from: null, closed_to: null, page: null }, queryParamsHandling: 'merge',
     }]);
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('sb-filter-bar .summary button')!.click();
+    el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
     expect(navigate.mock.lastCall![1]!.queryParams).toMatchObject({ status: null, closed_from: null, closed_to: null });
   });
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from './button';
 import { ARM_MS, ConfirmDialog, HOLD_MS, HOLD_STEPS, armedLabel } from './confirm-dialog';
-import { FilterBar, FilterChip, FilterChips } from './filter-bar';
+import { FilterChip, FilterChips } from './filter-bar';
 import { Checkbox, Select, TextInput } from './form-controls';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ControlRow, Drawer, Tab, TabBar } from './layout';
@@ -43,7 +43,6 @@ const TABS: Tab[] = [
   imports: [
     Button,
     ConfirmDialog,
-    FilterBar,
     FilterChips,
     Select,
     TextInput,
@@ -55,13 +54,13 @@ const TABS: Tab[] = [
   template: `
     <button sb-button [variant]="variant()" [loading]="working()" (click)="onClick()">Go</button>
 
-    <sb-filter-bar [activeCount]="activeCount()" (cleared)="onCleared()">
+    <div class="filters">
       <sb-select [(value)]="strategy" [options]="[{ value: 'rsi', label: 'RSI' }]" label="Strategy" />
       <sb-text-input [(value)]="ticker" label="Ticker" />
       <sb-checkbox [(checked)]="noted" label="Has note" />
-    </sb-filter-bar>
+    </div>
 
-    <!-- Placed AFTER the filter bar on purpose: the existing checkbox
+    <!-- Placed AFTER the filters on purpose: the existing checkbox
          assertions use querySelector, which takes the first match in document
          order, so the bare checkbox above stays the one they mean. -->
     <sb-checkbox label="Only changed" topLabel="Filter" [(checked)]="flagged" />
@@ -91,7 +90,6 @@ const TABS: Tab[] = [
 class Host {
   readonly variant = signal<'primary' | 'danger'>('primary');
   readonly working = signal(false);
-  readonly activeCount = signal(0);
   readonly chips = CHIPS;
   readonly tabs = TABS;
   readonly status = signal<string | null>(null);
@@ -107,7 +105,6 @@ class Host {
   readonly query = signal('');
 
   clicks = 0;
-  cleared = 0;
   confirmed = 0;
   cancelled = 0;
 
@@ -115,9 +112,6 @@ class Host {
   // so the counters are bumped through methods.
   onClick(): void {
     this.clicks += 1;
-  }
-  onCleared(): void {
-    this.cleared += 1;
   }
   onConfirmed(): void {
     this.confirmed += 1;
@@ -167,24 +161,6 @@ describe('input and layout components', () => {
   });
 
   /* -- filters ------------------------------------------------------------ */
-
-  it('says nothing about filters when none are on', () => {
-    expect(el().textContent).not.toContain('active');
-    expect(el().textContent).not.toContain('Clear all');
-  });
-
-  it('states how many filters are on and offers one click to clear them', () => {
-    // A filtered table that looks like an empty one is the main way a list
-    // tool wastes an afternoon.
-    host.activeCount.set(3);
-    fixture.detectChanges();
-
-    expect(q('.active').textContent).toContain('3 active');
-    [...el().querySelectorAll('button')]
-      .find((b) => b.textContent!.includes('Clear all'))!
-      .click();
-    expect(host.cleared).toBe(1);
-  });
 
   it('always offers a route back to unfiltered', () => {
     host.status.set('open');
@@ -257,10 +233,10 @@ describe('input and layout components', () => {
 
   /* -- control row -------------------------------------------------------- */
 
-  /* Scoped to the host's OWN rows. sb-filter-bar and sb-confirm-dialog are
-     themselves sb-control-row consumers now, and their rows come first in
-     document order -- an unscoped querySelector would assert against the
-     filter bar instead of the two rows this block declares. */
+  /* Scoped to the host's OWN rows. sb-confirm-dialog is itself an
+     sb-control-row consumer, and its rows come first in document order -- an
+     unscoped querySelector would assert against the dialog instead of the two
+     rows this block declares. */
   const ownRows = (): Element[] =>
     Array.from(fixture.nativeElement.children as HTMLCollection).filter(
       (el) => el.tagName.toLowerCase() === 'sb-control-row',

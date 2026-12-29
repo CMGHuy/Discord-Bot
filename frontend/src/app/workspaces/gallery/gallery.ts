@@ -36,7 +36,7 @@ import { DonutComponent } from '../../ui/donut';
 import { DotPlot, DotPoint } from '../../ui/dot-plot';
 import { EmptyStateComponent } from '../../ui/empty-state';
 import { Figure, FigureStrip } from '../../ui/figure';
-import { FilterBar, FilterChip, FilterChips } from '../../ui/filter-bar';
+import { FilterChip, FilterChips } from '../../ui/filter-bar';
 import { Flash } from '../../ui/flash';
 import { held, money, num, pct, rMultiple, signed } from '../../ui/format';
 import { Checkbox, Select, SelectOption, TextArea, TextInput } from '../../ui/form-controls';
@@ -253,7 +253,6 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     EmptyStateComponent,
     Figure,
     FigureStrip,
-    FilterBar,
     FilterChips,
     Flash,
     Freshness,
@@ -459,18 +458,6 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
     <sb-panel heading="sb-row-link">
       <sb-row-link [link]="['/ui']">AAPL</sb-row-link>
-    </sb-panel>
-    <sb-panel heading="sb-filter-bar -- counts, clear, two columns in a narrow box">
-      <sb-filter-bar [activeCount]="2" [shown]="12" [total]="40">
-        <sb-select label="Strategy" placeholder="Any strategy" [options]="selectOptions" />
-        <sb-text-input label="Ticker" placeholder="AAPL" />
-      </sb-filter-bar>
-      <div class="narrow-demo">
-        <sb-filter-bar [activeCount]="1">
-          <sb-select label="Horizon" placeholder="All horizons" [options]="selectOptions" />
-          <sb-checkbox label="Has note" [checked]="true" />
-        </sb-filter-bar>
-      </div>
     </sb-panel>
     <sb-panel heading="sb-filter-chips (deprecated, v80 D4: use sb-segmented)">
       <sb-filter-chips [chips]="filterChips" [selected]="'open'" />

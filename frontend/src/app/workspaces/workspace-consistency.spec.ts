@@ -64,12 +64,12 @@ describe('workspace consistency (v85)', () => {
   it('uses the shared control bar wherever a page has filters (D22)', () => {
     // v95 C1 superseded D22's sb-control-bar with sb-toolbar for any page
     // whose filters need to collapse into a sheet rather than wrap -- Trades
-    // dropped sb-control-bar entirely in favour of it, keeping sb-filter-bar
-    // only for the narrower "N active / Clear all" summary strip. Either
-    // shared primitive satisfies the rule this test guards: no page hand-
-    // rolls its own filters bar.
+    // dropped sb-control-bar entirely in favour of it; since v277 §2.3 the
+    // toolbar also ends its row with "N active / Clear all". Either shared
+    // primitive satisfies the rule this test guards: no page hand-rolls its
+    // own filters bar.
     const offenders = SOURCES
-      .filter((s) => /sb-filter-bar|class="filters"/.test(s.source) && !/sb-control-bar|sb-toolbar/.test(s.source))
+      .filter((s) => /class="filters"/.test(s.source) && !/sb-control-bar|sb-toolbar/.test(s.source))
       .map((s) => s.name);
     expect(offenders).toEqual([]);
   });
@@ -343,7 +343,7 @@ const FIELD_GATE_CONSUMERS: readonly string[] = [
   'analytics/scope-bar.ts', 'calendar/calendar.ts', 'trades/trades.ts', 'watchlist/watchlist.ts',
 ];
 
-const BAR_BLOCK = /<(sb-control-bar|sb-toolbar|sb-filter-bar)\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/\1>/g;
+const BAR_BLOCK = /<(sb-control-bar|sb-toolbar)\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/\1>/g;
 const ROW_BLOCK = /<sb-control-row\b(?![^>]*\/>)([^>]*)>([\s\S]*?)<\/sb-control-row>/g;
 const FIELD_TOKEN = /<sb-field\b[^>]*>|<\/sb-field>|<sb-(?:select|text-input|date-range|segmented)\b/g;
 const ALIGN_END = /\balign="end"/;
@@ -422,12 +422,12 @@ describe('the field gate reads templates the way Angular does (v246 §A2)', () =
     expect(offendersIn('<sb-control-row class="tag-form"><sb-select label="Symbol" /></sb-control-row>')).toEqual([]);
   });
 
-  it('reads no block out of a self-closing sb-filter-bar', () => {
-    expect(barBlocks('<sb-filter-bar [active]="a" (cleared)="b()" />')).toEqual([]);
+  it('reads no block out of a self-closing sb-toolbar', () => {
+    expect(barBlocks('<sb-toolbar [controls]="c" (clearedAll)="b()" />')).toEqual([]);
   });
 
   it('does not consume a self-closing bar as the opening of a later real bar', () => {
-    for (const tag of ['sb-control-bar', 'sb-toolbar', 'sb-filter-bar', 'sb-control-row']) {
+    for (const tag of ['sb-control-bar', 'sb-toolbar', 'sb-control-row']) {
       const later = `<${tag} align="end"><sb-select /></${tag}>`;
       const source = `<${tag} align="end" /><sb-text-input />${later}`;
       expect(barBlocks(source), tag).toEqual([later]);

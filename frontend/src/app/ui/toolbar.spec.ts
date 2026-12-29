@@ -217,7 +217,7 @@ describe('sb-toolbar phone flex ownership (v179 review)', () => {
   });
 });
 
-/* v195 Phase 2: buttons, chips, segmented, form controls, filter bar,
+/* v195 Phase 2: buttons, chips, segmented, form controls, filter chips,
  * control bar and toolbar are flat, 4px, and spend the accent only on a
  * keyboard focus ring and on selected or engaged state. button.ts is gated
  * by its own spec (V195-8); these are the other six. Compiled CSS: jsdom
@@ -226,7 +226,7 @@ const FAMILY = ['chip.ts', 'segmented.ts', 'form-controls.ts', 'filter-bar.ts', 
 /** The files that style several components, by selector; the rest style one. */
 const STYLED: Record<string, string[]> = {
   'form-controls.ts': ['sb-select', 'sb-text-input', 'sb-checkbox'],
-  'filter-bar.ts': ['sb-filter-bar', 'sb-filter-chips'],
+  'filter-bar.ts': ['sb-filter-chips'],
 };
 const stylesOf = (file: string) =>
   (STYLED[file] ?? [undefined])
