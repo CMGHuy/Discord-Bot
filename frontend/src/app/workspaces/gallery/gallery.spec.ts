@@ -279,6 +279,8 @@ describe('the gallery covers the v95 content-priority primitives', () => {
 
   it.each([
     ['toolbar sheet', '.toolbar-sheet-button'],
+    ['toolbar chip line', '.toolbar-chips .filter-chip'],
+    ['toolbar Clear all', '.toolbar-summary .toolbar-clear'],
     ['collapsed panel digest', '.panel-digest'],
     ['force-expanded panel', '.panel-problem'],
     ['row detail', 'button.detail-toggle'],
@@ -287,6 +289,22 @@ describe('the gallery covers the v95 content-priority primitives', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector(selector)).not.toBeNull();
+  });
+
+  it('demonstrates removing a hidden filter chip and Clear all (v277 §2.3)', () => {
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const words = () => [...el.querySelectorAll('.toolbar-chips .filter-chip')].map((c) => c.textContent!.trim());
+    expect(words()).toEqual(['Strategy: RSI', 'Horizon: 4w']);
+    expect(el.querySelector('.toolbar-summary .toolbar-active')!.textContent!.trim()).toBe('3 active');
+    el.querySelector<HTMLButtonElement>('.toolbar-chips .filter-chip')!.click();
+    fixture.detectChanges();
+    expect(words()).toEqual(['Horizon: 4w']);
+    el.querySelector<HTMLButtonElement>('.toolbar-summary .toolbar-clear')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.toolbar-chips')).toBeNull();
+    expect(el.querySelector('.toolbar-summary')).toBeNull();
   });
 });
 

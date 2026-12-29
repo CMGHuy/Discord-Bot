@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
@@ -115,6 +117,18 @@ describe('LogsTab after System moved onto sb-page (v195 Phase 4)', () => {
     expect(labels).not.toContain('Clear');
     expect(el.querySelector('sb-confirm-dialog')).toBeNull();
     expect(el.querySelector('a.raw')).toBeTruthy();
+  });
+
+  it('holds no filter on its toolbar, so it draws no chip line and no Clear all (v277 §2.3)', async () => {
+    expect(LOG_CONTROLS.some((control) => control.active || control.chip)).toBe(false);
+    const { fixture, backend } = seed();
+    fixture.detectChanges();
+    backend.expectOne((r) => r.url === '/api/v1/system/logs').flush(payload({ content: 'started' }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-toolbar .toolbar-summary, sb-toolbar .toolbar-chips')).toBeNull();
+    expect(readFileSync(join(process.cwd(), 'src/app/workspaces/system/logs-tab.ts'), 'utf8')).toContain('no filter');
   });
 
   it('gives the panel-header toolbar a 12rem floor: a long log path left it 9px wide and spilled the buttons at 820 (v253 audit)', () => {

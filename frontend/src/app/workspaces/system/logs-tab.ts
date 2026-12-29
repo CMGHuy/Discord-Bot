@@ -28,6 +28,9 @@ import { Toolbar, ToolbarControl } from '../../ui/toolbar';
  * how you pick and load what you're reading, so they stay put; `raw` is a
  * convenience link and steps back first. Clearing the log is destructive
  * and lives in the page header since v195 (Phase 4).
+ * None is a filter (v277 §2.3): the level checkboxes below the toolbar say
+ * how many lines they hide, so this toolbar shows no filter chips and no
+ * Clear all.
  */
 export const LOG_CONTROLS: ToolbarControl[] = [
   { id: 'source', label: 'Log source', inlineFrom: 'xs' },

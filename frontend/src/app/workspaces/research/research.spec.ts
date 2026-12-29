@@ -11,6 +11,8 @@ import { ResearchStore, filtersFromParams } from '../../stores/research.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { DISCLAIMER, Research, VERDICT_TONE } from './research';
+import { ViewportService } from '../../ui/breakpoints';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 
 /* The page is a renderer over ResearchStore, so these tests look at what a
@@ -280,5 +282,46 @@ describe('Research ledger detail in sb-split-host (v254 §1.3)', () => {
     store.select('v140-screen');
     TestBed.tick();
     expect(copy().textContent!.trim()).toBe('Copy path');
+  });
+});
+
+describe('Research ledger filters as chips and Clear all (v277 §2.3)', () => {
+  const SM: Provider = { provide: ViewportService, useValue: viewportStub('sm') };
+  /** At sm the verdicts stay in the row; instrument and search are hidden. */
+  function filtered() {
+    const made = create(LEDGER, REGISTRY, [SM]);
+    made.store.hydrate(filtersFromParams(convertToParamMap({ verdict: 'FAIL', instrument: 'v1', q: 'avwap' })));
+    made.fixture.detectChanges();
+    const el = made.fixture.nativeElement as HTMLElement;
+    const chips = () => [...el.querySelectorAll<HTMLButtonElement>('sb-toolbar .toolbar-chips .filter-chip')];
+    return { ...made, el, chips };
+  }
+
+  it('names the hidden instrument and search as chips, and counts all three filters', () => {
+    const { el, chips } = filtered();
+    expect(chips().map((chip) => chip.textContent!.trim())).toEqual(['Instrument: v1', 'Search: avwap']);
+    expect(el.querySelector('.toolbar-sheet-button')!.textContent!.trim()).toBe('More filters (2)');
+    expect(el.querySelector('sb-toolbar > .toolbar-summary .toolbar-active')!.textContent!.trim()).toBe('3 active');
+  });
+
+  it('removes one filter from the URL with its chip and keeps the others', async () => {
+    const { fixture, router, chips } = filtered();
+    chips()[0].click();
+    await fixture.whenStable();
+    expect(router.url).not.toContain('instrument=');
+    expect(router.url).toContain('verdict=FAIL');
+    expect(router.url).toContain('q=avwap');
+  });
+
+  it('clears every ledger filter from the URL in one click', async () => {
+    const { fixture, router, el } = filtered();
+    el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
+    await fixture.whenStable();
+    expect(router.url).not.toMatch(/verdict=|instrument=|q=/);
+  });
+
+  it('shows no summary while the ledger is unfiltered', () => {
+    const { fixture } = create();
+    expect((fixture.nativeElement as HTMLElement).querySelector('sb-toolbar .toolbar-summary, sb-toolbar .toolbar-chips')).toBeNull();
   });
 });

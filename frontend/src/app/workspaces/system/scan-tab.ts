@@ -15,6 +15,8 @@ import { Toolbar, ToolbarControl } from '../../ui/toolbar';
  * instead, at whatever width the buttons actually need. All `'xs'`: unlike
  * Trades' filters, there is no lower-priority subset here to send to a
  * sheet -- everything on this tab is the thing the tab is for.
+ * Commands, no filter (v277 §2.3): nothing here is `active`, so the toolbar
+ * shows no filter chips and no Clear all.
  */
 export const SCAN_CONTROLS: ToolbarControl[] = [
   { id: 'run', label: 'Scan now', inlineFrom: 'xs' },

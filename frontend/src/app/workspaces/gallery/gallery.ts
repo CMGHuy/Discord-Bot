@@ -7,6 +7,7 @@ import { LiveValuesStore } from '../../stores/live-values.store';
 import { AsOfMark } from '../../ui/as-of-mark';
 import { Async, AsyncEmptyReason } from '../../ui/async';
 import { BarList, BarRow } from '../../ui/bar-list';
+import { Viewport } from '../../ui/breakpoints';
 import { Button, ButtonVariant } from '../../ui/button';
 import { ChartContainer } from '../../ui/chart-container';
 import { TimeSeries, TimeSeriesPoint } from '../../ui/chart/time-series';
@@ -980,6 +981,32 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       </sb-toolbar>
     </sb-panel>
 
+    <sb-panel heading="Toolbar filters -- More filters (n), removable chips, N active and Clear all (v277 §2.3)">
+      <p class="section-help">
+        A hidden filter that is on shows as a chip under the row; removing the
+        chip turns it off. "N active" and Clear all end the row whenever any
+        filter is on, inline or hidden.
+      </p>
+      <sb-toolbar
+        [controls]="filterDemoControls()"
+        [viewportAt]="'xs'"
+        [activeTotal]="filterDemoActive()"
+        (removed)="removeFilterDemo($event)"
+        (clearedAll)="filterDemo.set({})"
+      >
+        <sb-field slot="ticker" label="Ticker" size="l">
+          <sb-text-input placeholder="AAPL" [value]="filterDemo()['ticker'] ?? ''" />
+        </sb-field>
+        <sb-field slot="strategy" label="Strategy" size="m">
+          <sb-text-input placeholder="RSI" [value]="filterDemo()['strategy'] ?? ''" />
+        </sb-field>
+        <sb-field slot="horizon" label="Horizon" size="s">
+          <sb-text-input placeholder="4w" [value]="filterDemo()['horizon'] ?? ''" />
+        </sb-field>
+      </sb-toolbar>
+      <button sb-button variant="ghost" type="button" (click)="filterDemo.set(filterDemoDefaults)">Turn the demo filters back on</button>
+    </sb-panel>
+
     <sb-panel
       heading="Collapsed panel digest -- spec §4.3"
       [inlineFrom]="'lg'"
@@ -1544,6 +1571,21 @@ export class Gallery {
     { id: 'always', label: 'Always inline', inlineFrom: 'xs' },
     { id: 'demoted', label: 'Demoted below lg', inlineFrom: 'lg' },
   ];
+  /** v277 §2.3 demo: the filters that are on, by control id. */
+  protected readonly filterDemoDefaults: Readonly<Record<string, string>> = { ticker: 'AAPL', strategy: 'RSI', horizon: '4w' };
+  protected readonly filterDemo = signal<Readonly<Record<string, string>>>(this.filterDemoDefaults);
+  /** Ticker stays inline; Strategy and Horizon hide below lg, as on a phone. */
+  protected readonly filterDemoControls = computed<ToolbarControl[]>(() => {
+    const on = this.filterDemo();
+    const control = (id: string, label: string, inlineFrom: Viewport): ToolbarControl => ({
+      id, label, inlineFrom, active: id in on, chip: id in on ? `${label}: ${on[id]}` : null,
+    });
+    return [control('ticker', 'Ticker', 'xs'), control('strategy', 'Strategy', 'lg'), control('horizon', 'Horizon', 'lg')];
+  });
+  protected readonly filterDemoActive = computed(() => Object.keys(this.filterDemo()).length);
+  protected removeFilterDemo(id: string): void {
+    this.filterDemo.set(Object.fromEntries(Object.entries(this.filterDemo()).filter(([key]) => key !== id)));
+  }
   protected readonly pickableColumns = [
     { key: 'ticker', header: 'Ticker' },
     { key: 'pnl', header: 'P&L' },

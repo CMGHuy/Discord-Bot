@@ -64,6 +64,13 @@ const fixed = (value: number | null, digits: number): string | null =>
  * Two stacked sections rather than tabs: the registry is about a dozen rows
  * and reads as context for the ledger below it.
  */
+/** v277 §2.3: what a ledger filter's chip remove resets, by toolbar control id. */
+const RESEARCH_FILTER_RESET: Readonly<Record<string, Partial<LedgerFilters>>> = {
+  verdict: { verdicts: [] },
+  instrument: { instrument: '' },
+  search: { search: '' },
+};
+
 @Component({
   selector: 'sb-research',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -110,7 +117,12 @@ const fixed = (value: number | null, digits: number): string | null =>
       </sb-panel>
 
       <sb-panel heading="Pre-registration ledger">
-        <sb-toolbar [controls]="controls()">
+        <sb-toolbar
+          [controls]="controls()"
+          [activeTotal]="activeFilters()"
+          (removed)="onFilterRemoved($event)"
+          (clearedAll)="clearFilters()"
+        >
           <div slot="verdict" class="verdicts" role="group" aria-label="Verdict">
             @for (verdict of store.verdicts(); track verdict) {
               <button sb-button variant="secondary" type="button" class="verdict"
@@ -266,11 +278,16 @@ export class Research {
   protected readonly controls = computed<ToolbarControl[]>(() => {
     const filters = this.store.filters();
     return [
-      { id: 'verdict', label: 'Verdict', active: filters.verdicts.length > 0 },
-      { id: 'instrument', label: 'Instrument', inlineFrom: 'md', active: filters.instrument !== '' },
-      { id: 'search', label: 'Search', inlineFrom: 'md', active: filters.search !== '' },
+      { id: 'verdict', label: 'Verdict', active: filters.verdicts.length > 0,
+        chip: filters.verdicts.length ? `Verdict: ${filters.verdicts.join(', ')}` : null },
+      { id: 'instrument', label: 'Instrument', inlineFrom: 'md', active: filters.instrument !== '',
+        chip: filters.instrument ? `Instrument: ${filters.instrument}` : null },
+      { id: 'search', label: 'Search', inlineFrom: 'md', active: filters.search !== '',
+        chip: filters.search ? `Search: ${filters.search}` : null },
     ];
   });
+  /** v277 §2.3: "N active" at the toolbar row's end, inline and hidden alike. */
+  protected readonly activeFilters = computed(() => this.controls().filter((control) => control.active).length);
 
   protected readonly strategyKey = (row: StrategyRow): string => row.strategy;
   protected readonly ledgerKey = (row: LedgerRow): string => row.id;
@@ -307,6 +324,17 @@ export class Research {
 
   protected setSearch(search: string): void {
     if (search !== this.store.filters().search) this.apply({ search });
+  }
+
+  /** A chip's remove: that one filter back to its default, through the URL. */
+  protected onFilterRemoved(id: string): void {
+    const reset = RESEARCH_FILTER_RESET[id];
+    if (reset) this.apply(reset);
+  }
+
+  /** Clear all: every ledger filter off, in one URL write. */
+  protected clearFilters(): void {
+    this.apply({ verdicts: [], instrument: '', search: '' });
   }
 
   protected verdictTone(verdict: string): ChipTone {
