@@ -68,6 +68,7 @@ import { runnerCellInputs } from '../../ui/runner-cell';
 import { StatusCell, partialOpenTitle } from '../../ui/status-cell';
 import { Hint } from '../../ui/hint';
 import { CLOSED_WINDOW_INVALID, RawParam, closedWindowLabel, closedWindowQuery, readClosedWindow } from './closed-window';
+import { rangeSummary } from '../../ui/date-presets';
 import { fxMissingText } from '../analytics/scope-bar';
 import { legExplanation, legLabel } from './leg-label';
 import { LegName } from './leg-name';
@@ -139,6 +140,33 @@ export const TRADES_CONTROLS: ToolbarControl[] = [
   { id: 'badge', label: 'Badge', inlineFrom: 'md' },
   { id: 'note', label: 'Note', inlineFrom: 'md' },
 ];
+
+/** v277 §2.3: the URL parameters each filter control owns; its chip's remove
+ *  resets them, and `clearFilters()` resets every one (pinned in the spec).
+ *  The status lane is one filter over three parameters (`onLaneChip`). */
+export const TRADES_FILTER_RESET: Readonly<Record<string, Readonly<Record<string, null>>>> = {
+  status: { status: null, outcome: null, direction: null },
+  dates: { opened_from: null, opened_to: null },
+  ticker: { ticker: null },
+  origin: { origin: null },
+  strategy: { strategy: null },
+  horizon: { horizon: null },
+  confidence: { confidence: null },
+  tier: { tier: null },
+  badge: { badge: null },
+  note: { has_note: null },
+};
+
+/** v277 §2.3: what a hidden filter's chip calls it (the field captions). */
+const CHIP_NAME: Readonly<Record<string, string>> = {
+  status: 'Status', dates: 'Opened', ticker: 'Ticker', origin: 'Origin', strategy: 'Strategy',
+  horizon: 'Horizon', confidence: 'Confidence', tier: 'Tier', badge: 'Badge', note: 'Note',
+};
+
+/** The label a filter's option shows for `value`, or the raw value if none does. */
+function optionWords(options: readonly { value: string; label: string }[], value: string | undefined): string | null {
+  return value ? options.find((o) => o.value === value)?.label ?? value : null;
+}
 
 /** v194 B3: what the Trades total counts. The API expands every plan
  *  into one row per realised leg plus its open remainder
@@ -288,6 +316,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
       <sb-toolbar
         [controls]="toolbarControls()"
         [activeTotal]="store.activeFilterCount()"
+        (removed)="onFilterRemoved($event)"
         (clearedAll)="clearFilters()"
       >
         <sb-filter-chips
@@ -1151,8 +1180,39 @@ export class Trades {
     TRADES_CONTROLS.map((control) => ({
       ...control,
       active: this.isFilterEngaged(control.id),
+      chip: this.filterChip(control.id),
     })),
   );
+
+  /** v277 §2.3: a hidden filter's chip, "<caption>: <value in the control's words>"; null when off. */
+  private filterChip(id: string): string | null {
+    const value = this.filterWords[id]?.() ?? null;
+    return value === null ? null : `${CHIP_NAME[id]}: ${value}`;
+  }
+
+  /** Each filter's value in its control's words, by toolbar control id.
+   *  Tier reads its value: the option label "Tier A" would say Tier twice. */
+  private readonly filterWords: Readonly<Record<string, () => string | null>> = {
+    status: () => this.laneWords(),
+    dates: () => this.dateWords(),
+    ticker: () => this.ticker() || null,
+    strategy: () => this.strategy() || null,
+    tier: () => this.tier() || null,
+    origin: () => optionWords(this.originOptions, this.origin()),
+    horizon: () => optionWords(this.horizonOptions, this.horizon()),
+    confidence: () => optionWords(this.confidenceOptions, this.confidence()),
+    badge: () => optionWords(this.badgeOptions, this.badge()),
+    note: () => optionWords(this.noteOptions, this.has_note()),
+  };
+
+  private laneWords(): string | null {
+    const lane = this.laneSelected();
+    return lane === null ? null : this.laneChips.find((c) => c.value === lane)?.label ?? lane;
+  }
+
+  private dateWords(): string | null {
+    return this.isFilterEngaged('dates') ? rangeSummary(this.opened_from() || null, this.opened_to() || null) : null;
+  }
 
   /** `columns`, `density` and `export` are not
    *  filters -- they have nothing to report here, and stay at the default
@@ -1201,6 +1261,12 @@ export class Trades {
    *  survives a reload and stays pasteable. */
   protected onDateRange(range: { from: string | null; to: string | null }): void {
     this.navigate({ opened_from: range.from, opened_to: range.to });
+  }
+
+  /** v277 §2.3: a chip's remove resets that one filter, through the URL like every other filter. */
+  onFilterRemoved(id: string): void {
+    const reset = TRADES_FILTER_RESET[id];
+    if (reset) this.navigate({ ...reset });
   }
 
   protected clearFilters(): void {

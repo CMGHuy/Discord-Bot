@@ -960,3 +960,47 @@ describe('Watchlist tab body slides (v256 §1)', () => {
 describeRowMotionContract('Watchlist', () => ({
   source: readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/watchlist.ts'), 'utf8'),
 }));
+
+describe('Watchlist filters summary (v277 §2.3)', () => {
+  const host = (f: ComponentFixture<Watchlist>) => f.nativeElement as HTMLElement;
+  const summary = (f: ComponentFixture<Watchlist>) => host(f).querySelector('sb-toolbar > .toolbar-summary');
+  const searchBox = (f: ComponentFixture<Watchlist>) =>
+    host(f).querySelector<HTMLInputElement>('sb-toolbar input[type="search"]')!;
+  const search = (f: ComponentFixture<Watchlist>, text: string) => {
+    searchBox(f).value = text;
+    searchBox(f).dispatchEvent(new Event('input'));
+    f.detectChanges();
+  };
+
+  it('says nothing while no tag or search narrows the table', () => {
+    expect(summary(render())).toBeNull();
+  });
+
+  it('counts a tag and a search, and Clear all brings every symbol back', () => {
+    const f = render({ tags: { AAPL: ['Tech'] }, symbols: ['AAPL', 'XOM', 'MSFT'] });
+    chip(f, 'Tech').click();
+    f.detectChanges();
+    search(f, 'AA');
+    expect(summary(f)!.querySelector('.toolbar-active')!.textContent!.trim()).toBe('2 active');
+    summary(f)!.querySelector<HTMLButtonElement>('.toolbar-clear')!.click();
+    f.detectChanges();
+    expect([...visibleSymbols(f)].sort()).toEqual(['AAPL', 'MSFT', 'XOM']);
+    expect(summary(f)).toBeNull();
+    expect(chip(f, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(searchBox(f).value).toBe('');
+  });
+
+  it('resets one filter by its control id', () => {
+    const f = render({ tags: { AAPL: ['Tech'] }, symbols: ['AAPL', 'XOM'] });
+    chip(f, 'Tech').click();
+    f.detectChanges();
+    search(f, 'A');
+    f.componentInstance.onFilterRemoved('tag');
+    f.detectChanges();
+    expect(chip(f, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(summary(f)!.querySelector('.toolbar-active')!.textContent!.trim()).toBe('1 active');
+    f.componentInstance.onFilterRemoved('search');
+    f.detectChanges();
+    expect(summary(f)).toBeNull();
+  });
+});

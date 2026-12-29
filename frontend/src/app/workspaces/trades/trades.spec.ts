@@ -37,7 +37,7 @@ import { LEG_HINT_TEXT } from './leg-label';
 import { numText } from './trades.columns';
 import { partialOpenTitle } from '../../ui/status-cell';
 import { fxMissingText } from '../analytics/scope-bar';
-import { ROW_COUNT_NOTE, EXPORT_HINT, Trades, TRADES_CONTROLS } from './trades';
+import { ROW_COUNT_NOTE, EXPORT_HINT, Trades, TRADES_CONTROLS, TRADES_FILTER_RESET } from './trades';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { describeRowMotionContract } from '../../../testing/row-motion.contract';
@@ -1340,5 +1340,64 @@ describe('Trades — the close window of a day link (v257)', () => {
   it('still shows an unknown status as no chip', () => {
     const { fixture } = withWindow({ status: 'expired' });
     expect(chip(fixture, 'All').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('Trades — hidden filters as removable chips (v277 §2.3)', () => {
+  const SM: Provider = { provide: ViewportService, useValue: viewportStub('sm') };
+  /** At sm the row keeps status, columns and density; every filter after them is hidden. */
+  function narrowWith(inputs: Record<string, string>) {
+    const fixture = render(undefined, [SM]);
+    for (const [key, value] of Object.entries(inputs)) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const chips = () => [...el.querySelectorAll<HTMLButtonElement>('sb-toolbar .toolbar-chips .filter-chip')];
+    return { fixture, el, chips, words: () => chips().map((c) => c.textContent!.trim()) };
+  }
+
+  it('names each hidden filter that is on, in the words its control shows', () => {
+    const { words } = narrowWith({
+      opened_from: '2026-04-01', ticker: 'AAPL', origin: 'plan', confidence: '3', tier: 'A', badge: 'WEAK', has_note: '1',
+    });
+    expect(words()).toEqual([
+      'Opened: From 2026-04-01', 'Ticker: AAPL', 'Origin: Plan', 'Confidence: Lv3', 'Tier: A', 'Badge: Weak', 'Note: Has a note',
+    ]);
+  });
+
+  it('counts hidden actives on More filters and every active at the row end', () => {
+    const { el, words } = narrowWith({ status: 'open', strategy: 'RSI' });
+    expect(words()).toEqual(['Strategy: RSI']);
+    expect(el.querySelector('.toolbar-sheet-button')!.textContent!.trim()).toBe('More filters (1)');
+    expect(el.querySelector('sb-toolbar > .toolbar-summary .toolbar-active')!.textContent!.trim()).toBe('2 active');
+  });
+
+  it('removes one filter from the URL with its chip and leaves the others', () => {
+    const { chips } = narrowWith({ ticker: 'AAPL', strategy: 'RSI' });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    chips().find((chip) => chip.textContent!.includes('Ticker'))!.click();
+    expect(navigate.mock.lastCall).toEqual([[], { queryParams: { ticker: null, page: null }, queryParamsHandling: 'merge' }]);
+  });
+
+  it('resets the whole status lane and both date bounds as one filter each, and ignores a non-filter', () => {
+    const fixture = render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.componentInstance.onFilterRemoved('status');
+    expect(navigate.mock.lastCall![1]!.queryParams).toEqual({ status: null, outcome: null, direction: null, page: null });
+    fixture.componentInstance.onFilterRemoved('dates');
+    expect(navigate.mock.lastCall![1]!.queryParams).toEqual({ opened_from: null, opened_to: null, page: null });
+    fixture.componentInstance.onFilterRemoved('columns');
+    expect(navigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives every filter control a reset, and Clear all resets each of them', () => {
+    const notFilters = ['columns', 'density', 'export'];
+    expect(Object.keys(TRADES_FILTER_RESET)).toEqual(
+      TRADES_CONTROLS.map((c) => c.id).filter((id) => !notFilters.includes(id)),
+    );
+    const { el } = narrowWith({ ticker: 'AAPL' });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
+    expect(navigate.mock.lastCall![1]!.queryParams).toMatchObject(Object.assign({}, ...Object.values(TRADES_FILTER_RESET)));
   });
 });

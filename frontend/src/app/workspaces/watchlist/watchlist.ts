@@ -223,7 +223,12 @@ export const WATCHLIST_OLD_PRINT_HINT =
                request changes, symbols and their scan cadence are untouched);
                search narrows by symbol; add-tag and the table's own freshness
                marker are scope, not filters, same slot split trades.ts uses. -->
-          <sb-toolbar [controls]="toolbarControls()">
+          <sb-toolbar
+            [controls]="toolbarControls()"
+            [activeTotal]="activeFilters()"
+            (removed)="onFilterRemoved($event)"
+            (clearedAll)="clearFilters()"
+          >
             <sb-filter-chips
               slot="tag"
               [chips]="tagChips()"
@@ -772,6 +777,22 @@ export class Watchlist {
         : false,
     })),
   );
+
+  /** v277 §2.3: "N active" at the toolbar row's end -- the tag and the
+   *  search, both always inline, so no chip ever names them. */
+  protected readonly activeFilters = computed(() => this.toolbarControls().filter((control) => control.active).length);
+
+  /** One filter back to its default, by toolbar control id. */
+  onFilterRemoved(id: string): void {
+    if (id === 'tag') this.tagFilter.set(null);
+    if (id === 'search') this.symbolQuery.set('');
+  }
+
+  /** Clear all: every symbol back, the scanner untouched (view-only filters). */
+  protected clearFilters(): void {
+    this.onFilterRemoved('tag');
+    this.onFilterRemoved('search');
+  }
 
   protected readonly consequence = computed(() => {
     const row = this.pending();
