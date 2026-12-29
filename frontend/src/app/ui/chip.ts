@@ -12,8 +12,8 @@ import { Icon } from './icon';
  * renders invisible text.
  *
  * v80 D4 adds `good`, `warn` and `info`: states that are judgements but not
- * quality levels (a gate passed, a stale feed, a note). They tint rather than
- * outline, which is what tells them apart from a quality chip in one row.
+ * quality levels (a gate passed, a stale feed, a note). v277 §2.5: they colour
+ * their words on the hairline, as a quality band does; the word tells them apart.
  *
  * v86 adds `bad` and `muted` for the cohort verdict chip: `bad` is `good`'s
  * negative mirror (the loss/danger colour, tinted the same way) for a cohort
@@ -85,8 +85,9 @@ export function qualityTone(value: number | string | null | undefined): ChipTone
  * Mono, in the case its label is typed (v277 §1.3: normal case everywhere),
  * so a quality level reads `Lv4` and an acronym reads as its caller typed it.
  *
- * v195 Phase 2: flat. One hairline frame (--border-strong) and the
- * --chip-radius corner; the state tones tint, the quality tones colour the text.
+ * v277 §2.5: a status tag. One hairline frame (--border-strong) and the
+ * --radius-sm corner; a tone colours the words and nothing else, so no chip
+ * is tinted. With no tone it is the neutral tag.
  *
  * A `warn` chip leads with the warning glyph (v277 §1.2), so a caller types
  * only the words.

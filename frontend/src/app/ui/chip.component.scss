@@ -3,7 +3,7 @@
   align-items: center;
   padding: 1px var(--space-6);
   border: 1px solid var(--border-strong);
-  border-radius: var(--chip-radius);
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-chip);
@@ -13,27 +13,19 @@
 .neutral {
   color: var(--text-secondary);
 }
+/* v277 §2.5: a state tone colours the words on the chip's one hairline,
+   as the quality bands do; no tint. bad is good's mirror (v86). */
 .good {
   color: var(--pos);
-  background: var(--pos-soft);
-  border-color: transparent;
 }
 .warn {
   color: var(--warn);
-  background: var(--warn-soft);
-  border-color: transparent;
 }
 .info {
   color: var(--info);
-  background: var(--info-soft);
-  border-color: transparent;
 }
-/* v86 -- bad is good's mirror image, same tint treatment, the loss
-   colour instead of the profit one. */
 .bad {
   color: var(--neg);
-  background: var(--neg-soft);
-  border-color: transparent;
 }
 /* Dimmer than .neutral on purpose (--text-muted, not --text-secondary):
    neutral still reads as a plain category tag, and COHORT_UNKNOWN is

@@ -250,9 +250,12 @@ describe('the control family is flat (v195 Phase 2)', () => {
     expect(css).not.toMatch(/(?<![-\w])transform\s*:/);
   });
 
-  it.each(FAMILY)('%s rounds every corner with the inner or chip radius', (file) => {
+  // v277 §2.5: sb-chip is a status tag with --radius-sm corners.
+  it.each(FAMILY)('%s rounds every corner with the inner, chip or small radius', (file) => {
     const radii = [...stylesOf(file).matchAll(/border(?:-[a-z]+)*-radius:\s*([^;}]+)/g)].map(([, value]) => value.trim());
-    for (const value of radii) expect(['var(--panel-inner-radius)', 'var(--chip-radius)'], `${file}: ${value}`).toContain(value);
+    for (const value of radii) {
+      expect(['var(--panel-inner-radius)', 'var(--chip-radius)', 'var(--radius-sm)'], `${file}: ${value}`).toContain(value);
+    }
   });
 
   it.each(FAMILY)('%s spends the accent only on focus, selected or engaged state', (file) => {
