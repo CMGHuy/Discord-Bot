@@ -120,8 +120,7 @@ describe('Button variants', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  for (const variant of ['primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon',
-                         'chip', 'segment', 'link'] as ButtonVariant[]) {
+  for (const variant of ['primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'link', 'danger-icon'] as ButtonVariant[]) {
     it(`puts the ${variant} class on the native button`, () => {
       expect(render(variant).classList.contains(variant)).toBe(true);
     });
@@ -138,7 +137,7 @@ describe('Button variants', () => {
   });
 
   it('keeps the element a native button so disabled and submit still work', () => {
-    const el = render('chip');
+    const el = render('secondary');
     expect(el.tagName).toBe('BUTTON');
   });
 });
@@ -278,13 +277,17 @@ describe('v80 D4: the button restyle', () => {
     expect(block![1]).toContain('min-height: var(--control-h)');
   });
 
-  it('marks segment and chip deprecated in favour of sb-segmented', () => {
-    expect(SOURCE_CSS).toMatch(/Deprecated \(v80 D4\)[\s\S]*sb-segmented/);
+  /* v277 §2.1, correction 2: the deprecated chip and segment variants are
+   * gone. A one-of-N choice is sb-segmented; an independent toggle is a
+   * secondary button with [pressed]. */
+  it('has no chip or segment variant left in the stylesheet', () => {
+    expect(SOURCE_CSS).not.toMatch(/:host\(\.(chip|segment)\b/);
+    expect(SOURCE_CSS).not.toContain('Deprecated (v80 D4)');
   });
 });
 
 describe('button touch floor', () => {
-  it.each([':host(.ghost)', ':host(.chip)', ':host(.link)'])(
+  it.each([':host(.ghost)', ':host(.link)'])(
     '%s keeps a one-glyph label at the --hit-min width (v179 layout audit)',
     (selector) => {
       expect(rule(selector)).toContain('min-width: var(--hit-min)');
@@ -390,5 +393,27 @@ describe('v277: buttons in normal case', () => {
       .filter((rule) => /text-transform:|letter-spacing:/.test(rule.body))
       .map((rule) => rule.selector);
     expect(setters).toEqual([]);
+  });
+});
+
+/* v277 §2.1, correction 2: no source asks for a deleted variant, and the
+ * gallery shows the toggle that replaced the chip. */
+describe('v277: chip and segment are deleted', () => {
+  const DELETED = /variant="(chip|segment)"|\[variant\]="'(chip|segment)'"/;
+
+  it('no template asks for a chip or segment button', () => {
+    const users = allSources()
+      .filter(({ name }) => name.startsWith('app/') && !name.endsWith('.spec.ts'))
+      .filter(({ source }) => DELETED.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(users).toEqual([]);
+  });
+
+  it('the gallery lists the eight variants and demos a pressed toggle', () => {
+    const gallery = allSources().find(({ name }) => name === 'app/workspaces/gallery/gallery.ts')!.source;
+    expect(gallery).toMatch(
+      /buttonVariants: ButtonVariant\[\] = \[\s*'primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link',\s*\];/,
+    );
+    expect(gallery).toContain('[pressed]="true"');
   });
 });

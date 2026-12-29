@@ -268,10 +268,8 @@ const NOT_CONTROL_ROWS = new Set([
   // button at the end, like the shell's top bar. A page header, not a row of controls to align.
   'public-bar',
   // Versions' release-lane row: a component-name label beside a bar-chart
-  // strip of absolutely-positioned segment bars (v54's segment variant,
-  // for their paint only). It reads as data visualisation, not a row of
-  // controls to bottom-align -- flagged only because the strip's segments
-  // happen to be sb-button underneath.
+  // strip of absolutely-positioned timeline blocks. It reads as data
+  // visualisation, not a row of controls to bottom-align.
   'lane',
   // The Dashboard's two remaining data-card rows (five metric cards, the
   // lifecycle strip) -- rows of DISPLAYED figures, not controls, so
@@ -285,7 +283,6 @@ const NOT_CONTROL_ROWS = new Set([
   // The plan-lifecycle diagram + its legend, centred as one figure beside
   // the paragraph it illustrates -- not a row of controls either.
   'lifecycle-figure',
-  'chip', // the inside of a bordered chip, not a row of controls
   'scan', // the scan-duration figures beside their sparkline
   // Risk's heat gauge beside its cap/used/remaining readout (v85 D36) --
   // same category as 'scan' above: a figure and the numbers explaining it,

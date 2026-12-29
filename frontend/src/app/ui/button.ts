@@ -7,8 +7,6 @@ export type ButtonVariant =
   | 'danger-quiet'
   | 'ghost'
   | 'icon'
-  | 'chip'
-  | 'segment'
   | 'link'
   | 'danger-icon';
 
@@ -40,8 +38,9 @@ export type ButtonVariant =
  * light fill under Trading desk, the blue fill under Dark blue, both read
  * from `--btn-fill`.
  *
- * v80 D4 restyles every variant through tokens. `segment` and `chip` are
- * deprecated in favour of `sb-segmented`; Migration moves their call sites.
+ * v80 D4 restyles every variant through tokens. v277 §2.1 deleted `chip` and
+ * `segment`: a one-of-N choice is `sb-segmented`, an independent toggle is
+ * `secondary` with `[pressed]`.
  */
 @Component({
   selector: 'button[sb-button]',

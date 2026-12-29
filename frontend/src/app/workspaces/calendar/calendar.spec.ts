@@ -1007,7 +1007,6 @@ describe('Calendar totals: one stat tile (v179 §3.3)', () => {
     // A CSS rule starting a line; `store.metric()` in the class is not one.
     expect(SOURCE_CSS).not.toBe('');
     expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/^\s*\.metric\b/m);
-    expect(SOURCE).not.toContain('variant="segment"');
     const segmented = componentCss('app/ui/segmented.ts');
     expect(segmented).toMatch(/\.segment \{[^}]*min-width: var\(--hit-min\)/);
   });

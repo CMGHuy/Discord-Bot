@@ -66,7 +66,7 @@ describe('Chip (v80 D4)', () => {
 
   it('v95: takes its touch floor from --control-h rather than restoring 28px', () => {
     // The 28px restoration existed only to undo button.ts's `min-height: 0`
-    // on :host(.chip). With that opt-out gone (v95 A3), a chip inside a
+    // on the old chip button variant. With that opt-out gone (v95 A3), a chip inside a
     // button gets the 44px token floor, and a chip that is only a label has
     // no business claiming a tap target's height.
     expect(SOURCE_CSS).not.toContain('min-height: 28px');

@@ -225,7 +225,6 @@ describe('the gallery is the v80 D6 reference', () => {
     expect(GALLERY).toContain(`[stale]="asyncDemo() === 'stale'"`);
     expect(GALLERY).toContain(`<sb-segmented label="sb-async state" [options]="asyncDemoOptions"`);
     expect(GALLERY).not.toContain('(click)="asyncDemo.set(');
-    expect(GALLERY).not.toContain('variant="chip"');
   });
 
   it('shows all nine chip tones', () => {

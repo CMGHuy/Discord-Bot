@@ -348,9 +348,15 @@ const ASYNC_DEMOS: readonly SegmentOption[] = [
           <button sb-button [variant]="variant" type="button">{{ variant }}</button>
         }
       </sb-control-row>
+      <sb-control-row>
+        <button sb-button variant="secondary" type="button" [pressed]="false">toggle off</button>
+        <button sb-button variant="secondary" type="button" [pressed]="true">toggle on</button>
+      </sb-control-row>
       <p class="sb-help">
-        Hover any button above to see its hover state. <code>chip</code> and
-        <code>segment</code> are deprecated (v80 D4): use sb-segmented. <code>danger</code> (solid) is the killswitch's alone; every other destructive control is <code>danger-quiet</code>.
+        Hover or tab to any button above to see its reached state. One <code>primary</code> per page.
+        An independent toggle is <code>secondary</code> with <code>[pressed]</code>; a one-of-N choice is sb-segmented.
+        <code>danger</code> (solid) is the killswitch's alone; every other destructive control is <code>danger-quiet</code>,
+        red only when reached for.
       </p>
       <sb-control-row>
         <button sb-button variant="icon" type="button" aria-label="Menu"><sb-icon name="menu" /></button>
@@ -1182,7 +1188,7 @@ export class Gallery {
   protected readonly splitShare = signal(SPLIT_DEFAULT);
 
   protected readonly buttonVariants: ButtonVariant[] = [
-    'primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link', 'chip', 'segment',
+    'primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link',
   ];
 
   protected readonly textInputTypes: ('text' | 'search' | 'number' | 'password' | 'date')[] = [
