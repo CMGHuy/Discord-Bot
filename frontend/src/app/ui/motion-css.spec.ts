@@ -82,7 +82,7 @@ function keyframeList(css: string): [string, string][] {
 
 const KEYFRAMES = [
   // moved (v168 §2, amendment 7)
-  'sb-pulse-dim', 'sb-pulse-blink', 'sb-spin', 'sb-scan-sweep',
+  'sb-pulse-dim', 'sb-spin', 'sb-scan-sweep',
   'sb-scan-strip-in', 'sb-flash-up', 'sb-flash-down', 'sb-row-blink', 'sb-tape-slide',
   // new (v168 §3), less the route entrance and the ambient drift (v195 §1.2)
   'sb-fade-in', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
@@ -132,7 +132,7 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
     expect(body['sb-pulse-soft']).toBeUndefined();
     expect(body['sb-pulse-dim']).toBe('50% { opacity: 0.35; }');
-    expect(body['sb-pulse-blink']).toBe('0%, 100% { opacity: 1; } 50% { opacity: 0.25; }');
+    expect(body['sb-pulse-blink']).toBeUndefined();   // v277 V277-35c: the status-cell dot is static
     expect(body['sb-spin']).toBe('to { transform: rotate(360deg); }');
   });
 
@@ -263,7 +263,7 @@ describe('the one reduced-motion block (v253 §1)', () => {
     ]);
     expect(inBlock(':root sb-shell .shell')).toEqual(['transition: none !important;']);
     expect(inBlock(':root sb-shell .shell.overlay .sidebar')).toEqual(['transition: none !important;']);
-    expect(inBlock(':root sb-status-cell .fill')).toEqual(['transition: none !important;']);
+    expect(MOTION).not.toContain('sb-status-cell .fill');   // v277 V277-35c: the ladder has no fill and moves nothing
   });
 
   it('slows every spinner to 2.4s and stops none (a spinner is status)', () => {

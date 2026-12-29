@@ -42,7 +42,6 @@
 /* `pulse` was declared four times in three shapes (spec amendment 7); the
    skeleton's soft one became the shimmer (MO9), pulsed in v186, and shimmers again (v253), so two shapes remain. */
 @keyframes sb-pulse-dim { 50% { opacity: 0.35; } }                             /* live dot, open-trade dot */
-@keyframes sb-pulse-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }  /* status-cell dot */
 /* `spin` was declared twice (data-table, chart-container), identically. */
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 @keyframes sb-scan-sweep {
@@ -371,7 +370,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root sb-scan-progress .fill.sweeping { animation: none !important; width: 100% !important; opacity: .4 !important; }
   :root sb-shell .shell,
   :root sb-shell .shell.overlay .sidebar { transition: none !important; }
-  :root sb-status-cell .fill { transition: none !important; }
   :root::view-transition-group(*),
   :root::view-transition-old(*),
   :root::view-transition-new(*) { animation: none !important; }
