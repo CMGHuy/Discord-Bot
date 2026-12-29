@@ -44,6 +44,8 @@ let nextRangeId = 0;
       [attr.aria-controls]="panelId"
       [attr.aria-label]="triggerName()"
       (click)="toggle()"
+      (keydown.escape)="onTriggerEscape($event)"
+      (focusout)="onFocusOut($event)"
     >
       <span class="date-value">{{ summary() }}</span>
     </button>
@@ -148,7 +150,15 @@ export class DateRange {
     this.close(reason === 'escape');
   }
 
-  /** Tab past To leaves no panel floating over the page. */
+  /** Shift+Tab can rest on the trigger, outside the panel's own Escape binding. */
+  protected onTriggerEscape(event: Event): void {
+    if (!this.open()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.close(true);
+  }
+
+  /** Tab out of the trigger or the panel leaves nothing floating over the page. */
   protected onFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget as Node | null;
     if (!next || this.panel()?.nativeElement.contains(next) || this.trigger()?.nativeElement.contains(next)) return;

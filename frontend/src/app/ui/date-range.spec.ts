@@ -247,6 +247,68 @@ describe('DateRange panel (v277 §2.2, correction 3)', () => {
     expect(isOpen()).toBe(false);
   });
 
+  const escapeOnTrigger = () => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const reachedPage = vi.fn();
+    el().addEventListener('keydown', reachedPage);
+    trigger().dispatchEvent(event);
+    el().removeEventListener('keydown', reachedPage);
+    return { event, reachedPage };
+  };
+
+  it('closes on Escape pressed on the trigger, keeping the key from a surrounding drawer', async () => {
+    mount();
+    await openPanel();
+    trigger().focus();
+    const { event, reachedPage } = escapeOnTrigger();
+    await settle();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+    expect(event.defaultPrevented).toBe(true);
+    expect(reachedPage).not.toHaveBeenCalled();
+  });
+
+  it('leaves Escape on the trigger alone while closed', () => {
+    mount();
+    const { event, reachedPage } = escapeOnTrigger();
+    expect(event.defaultPrevented).toBe(false);
+    expect(reachedPage).toHaveBeenCalledOnce();
+  });
+
+  it('closes when focus leaves the trigger for another control', async () => {
+    mount();
+    await openPanel();
+    const after = el().querySelector('button.after') as HTMLButtonElement;
+    trigger().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: after }));
+    await settle();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('stays open while focus moves within the control or to nowhere', async () => {
+    mount();
+    await openPanel();
+    const from = panel().querySelector('input.from') as HTMLInputElement;
+    const to = panel().querySelector('input.to') as HTMLInputElement;
+    const moves: [Element, EventTarget | null][] = [[to, from], [from, trigger()], [to, null], [trigger(), from], [trigger(), null]];
+    for (const [source, next] of moves) {
+      source.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: next }));
+      await settle();
+      expect(isOpen()).toBe(true);
+    }
+  });
+
+  it('closes an open panel on a press of the trigger', async () => {
+    mount();
+    await openPanel();
+    trigger().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await settle();
+    expect(isOpen()).toBe(true);
+    trigger().click();
+    await settle();
+    expect(isOpen()).toBe(false);
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('applies a preset in local dates, closes, refocuses the trigger and shows the preset pressed', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 17, 10, 0));
