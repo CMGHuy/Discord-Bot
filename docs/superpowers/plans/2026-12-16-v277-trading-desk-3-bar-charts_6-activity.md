@@ -23,7 +23,7 @@ Spec §3.2 and correction 9: "Open activity" shows the Live panel in an `sb-draw
 **Files:**
 - Modify: `frontend/src/app/shell/shell.html`, `frontend/src/app/shell/shell.ts`, `frontend/src/app/shell/shell.component.scss`, `frontend/src/app/shell/shell.spec.ts`
 - Modify: `frontend/src/app/shell/live/live-dock.ts`, `frontend/src/app/shell/live/live-dock.component.scss`, `frontend/src/app/shell/live/live-dock.spec.ts`
-- Modify: `frontend/src/app/ui/primitives.spec.ts`, `tests/.audit-keep.toml`
+- Modify: `frontend/src/app/ui/primitives.spec.ts`, `frontend/src/app/ui/layout.spec.ts`, `tests/.audit-keep.toml`
 - Modify (created by release 1, V277-14; on `main` once the start gate holds): `frontend/src/app/ui/warn-readers.spec.ts`
 - Delete (all under `frontend/src/app/shell/live/`): `live-strip.ts`, `live-strip.component.scss`, `live-strip.spec.ts`, `live-edge-tab.ts`, `live-edge-tab.component.scss`, `live-edge-tab.spec.ts`, `live-fold-strip.ts`, `live-fold-strip.component.scss`, `live-fold-strip.spec.ts`, `live-sheet.ts`, `live-sheet.component.scss`, `live-sheet.spec.ts`, `dock-state.ts`, `dock-state.spec.ts`
 
@@ -265,6 +265,7 @@ V277-62's status block (`liveValues`, `regime`, `killswitchState`, `statusEntrie
 **`shell.component.scss`.** The v203 comment above `.workspace-row` becomes `/* The workspace row: the page alone at every width (v277 §3.2: the Live panel opens in the activity drawer). */`. Delete `.dock-open { … }`, `.dock-collapsed { … }`, the v254 comment with `.dock-folded { … }`, `.live-column.folded { … }` and `.live-column { … }`; `.workspace-row` and `.workspace-row > .workspace` stay.
 
 **Gates.**
+- `ui/layout.spec.ts`, `'leaves every sticky element on its current offset; …'`: delete the pin `'app/shell/shell top=var(--topbar-h)',` (its only rule was `.live-column`); `'app/shell/shell top=0'` and `'app/ui/split-host top=var(--topbar-h)'` stay.
 - `ui/primitives.spec.ts` `RAW_BUTTON_ALLOWLIST`: delete the rows for `shell/live/live-edge-tab.ts`, `shell/live/live-strip.ts` and `shell/live/live-fold-strip.ts` and the v254 comment line above the last. In the v203 comment above them, "a chip, the status button, an edge tab or a full-width strip" (as V277-62 left it) becomes "a chip or the status button", and "(dot + words, a rotated 40px tab, a state line)" becomes "(dot + words, a label and a count)".
 - `ui/warn-readers.spec.ts`: delete every `KEEP`, `EXEMPT` or `PENDING_WARN` row naming `app/shell/live/live-edge-tab`, `app/shell/live/live-strip`, `app/shell/live/live-fold-strip` or `app/shell/live/live-sheet`; the `live-*-section` rows stay.
 - `tests/.audit-keep.toml`: delete the lines whose keys are
@@ -291,7 +292,7 @@ Run: `git grep -n "live-column" -- frontend/src/app/shell/shell.html` — Expect
 
 ```bash
 git rm -q frontend/src/app/shell/live/live-strip.ts frontend/src/app/shell/live/live-strip.component.scss frontend/src/app/shell/live/live-strip.spec.ts frontend/src/app/shell/live/live-edge-tab.ts frontend/src/app/shell/live/live-edge-tab.component.scss frontend/src/app/shell/live/live-edge-tab.spec.ts frontend/src/app/shell/live/live-fold-strip.ts frontend/src/app/shell/live/live-fold-strip.component.scss frontend/src/app/shell/live/live-fold-strip.spec.ts frontend/src/app/shell/live/live-sheet.ts frontend/src/app/shell/live/live-sheet.component.scss frontend/src/app/shell/live/live-sheet.spec.ts frontend/src/app/shell/live/dock-state.ts frontend/src/app/shell/live/dock-state.spec.ts
-git add frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.component.scss frontend/src/app/shell/shell.spec.ts frontend/src/app/shell/live/live-dock.ts frontend/src/app/shell/live/live-dock.component.scss frontend/src/app/shell/live/live-dock.spec.ts frontend/src/app/ui/primitives.spec.ts frontend/src/app/ui/warn-readers.spec.ts tests/.audit-keep.toml
+git add frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.component.scss frontend/src/app/shell/shell.spec.ts frontend/src/app/shell/live/live-dock.ts frontend/src/app/shell/live/live-dock.component.scss frontend/src/app/shell/live/live-dock.spec.ts frontend/src/app/ui/primitives.spec.ts frontend/src/app/ui/layout.spec.ts frontend/src/app/ui/warn-readers.spec.ts tests/.audit-keep.toml
 git commit -m "feat(v277): Open activity shows the Live panel in a drawer; the docked column, strip, edge tab, fold strip and sheet deleted (V277-63)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
