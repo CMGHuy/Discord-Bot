@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, model, signal, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, input, model, signal, viewChild,
 } from '@angular/core';
 
 import { ViewportService } from './breakpoints';
@@ -40,6 +40,38 @@ function controlName(field: FieldContext | null, label: string | null, ariaLabel
  *  inline error can be tied to its element by aria-describedby. */
 let nextControlId = 0;
 
+/** v277 §2.2: letters typed within this many ms build one type-ahead search. */
+export const TYPEAHEAD_MS = 500;
+
+type OpenAt = 'selected' | 'first' | 'last';
+
+/** The keys that open a closed listbox, and where its active option starts. */
+const OPEN_KEYS: Readonly<Record<string, OpenAt>> = {
+  ArrowDown: 'selected', ArrowUp: 'selected', Enter: 'selected', ' ': 'selected', Home: 'first', End: 'last',
+};
+
+/** A key that types a character: one character, no Ctrl, Meta or Alt. */
+function isPrintable(event: KeyboardEvent): boolean {
+  return event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+}
+
+/**
+ * WAI-ARIA type-ahead: the first option whose label starts with `query`,
+ * searching forward from `from` and wrapping. The same letter repeated
+ * ("mmm") searches for that one letter from the option after `from`, so
+ * repeating it cycles; -1 when nothing matches.
+ */
+function matchOption(options: readonly SelectOption[], query: string, from: number): number {
+  const repeated = [...query].every((char) => char === query[0]);
+  const needle = repeated ? query[0] : query;
+  const start = repeated ? from + 1 : Math.max(from, 0);
+  for (let step = 0; step < options.length; step++) {
+    const index = (start + step) % options.length;
+    if (options[index].label.toLowerCase().startsWith(needle)) return index;
+  }
+  return -1;
+}
+
 @Component({
   selector: 'sb-select',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,7 +79,7 @@ let nextControlId = 0;
   host: { '[class.in-field]': 'inField' },
   template: `
     @if (listbox()) {
-      <label class="field">
+      <label class="field" (click)="onLabelClick($event)">
         @if (visibleLabel(); as text) {
           <span class="sb-label">{{ text }}</span>
         }
@@ -63,6 +95,8 @@ let nextControlId = 0;
           [attr.aria-label]="accessibleName()"
           [disabled]="disabled()"
           (click)="toggle()"
+          (keydown)="onTriggerKey($event)"
+          (keyup)="onTriggerKeyUp($event)"
         >
           <span class="select-value">{{ triggerText() }}</span>
         </button>
@@ -157,6 +191,16 @@ export class Select {
     effect(() => {
       if (!this.listbox() || this.disabled()) this.close(false);
     });
+    // The active option stays in view in a list taller than its max-height.
+    // After render: PopoverPanel's effect shows the list during change
+    // detection, later than this component's own effects run, and a hidden
+    // list cannot scroll.
+    afterRenderEffect(() => {
+      const index = this.active();
+      if (!this.open() || index < 0) return;
+      document.getElementById(this.optionId(index))?.scrollIntoView?.({ block: 'nearest' });
+    });
+    inject(DestroyRef).onDestroy(() => this.clearTyped());
   }
 
   protected optionId(index: number): string {
@@ -168,7 +212,7 @@ export class Select {
     else this.openList();
   }
 
-  protected openList(at: 'selected' | 'first' | 'last' = 'selected'): void {
+  protected openList(at: OpenAt = 'selected'): void {
     const last = this.choices().length - 1;
     const index = at === 'first' ? 0 : at === 'last' ? last : Math.max(this.selectedIndex(), 0);
     this.active.set(index);
@@ -176,9 +220,13 @@ export class Select {
   }
 
   protected choose(index: number): void {
+    this.commit(index);
+    this.close(true);
+  }
+
+  private commit(index: number): void {
     const option = this.choices()[index];
     if (option) this.value.set(option.value);
-    this.close(true);
   }
 
   /** The popover asks; the select closes, refocusing the trigger after Escape (V277-22). */
@@ -190,6 +238,108 @@ export class Select {
     this.open.set(false);
     this.active.set(-1);
     if (refocus) this.trigger()?.nativeElement.focus();
+  }
+
+  /** A press on the caption is an outside press to the popover, and the label
+   *  would then click the trigger and reopen the list. Focus it instead, as a
+   *  native select's label does. */
+  protected onLabelClick(event: Event): void {
+    const button = this.trigger()?.nativeElement;
+    if (!button || button.contains(event.target as Node)) return;
+    event.preventDefault();
+    button.focus();
+  }
+
+  /** Space activates a button on keyup; the keydown already acted. */
+  protected onTriggerKeyUp(event: KeyboardEvent): void {
+    if (event.key === ' ') event.preventDefault();
+  }
+
+  /** The trigger's keydown: open keys while closed, the list's keys while open. */
+  onTriggerKey(event: KeyboardEvent): void {
+    if (this.open()) {
+      this.onListKey(event);
+      return;
+    }
+    const at = OPEN_KEYS[event.key];
+    if (at) {
+      event.preventDefault();
+      this.openList(at);
+    } else if (isPrintable(event)) {
+      event.preventDefault();
+      this.openList();
+      this.typeAhead(event.key);
+    }
+  }
+
+  /** The open list's keys; focus is on the trigger the whole time. */
+  onListKey(event: KeyboardEvent): void {
+    const move = this.moveFor(event.key);
+    if (move !== null) {
+      event.preventDefault();
+      this.active.set(move);
+      return;
+    }
+    const typingSpace = event.key === ' ' && this.typed !== '';
+    const action = typingSpace ? undefined : this.listActions[event.key];
+    if (action) {
+      action(event);
+    } else if (isPrintable(event)) {
+      event.preventDefault();
+      this.typeAhead(event.key);
+    }
+  }
+
+  private moveFor(key: string): number | null {
+    const last = this.choices().length - 1;
+    const moves: Record<string, () => number> = {
+      ArrowDown: () => Math.min(this.active() + 1, last),
+      ArrowUp: () => Math.max(this.active() - 1, 0),
+      Home: () => 0,
+      End: () => last,
+    };
+    return moves[key]?.() ?? null;
+  }
+
+  private readonly listActions: Readonly<Record<string, (event: KeyboardEvent) => void>> = {
+    Enter: (event) => {
+      event.preventDefault();
+      this.choose(this.active());
+    },
+    ' ': (event) => {
+      event.preventDefault();
+      this.choose(this.active());
+    },
+    Escape: (event) => {
+      // A drawer or dialog around the select must not close on the same key.
+      event.preventDefault();
+      event.stopPropagation();
+      this.close(true);
+    },
+    // Tab keeps its default: the choice is made and focus moves on.
+    Tab: () => {
+      this.commit(this.active());
+      this.close(false);
+    },
+  };
+
+  /** Letters typed within TYPEAHEAD_MS of each other, lower-cased. */
+  private typed = '';
+  private typedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private typeAhead(key: string): void {
+    this.clearTyped(false);
+    this.typedTimer = setTimeout(() => this.clearTyped(), TYPEAHEAD_MS);
+    this.typed += key.toLowerCase();
+    const found = matchOption(this.choices(), this.typed, this.active());
+    if (found >= 0) this.active.set(found);
+  }
+
+  /** Stops the pending reset; `reset` also empties the search. */
+  private clearTyped(reset = true): void {
+    if (this.typedTimer !== null) clearTimeout(this.typedTimer);
+    this.typedTimer = null;
+    if (reset) this.typed = '';
   }
 }
 

@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 import { ViewportService } from './breakpoints';
-import { Checkbox, Select, TextArea, TextInput } from './form-controls';
+import { Checkbox, Select, TYPEAHEAD_MS, TextArea, TextInput } from './form-controls';
 import { Field } from './field';
 import { componentCss, ruleBody } from './testing/component-css';
 import { viewportStub } from './testing/viewport-stub';
@@ -524,5 +524,188 @@ describe('sb-select listbox mode (v277 §2.2)', () => {
     expect(list).not.toMatch(/background|border|box-shadow/);
     expect(ruleBody(css, '.select-option.active')).toBe('background: var(--surface-raised);');
     expect(ruleBody(css, ".select-option[aria-selected='true']")).toBe('color: var(--accent);');
+  });
+
+  /* -- keyboard (V277-24) -- */
+  const key = (name: string, init: KeyboardEventInit = {}) =>
+    new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
+  const press = (name: string, init?: KeyboardEventInit): KeyboardEvent => {
+    const event = key(name, init);
+    fire(trigger(), event);
+    return event;
+  };
+  const expanded = () => trigger().getAttribute('aria-expanded');
+  const activeLabel = () =>
+    document.getElementById(trigger().getAttribute('aria-activedescendant') ?? '')?.textContent?.trim() ?? null;
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['ArrowDown', 'ArrowUp', 'Enter', ' '])('opens on %j with the selected option active', (name) => {
+    mount(true);
+    fixture.componentInstance.value.set('bb');
+    fixture.detectChanges();
+    const event = press(name);
+    expect(expanded()).toBe('true');
+    expect(event.defaultPrevented).toBe(true);
+    expect(activeLabel()).toBe('Bollinger bands');
+  });
+
+  it('opens on Home at the first option and on End at the last', () => {
+    mount(true);
+    press('End');
+    expect(activeLabel()).toBe('MFI');
+    press('Escape');
+    press('Home');
+    expect(activeLabel()).toBe('Any strategy');
+  });
+
+  it('moves the active option with the arrows, Home and End, without wrapping or choosing', () => {
+    mount(true);
+    press('ArrowDown');
+    expect(activeLabel()).toBe('Any strategy');
+    press('ArrowDown');
+    expect(activeLabel()).toBe('RSI');
+    for (let i = 0; i < 6; i++) press('ArrowDown');
+    expect(activeLabel()).toBe('MFI');
+    press('ArrowUp');
+    expect(activeLabel()).toBe('Bollinger bands');
+    press('Home');
+    press('ArrowUp');
+    expect(activeLabel()).toBe('Any strategy');
+    press('End');
+    expect(activeLabel()).toBe('MFI');
+    expect(fixture.componentInstance.value()).toBe('');
+    expect(expanded()).toBe('true');
+  });
+
+  it('chooses the active option on Enter or Space and keeps focus on the trigger', () => {
+    mount(true);
+    trigger().focus();
+    press('ArrowDown');
+    press('ArrowDown');
+    press('ArrowDown');
+    const enter = press('Enter');
+    expect([fixture.componentInstance.value(), expanded(), enter.defaultPrevented]).toEqual(['macd', 'false', true]);
+    expect(document.activeElement).toBe(trigger());
+    press('ArrowDown');
+    press('ArrowDown');
+    press(' ');
+    expect([fixture.componentInstance.value(), expanded()]).toEqual(['bb', 'false']);
+  });
+
+  it('closes on Escape without choosing, and keeps the key from a drawer around it', () => {
+    mount(true);
+    trigger().focus();
+    let reached = 0;
+    const onKey = () => (reached += 1);
+    document.addEventListener('keydown', onKey);
+    try {
+      press('ArrowDown');
+      press('ArrowDown');
+      const escape = press('Escape');
+      expect([expanded(), fixture.componentInstance.value(), escape.defaultPrevented]).toEqual(['false', '', true]);
+      expect(document.activeElement).toBe(trigger());
+      // ArrowDown twice reached the document; the open-list Escape did not.
+      expect(reached).toBe(2);
+      // Closed, Escape is not the select's: it keeps its default for a drawer.
+      expect(press('Escape').defaultPrevented).toBe(false);
+    } finally {
+      document.removeEventListener('keydown', onKey);
+    }
+  });
+
+  it('chooses the active option on Tab and lets focus move on', () => {
+    mount(true);
+    press('ArrowDown');
+    press('ArrowDown');
+    press('ArrowDown');
+    const tab = press('Tab');
+    expect([fixture.componentInstance.value(), expanded(), tab.defaultPrevented]).toEqual(['macd', 'false', false]);
+  });
+
+  it('opens on a typed letter and finds options by prefix, one search per pause', () => {
+    mount(true);
+    vi.useFakeTimers();
+    press('b');
+    expect([expanded(), activeLabel()]).toEqual(['true', 'Bollinger bands']);
+    press('m');
+    expect(activeLabel()).toBe('Bollinger bands');
+    vi.advanceTimersByTime(TYPEAHEAD_MS);
+    press('M');
+    expect(activeLabel()).toBe('MFI');
+    press('m');
+    expect(activeLabel()).toBe('MACD');
+    vi.advanceTimersByTime(TYPEAHEAD_MS);
+    press('a');
+    press('n');
+    press('y');
+    expect(activeLabel()).toBe('Any strategy');
+    expect(fixture.componentInstance.value()).toBe('');
+  });
+
+  it('cancels the Space keyup, so the button\'s own click cannot close what keydown opened', () => {
+    mount(true);
+    press(' ');
+    const up = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+    fire(trigger(), up);
+    expect([up.defaultPrevented, expanded()]).toEqual([true, 'true']);
+  });
+
+  it('does not treat a shortcut chord as typing', () => {
+    mount(true);
+    const chord = press('b', { ctrlKey: true });
+    expect([expanded(), chord.defaultPrevented]).toEqual(['false', false]);
+  });
+
+  it('builds the type-ahead window from one exported constant', () => {
+    expect(TYPEAHEAD_MS).toBe(500);
+  });
+
+  it('scrolls the active option into view as it moves', () => {
+    const scroll = vi.fn();
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    try {
+      mount(true);
+      press('End');
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+    } finally {
+      proto.scrollIntoView = saved;
+    }
+  });
+
+  it('leaves the list closed when the visible caption is pressed', () => {
+    mount(true);
+    const caption = el().querySelector('#strategy .sb-label')!;
+    const pressCaption = () => {
+      fire(caption, new Event('pointerdown', { bubbles: true }));
+      fire(caption, new MouseEvent('click', { bubbles: true, cancelable: true }));
+    };
+    fire(trigger(), click());
+    pressCaption();
+    expect(expanded()).toBe('false');
+    // Closed already, the caption only focuses, as a native select's label does.
+    pressCaption();
+    expect(expanded()).toBe('false');
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('scrolls only once the list is shown, so a selected option below the fold comes into view', () => {
+    const shown: boolean[] = [];
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = function scrollSpy(this: Element) {
+      shown.push(this.parentElement!.hasAttribute(POPOVER_OPEN_ATTR));
+    };
+    try {
+      mount(true);
+      fixture.componentInstance.value.set('mfi');
+      fixture.detectChanges();
+      press('ArrowDown');
+      expect(shown.at(-1)).toBe(true);
+    } finally {
+      proto.scrollIntoView = saved;
+    }
   });
 });
