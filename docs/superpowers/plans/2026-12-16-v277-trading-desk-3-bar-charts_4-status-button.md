@@ -345,7 +345,7 @@ Expected: no output (the specs above hold regexes).
 
 ```bash
 git add frontend/src/app/shell/status/status-button.ts frontend/src/app/shell/status/status-button.component.scss frontend/src/app/shell/status/status-button.spec.ts frontend/src/app/ui/warn-readers.spec.ts frontend/src/app/ui/hit-area.spec.ts
-git commit -m "feat(v277): sb-status-button label, +n, tone and announcements (V277-60b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): sb-status-button label, +n, tone and announcements (V277-60b)"
 ```
 
 ### Task V277-60d: Status button opens the menu: popover from 1024, drawer below
@@ -571,5 +571,5 @@ Expected: PASS, 0 failed. `motion-css.spec.ts` still counts the 17 keyframes (no
 
 ```bash
 git add frontend/src/app/shell/status/status-button.ts frontend/src/app/shell/status/status-button.component.scss frontend/src/app/shell/status/status-button.spec.ts
-git commit -m "feat(v277): status menu in a popover from 1024px, a drawer below; Open activity (V277-60d)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): status menu in a popover from 1024px, a drawer below; Open activity (V277-60d)"
 ```

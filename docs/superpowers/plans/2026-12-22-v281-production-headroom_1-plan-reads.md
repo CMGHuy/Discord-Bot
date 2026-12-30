@@ -190,8 +190,7 @@ git add swingbot/core/db/repositories/base.py swingbot/core/db/repositories/plan
 git commit -m "feat(v281): ordered and filtered plan queries"
 ```
 
-The author and committer must be `caominhgiahuy@gmail.com`. End the message with the attribution line from your
-session's system reminder.
+The author and committer must be `caominhgiahuy@gmail.com`. The message is the subject line only.
 
 ### Task V281-2: `PlanStore` reads only the rows it needs
 
@@ -633,8 +632,7 @@ git add swingbot/core/planning/plan_store.py tests/planning/test_plan_store_narr
 git commit -m "perf(v281): PlanStore reads only the rows a question needs"
 ```
 
-The author and committer must be `caominhgiahuy@gmail.com`. End the message with the attribution line from your
-session's system reminder.
+The author and committer must be `caominhgiahuy@gmail.com`. The message is the subject line only.
 
 ### Task V281-3: The monitor's notice read, load budget and freshness
 
@@ -908,8 +906,7 @@ git add swingbot/core/planning/plan_manager.py tests/planning/test_poll_load_bud
 git commit -m "perf(v281): the monitor reads only plans that owe a notice"
 ```
 
-The author and committer must be `caominhgiahuy@gmail.com`. End the message with the attribution line from your
-session's system reminder.
+The author and committer must be `caominhgiahuy@gmail.com`. The message is the subject line only.
 
 ### Task V281-4: Strategy dedup asks for one ticker
 
@@ -1162,6 +1159,5 @@ git add swingbot/core/scanning/strategy_pass.py tests/scanning/test_strategy_pas
 git commit -m "perf(v281): the strategy dedup reads one ticker's plans"
 ```
 
-The author and committer must be `caominhgiahuy@gmail.com`. End the message with the attribution line from your
-session's system reminder.
+The author and committer must be `caominhgiahuy@gmail.com`. The message is the subject line only.
 

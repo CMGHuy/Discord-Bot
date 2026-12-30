@@ -262,7 +262,7 @@ Expected: no output (the spec above holds regexes).
 
 ```bash
 git add frontend/src/app/shell/status/status-banners.ts frontend/src/app/shell/status/status-banners.component.scss frontend/src/app/shell/status/status-banners.spec.ts frontend/src/app/ui/warn-readers.spec.ts
-git commit -m "feat(v277): sb-status-banners for bot down, disconnected and market shock (V277-61)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): sb-status-banners for bot down, disconnected and market shock (V277-61)"
 ```
 
 # Phase 33: the status in the shell
@@ -479,7 +479,7 @@ Expected: no output.
 ```bash
 git rm -q frontend/src/app/shell/alarm-chip.ts frontend/src/app/shell/alarm-chip.component.scss frontend/src/app/shell/alarm-chip.spec.ts frontend/src/app/shell/killswitch-chip.ts frontend/src/app/shell/killswitch-chip.component.scss frontend/src/app/shell/killswitch-chip.spec.ts
 git add frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.component.scss frontend/src/app/shell/shell.spec.ts frontend/src/app/shell/live/live-state.ts frontend/src/app/shell/live/live-state.spec.ts frontend/src/app/ui/warn-readers.spec.ts frontend/src/app/ui/hit-area.spec.ts frontend/src/app/ui/primitives.spec.ts frontend/src/app/workspaces/credit/public-credit.spec.ts frontend/src/app/workspaces/risk/risk.spec.ts
-git commit -m "feat(v277): the status button and banners in the shell; alarm and killswitch chips deleted (V277-62)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): the status button and banners in the shell; alarm and killswitch chips deleted (V277-62)"
 ```
 
 ### Task V277-62c: Voice in the bar only while it waits for its tap, icon only on a phone
@@ -643,7 +643,7 @@ Expected: one line, inside `@if (voiceInBar())`.
 
 ```bash
 git add frontend/src/app/shell/voice-chip.ts frontend/src/app/shell/voice-chip.component.scss frontend/src/app/shell/voice-chip.spec.ts frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.spec.ts
-git commit -m "feat(v277): voice in the bar only while it waits for its tap, icon only on a phone (V277-62c)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): voice in the bar only while it waits for its tap, icon only on a phone (V277-62c)"
 ```
 
 ### Task V277-62b: Trend strip, shock and intraday pills, tape state deleted
@@ -811,6 +811,6 @@ Expected: no output.
 ```bash
 git rm -q frontend/src/app/shell/shock-pill.ts frontend/src/app/shell/shock-pill.component.scss frontend/src/app/shell/shock-pill.spec.ts frontend/src/app/shell/intraday-pill.ts frontend/src/app/shell/intraday-pill.component.scss frontend/src/app/shell/intraday-pill.spec.ts frontend/src/app/shell/regime-banner.ts frontend/src/app/shell/regime-banner.component.scss frontend/src/app/shell/regime-banner.spec.ts
 git add frontend/src/app/shell/shell.html frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.component.scss frontend/src/app/shell/shell.spec.ts frontend/src/app/shell/tape/tape.ts frontend/src/app/shell/tape/tape.component.scss frontend/src/app/shell/tape/tape.spec.ts frontend/src/app/ui/warn-readers.spec.ts frontend/src/app/ui/primitives.spec.ts frontend/src/app/ui/title-usage.allow.ts frontend/src/app/workspaces/credit/public-credit.spec.ts tests/.audit-keep.toml
-git commit -m "feat(v277): trend strip, shock and intraday pills and the tape's state badge folded into the status (V277-62b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): trend strip, shock and intraday pills and the tape's state badge folded into the status (V277-62b)"
 ```
 

@@ -1000,3 +1000,7 @@ every path is byte-identical to before v267, pinned per migrated caller.
 - **Complexity.** `PlanManager.poll` and `PlanManager._step_active` were over
   15 before v267 and may not grow; outside-regular rules live in
   `ext_feed.ExtFeedMixin` and named helpers.
+
+## Bulk watchlist adds stall the scan
+
+Adding 23 tickers during the US session (2026-12-29) made the next scan take 50 minutes instead of under a minute, with no alerts for any ticker meanwhile. The time was all in the crawl phase, at one busy CPU core, while `rth_guard` logged the new names' bar history one ticker at a time (about 2 minutes each); that the guard is the cost is inferred from the logs, not profiled. **Add many tickers only when the US session is closed**, or in small batches.

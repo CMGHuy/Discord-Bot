@@ -168,7 +168,7 @@ Expected: PASS, 0 failed.
 
 ```bash
 git add frontend/src/app/routing/route-title.service.ts frontend/src/app/routing/route-title.service.spec.ts
-git commit -m "feat(v277): RouteTitleService.heading, and document.title follows it (V277-54)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): RouteTitleService.heading, and document.title follows it (V277-54)"
 ```
 
 ### Task V277-55: Static subtitles deleted
@@ -413,9 +413,9 @@ Expected: PASS, 0 failed.
 
 ```bash
 git add frontend/src/app/routing/route-title.service.ts frontend/src/app/routing/route-title.service.spec.ts frontend/src/app/app.config.ts frontend/src/app/app.routes.ts frontend/src/app/app.routes.spec.ts frontend/src/app/shell/breadcrumb.spec.ts frontend/src/testing/route-crumb.contract.ts frontend/src/app/workspaces/*/*.spec.ts
-git commit -m "refactor(v277): route subtitles deleted; set(title, path), HeadingTitleStrategy (V277-55)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "refactor(v277): route subtitles deleted; set(title, path), HeadingTitleStrategy (V277-55)"
 git add frontend/src/app/ui/page.ts frontend/src/app/ui/page.component.scss frontend/src/app/ui/page.spec.ts frontend/src/app/workspaces/calendar/day frontend/src/app/workspaces/credit/credit.ts frontend/src/app/workspaces/credit/credit.spec.ts
-git commit -m "refactor(v277): sb-page draws no description; calendar day's caption opens its content (V277-55)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "refactor(v277): sb-page draws no description; calendar day's caption opens its content (V277-55)"
 ```
 
 If the first commit's glob picks up `credit.spec.ts` or `calendar-day.spec.ts` early, that is fine; check `git status` is clean after the second.
@@ -610,7 +610,7 @@ Expected: PASS.
 
 ```bash
 git add frontend/src/app/testing/route-heading.ts frontend/src/app/workspaces/dashboard/dashboard.spec.ts frontend/src/app/workspaces/risk/risk.spec.ts frontend/src/app/workspaces/trades/trade-detail.spec.ts frontend/src/app/workspaces/plans/plan-detail.spec.ts frontend/src/app/workspaces/trades/trades.spec.ts frontend/src/app/workspaces/calendar/calendar.spec.ts frontend/src/app/workspaces/calendar/day/calendar-day.spec.ts frontend/src/app/workspaces/watchlist/ticker-detail.spec.ts frontend/src/app/workspaces/watchlist/watchlist.spec.ts tests/.audit-keep.toml
-git commit -m "test(v277): page specs read the heading from RouteTitleService, part A (V277-56)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "test(v277): page specs read the heading from RouteTitleService, part A (V277-56)"
 ```
 
 ### Task V277-56b: Page specs read the heading from the service (part B)
@@ -763,5 +763,5 @@ Expected: PASS.
 
 ```bash
 git add frontend/src/app/workspaces/versions/versions.spec.ts frontend/src/app/workspaces/system/system.spec.ts frontend/src/app/workspaces/research/research.spec.ts frontend/src/app/workspaces/reports/reports.spec.ts frontend/src/app/workspaces/analytics/analytics.spec.ts frontend/src/app/workspaces/guide/guide.spec.ts frontend/src/app/workspaces/gallery/gallery.spec.ts frontend/src/app/workspaces/credit/credit.spec.ts tests/.audit-keep.toml
-git commit -m "test(v277): page specs read the heading from RouteTitleService, part B (V277-56b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "test(v277): page specs read the heading from RouteTitleService, part B (V277-56b)"
 ```
