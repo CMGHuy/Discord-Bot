@@ -460,6 +460,7 @@ const PICKABLE_KEYS = tradeColumns().map((column) => column.key);
         [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         [emptyTitle]="store.activeFilterCount() > 0 ? 'No trades match this filter' : 'No trades yet'"
+        [emptyWhen]="store.activeFilterCount() > 0 ? 'A trade appears here once one matches the filters.' : 'Trades appear here once the bot posts its first plan.'"
         [emptyHint]="store.activeFilterCount() > 0 ? 'Clear the filters to see the full log.' : undefined"
         shape="table" [size]="{ rows: 12, cols: 8 }"
         [announce]="announce()"

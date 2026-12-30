@@ -22,6 +22,7 @@ import { CancelsTable } from '../../cancels/cancels-table';
   template: `
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="async().empty"
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf" emptyReason="measured-zero" emptyTitle="Nothing to replay"
+      emptyWhen="A plan appears here once the bot cancels one in this scope."
       shape="panel" (retry)="reload()">
       @if (store.data(); as data) {
         <sb-cancels-summary [data]="data" [filter]="store.filter()"

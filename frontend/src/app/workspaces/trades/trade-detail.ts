@@ -292,6 +292,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
           [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
           emptyReason="measured-zero"
           emptyTitle="Trade not found"
+          emptyWhen="A trade appears here once the bot records it under this id."
           shape="panel" [size]="{ rows: 3 }"
           (retry)="store.load()"
         >

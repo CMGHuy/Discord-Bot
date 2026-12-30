@@ -74,7 +74,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         @if (store.strategiesError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('strategies')" />
         } @else if (store.strategies() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-waterfall [steps]="waterfallSteps()" [format]="rFormat" />
         }
@@ -85,7 +85,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         @if (store.byDimensionError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('byDimension')" />
         } @else if (store.byDimension() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-dot-plot [points]="dotPoints()" [floor]="dotFloor()" [yLabel]="measureLabel()" [format]="measureFormat()" />
         }
@@ -96,7 +96,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         @if (store.heatGridError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('heatGrid')" />
         } @else if (store.heatGrid() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-heat-grid [rows]="store.heatGrid()?.rows ?? []" [cols]="store.heatGrid()?.cols ?? []"
                         [cells]="heatCells()" [ramp]="heatRamp()" [floor]="heatFloor()" [foldedRow]="foldedRow()"
@@ -109,7 +109,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         @if (store.byHorizonError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('byHorizon')" />
         } @else if (store.byHorizon() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-bar-list [rows]="horizonBars()" [mode]="barMode()" [format]="measureFormat()"
                        [withheldFloor]="store.byHorizon()?.min_cell_n ?? null" />
@@ -121,7 +121,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         @if (store.byDirectionError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('byDirection')" />
         } @else if (store.byDirection() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-bar-list [rows]="directionBars()" [mode]="barMode()" [format]="measureFormat()"
                        [withheldFloor]="store.byDirection()?.min_cell_n ?? null" />
@@ -133,7 +133,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         @if (store.byDowError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('byDow')" />
         } @else if (store.byDow() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-bar-list [rows]="dowBars()" [mode]="barMode()" [format]="measureFormat()"
                        [withheldFloor]="store.byDow()?.min_cell_n ?? null" />
@@ -145,7 +145,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         @if (store.performanceError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('performance')" />
         } @else if (store.performance() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-bar-list [rows]="monthBars()" mode="signed" [format]="pctFormat" />
         }
@@ -164,7 +164,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
       @if (store.byDimensionError(); as error) {
         <sb-panel-error [message]="error" (retry)="store.reload('byDimension')" />
       } @else if (store.byDimension() === null) {
-        <sb-async class="pending" [loading]="true" shape="table" emptyReason="no-data-yet" emptyTitle="Loading" />
+        <sb-async class="pending" [loading]="true" shape="table" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
       } @else {
         <sb-data-table [rows]="dimensionRows()" [columns]="dimensionCols()" [visible]="dimensionVisible()"
                        [rowKey]="dimensionRowKey" clientPaging="analytics-attribution" />

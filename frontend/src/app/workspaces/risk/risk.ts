@@ -346,6 +346,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
+      emptyWhen="Heat appears here once an entry fills."
       emptyHint="No position is currently exposed."
       shape="panel" [size]="{ rows: 6 }"
       [announce]="announce()"
@@ -509,6 +510,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
+      emptyWhen="Resting orders appear here once a plan is posted."
       shape="panel" [size]="{ rows: 4 }"
       (retry)="store.load()"
     >
@@ -568,6 +570,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       [empty]="false"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
+      emptyWhen="Figures appear here once an entry fills."
       shape="tiles" [size]="{ n: 5 }"
     >
     <sb-panel heading="Risk metrics">

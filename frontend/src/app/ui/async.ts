@@ -177,9 +177,9 @@ export class Async {
   readonly emptyReason = input.required<AsyncEmptyReason>();
   readonly emptyTitle = input.required<string>();
   readonly emptyHint = input<string | undefined>(undefined);
-  /** v277 §2.5: when the data will appear, passed to sb-empty-state's `reason`. Optional only until V277-42 gives
-   *  every caller a sentence and makes it required. */
-  readonly emptyWhen = input<string>('');
+  /** v277 §2.5: when the data will appear, one sentence for sb-empty-state's `reason`. Required, like
+   *  emptyReason: a call site that has not said when its rows arrive does not compile. */
+  readonly emptyWhen = input.required<string>();
   /** v253 §3: refresh in place — asyncInputs().refreshing / .stale / .asOf (price time). */
   readonly refreshing = input(false);
   readonly stale = input(false);

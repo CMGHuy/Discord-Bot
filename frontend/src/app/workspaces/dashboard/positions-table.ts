@@ -76,6 +76,7 @@ const EMPTY_STATES: Record<string, EmptyState> = {
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="false"
               [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
               emptyReason="measured-zero" emptyTitle="Open positions"
+              emptyWhen="Positions appear here once an entry fills."
               shape="table" [size]="{ rows: 3, cols: 5 }"
               (retry)="trades.load()">
       <div class="table-head">

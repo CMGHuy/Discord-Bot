@@ -73,6 +73,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="no-data-yet"
       emptyTitle="No version history"
+      emptyWhen="History appears here once a deploy ships the built version matrix."
       emptyHint="Run python scripts/dev/build_version_matrix.py to generate it."
       shape="panel" [size]="{ rows: 8 }"
       (retry)="store.load()"

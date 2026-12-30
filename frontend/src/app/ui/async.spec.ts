@@ -18,6 +18,7 @@ import { componentCss, ruleBody } from './testing/component-css';
       [empty]="empty"
       [emptyReason]="reason"
       [emptyTitle]="'No closed trades'"
+      [emptyWhen]="'Trades appear here once one closes.'"
       [refreshing]="refreshing" [stale]="stale" [asOf]="asOf"
       [shape]="shape"
       [size]="size ?? { rows: 3, cols: cols }"
@@ -86,6 +87,13 @@ describe('Async', () => {
       .toContain('Awaiting data');
     expect(render({ empty: true, reason: 'measured-zero' }).el.textContent)
       .toContain('Result: 0');
+  });
+
+  it('says when the data will appear, under the title (v277 §2.5)', () => {
+    const { el } = render({ empty: true });
+    const reason = el.querySelector('sb-empty-state .empty-reason');
+    expect(reason).not.toBeNull();
+    expect(reason!.textContent!.trim()).toBe('Trades appear here once one closes.');
   });
 
   it('prefers error over loading, and loading over empty', () => {
@@ -527,6 +535,13 @@ describe('Async first load: top bar and size (v253 §3)', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
     expect(src).toContain('readonly shape = input.required<SkeletonShape>();');
     expect(src).not.toMatch(/skeleton(?:Rows|Cols)/);
+  });
+
+  it('requires the when-sentence: no caller can leave it out (v277 §2.5, source text)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
+    expect(src).toContain('readonly emptyWhen = input.required<string>();');
+    expect(src).not.toContain("input<string>('')");
+    expect(src).not.toContain('Optional only until V277-42');
   });
 
   it('draws n tiles, 4 by default', () => {

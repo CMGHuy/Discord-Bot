@@ -274,6 +274,7 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open positions"
+      emptyWhen="Figures appear here once the book loads."
       shape="tiles" [size]="{ n: 6 }"
       (retry)="store.load()"
     >
@@ -393,6 +394,7 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
 
     <sb-async page-secondary class="activity-async" [loading]="activityAsync().loading" [error]="activityAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Recent activity"
+              emptyWhen="Activity appears here as plans post and trades fill."
               shape="table" [size]="{ rows: 4, cols: 3 }"
               (retry)="recent.load()">
       <sb-recent-activity [events]="activity()" (eventActivate)="openActivity($event)" />
@@ -400,6 +402,7 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
     @if (intradayShown()) {
       <sb-async page-secondary class="flips-async" [error]="intradayError()" [empty]="false"
                 emptyReason="measured-zero" emptyTitle="Today's flips"
+                emptyWhen="Flips appear here as the intraday scans run."
                 shape="table" [size]="{ rows: 2, cols: 3 }"
                 (retry)="intraday.refresh()">
         <sb-intraday-flips [flips]="intraday.flips()" [session]="intraday.response()?.session ?? null"
@@ -409,6 +412,7 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
     @if (intradayShown()) {
       <sb-async page-secondary class="held-async" [error]="intradayError()" [empty]="false"
                 emptyReason="measured-zero" emptyTitle="Held back today"
+                emptyWhen="Held-back plans appear here as the intraday scans run."
                 shape="table" [size]="{ rows: 3, cols: 4 }"
                 (retry)="intraday.refresh()">
         <sb-held-back [holds]="intraday.holds()" [shadow]="intraday.shadow()" />
@@ -416,6 +420,7 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
     }
     <sb-async page-secondary class="movers-async" [loading]="tapeAsync().loading" [error]="tapeAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Market movers"
+              emptyWhen="Movers appear here once watchlist prices arrive."
               shape="table" [size]="{ rows: 4, cols: 2 }"
               (retry)="tape.load()">
       <sb-market-movers [rows]="tape.rows()" />

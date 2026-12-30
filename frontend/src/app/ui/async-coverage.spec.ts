@@ -157,3 +157,23 @@ describe('G4: refresh in place is bound whole (v253 §3)', () => {
     expect(all.filter(({ tag }) => tag.includes('[stale]=')).length).toBeGreaterThanOrEqual(16);
   });
 });
+
+/** `emptyWhen="…"` or `[emptyWhen]="…"` with a non-empty value, as an attribute. */
+const hasWhen = (tag: string): boolean => /\s(?:emptyWhen|\[emptyWhen\])="[^"]+"/.test(tag);
+
+describe('G5: every sb-async says when its data will appear (v277 §2.5)', () => {
+  for (const { name, source } of callSites()) {
+    const uses = asyncTags(source);
+    if (!uses.length) continue;
+    it(`${name} passes a non-empty emptyWhen on every sb-async`, () => {
+      expect(uses.filter((tag) => !hasWhen(tag))).toEqual([]);
+    });
+  }
+
+  it('tells a tag with a sentence from one without', () => {
+    expect(hasWhen('<sb-async emptyWhen="Rows appear once one closes." shape="table">')).toBe(true);
+    expect(hasWhen('<sb-async\n  [emptyWhen]="when()"\n  shape="panel">')).toBe(true);
+    expect(hasWhen('<sb-async emptyWhen="" shape="table">')).toBe(false);
+    expect(hasWhen('<sb-async emptyTitle="No rows" shape="table">')).toBe(false);
+  });
+});

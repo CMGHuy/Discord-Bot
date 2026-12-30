@@ -159,7 +159,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
     </ng-template>
 
     @if (store.performance() === null && !store.performanceError()) {
-      <sb-async class="pending" [loading]="true" shape="tiles" emptyReason="no-data-yet" emptyTitle="Loading" />
+      <sb-async class="pending" [loading]="true" shape="tiles" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
     } @else {
       <sb-stat-strip class="kpis">@for (tile of kpiTiles(); track tile.label) {
         <sb-stat-tile [label]="tile.label" [value]="tile.value" [secondary]="tile.money"
@@ -175,7 +175,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.equityCurveError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('equityCurve')" />
         } @else if (store.equityCurve() === null) {
-          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" [emptyWhen]="emptyScopeReason" emptyReason="measured-zero" />
         } @else if (!points().length) {
           <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
         } @else {
@@ -224,7 +224,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.performanceError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('performance')" />
         } @else if (store.performance() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-share-bar label="Outcome" [segments]="outcomeSegments()" />
           <dl class="pairs">
@@ -248,7 +248,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.rHistogramError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('rHistogram')" />
         } @else if (store.rHistogram() === null) {
-          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" [emptyWhen]="emptyScopeReason" emptyReason="measured-zero" />
         } @else if (rDist(); as dist) {
           <p class="chart-caption" [class.thin]="dist.smallN">
             <span class="num">{{ dist.caption }}</span>
@@ -278,7 +278,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         <sb-panel-header title="By month" [n]="store.scopeN()" [tableable]="true" [(tableOpen)]="monthTableOpen"
           [hint]="monthHint" />
         @if (store.performance() === null && !store.performanceError()) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-bar-list [rows]="monthBars()" mode="signed" [format]="monthFormat" />
         }
@@ -303,7 +303,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
           }
         } @else {
-          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" [emptyWhen]="emptyScopeReason" emptyReason="measured-zero" />
         }
         <sb-daily-r-day-panel [day]="openDay()" (closed)="closeDayPanel()" />
       </sb-panel>

@@ -197,6 +197,7 @@ export function targetNeedsOlder(
         [empty]="state() === 'empty'"
         emptyReason="no-data-yet"
         [emptyTitle]="emptyTitle()"
+        emptyWhen="Candles appear here once equity has changed within a period of this timeframe."
         shape="figure"
         (retry)="store.load()"
       />

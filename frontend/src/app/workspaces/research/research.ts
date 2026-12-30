@@ -91,6 +91,7 @@ const RESEARCH_FILTER_RESET: Readonly<Record<string, Partial<LedgerFilters>>> = 
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="no-data-yet"
       emptyTitle="No ledger"
+      emptyWhen="Rows appear here in the first deploy after a pre-registration is recorded."
       emptyHint="The pre-registration ledger is empty in this build."
       shape="table" [size]="{ rows: 10, cols: 6 }"
       (retry)="store.load()"
@@ -102,6 +103,7 @@ const RESEARCH_FILTER_RESET: Readonly<Record<string, Partial<LedgerFilters>>> = 
           [stale]="false"
           emptyReason="measured-zero"
           emptyTitle="No strategy has a registry entry"
+          emptyWhen="A strategy appears here in the first deploy after a validation run registers it."
           shape="table"
         >
           <sb-data-table
@@ -166,7 +168,7 @@ const RESEARCH_FILTER_RESET: Readonly<Record<string, Partial<LedgerFilters>>> = 
       </div>
       <ng-template sbSplitDetail>
         <sb-async shape="panel" [size]="{ rows: 9 }" [loading]="async().loading" [error]="async().error"
-                  [empty]="false" emptyReason="no-data-yet" emptyTitle="No ledger" (retry)="store.load()">
+                  [empty]="false" emptyReason="no-data-yet" emptyTitle="No ledger" emptyWhen="Rows appear here in the first deploy after a pre-registration is recorded." (retry)="store.load()">
           @if (store.selected(); as row) {
             <dl class="detail">
               <dt>Date</dt><dd>{{ row.date }}</dd>

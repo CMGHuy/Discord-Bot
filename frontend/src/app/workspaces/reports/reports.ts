@@ -55,6 +55,7 @@ const RUN_COMMAND: Record<ReportTab, string> = {
           [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
           emptyReason="no-data-yet"
           emptyTitle="Not yet run"
+          emptyWhen="The report appears here once its script has run on the VM."
           [emptyHint]="runHint()"
           shape="panel" [size]="{ rows: 8 }"
           (retry)="store.load()"

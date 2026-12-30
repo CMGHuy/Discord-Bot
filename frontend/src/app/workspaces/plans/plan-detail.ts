@@ -194,6 +194,7 @@ export function shortOrderNotes(
         [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         emptyTitle="Plan not found"
+        emptyWhen="A plan appears here once the bot posts it under this id."
         shape="panel" [size]="{ rows: 3 }"
         (retry)="store.load()"
       >

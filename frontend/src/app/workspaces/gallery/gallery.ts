@@ -605,6 +605,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
         [empty]="asyncDemo() === 'no-data-yet' || asyncDemo() === 'measured-zero'"
         [emptyReason]="asyncEmptyReason()"
         emptyTitle="No rows"
+        emptyWhen="Rows appear here once the demo is set to content."
         emptyHint="Try a different filter."
         shape="panel" [size]="{ rows: 3 }"
       >
@@ -1113,6 +1114,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
         [empty]="false"
         emptyReason="no-data-yet"
         emptyTitle="unused"
+        emptyWhen="Never shown: this demo is never empty."
         shape="panel"
         [announce]="announceDemo() > 0 ? announceDemo() + ' update(s) announced' : null"
       >

@@ -55,6 +55,7 @@ interface ContactItem {
         <sb-async
           [loading]="view().loading" [error]="view().error" [empty]="view().empty" [stale]="view().stale"
           emptyReason="no-data-yet" [emptyTitle]="emptyTitle" shape="panel" (retry)="store.load()"
+          emptyWhen="It appears here once an admin adds details or a CV."
         >
           @if (store.credit(); as credit) {
             <div class="credit-grid" [class.split]="showAbout()">

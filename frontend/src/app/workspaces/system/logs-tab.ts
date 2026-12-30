@@ -128,6 +128,7 @@ export const LOG_CONTROLS: ToolbarControl[] = [
         [refreshing]="logsAsync().refreshing" [stale]="logsAsync().stale" [asOf]="logsAsync().asOf"
         emptyReason="no-data-yet"
         emptyTitle="This log is empty"
+        emptyWhen="Lines appear here as soon as something is written to this log."
         shape="panel" [size]="{ rows: 15 }"
         (retry)="store.loadLogs()"
       >
