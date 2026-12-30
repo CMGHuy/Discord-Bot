@@ -34,7 +34,7 @@ async function mount(tab?: string, range?: string): Promise<{ fixture: Component
       SystemStore,
     ],
   });
-  TestBed.inject(RouteTitleService).set('System', 'Settings, logs, scan control and provider health');
+  TestBed.inject(RouteTitleService).set('System');
   const fixture = TestBed.createComponent(System);
   if (tab !== undefined) fixture.componentRef.setInput('tab', tab);
   if (range !== undefined) fixture.componentRef.setInput('range', range);

@@ -1249,7 +1249,7 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     });
     signInAs(role);
     backend = TestBed.inject(HttpTestingController);
-    TestBed.inject(RouteTitleService).set('Trade detail', 'One position, end to end');
+    TestBed.inject(RouteTitleService).set('Trade detail');
   });
 
   function mount(status = 'ACTIVE', flush = true) {

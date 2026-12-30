@@ -790,7 +790,7 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     signInAs(role);
     const fixture = TestBed.createComponent(Watchlist);
     if (tab) fixture.componentRef.setInput('tab', tab);
-    TestBed.inject(RouteTitleService).set('Watchlist', 'The symbols being scanned');
+    TestBed.inject(RouteTitleService).set('Watchlist');
     patchState(unprotected(TestBed.inject(WatchlistStore)), {
       tickers: [ticker({ symbol: 'NVDA' }), ticker({ symbol: 'AAPL', next_earnings_date: '2026-11-02' })],
       loaded: true,

@@ -109,7 +109,7 @@ describe('Analytics shell', () => {
 
   it('renders the route title as the one h1, from sb-page', () => {
     const { fixture } = create();
-    TestBed.inject(RouteTitleService).set('Analytics', 'What already happened, measured');
+    TestBed.inject(RouteTitleService).set('Analytics');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('h1')).toHaveLength(1);

@@ -352,7 +352,7 @@ describe('Versions telemetry line on one baseline (v179 layout audit)', () => {
 describe('Versions on sb-page (v195 Phase 4)', () => {
   it('renders the route title as the one h1, from sb-page', async () => {
     const fixture = seed(SIX);
-    TestBed.inject(RouteTitleService).set('Versions', "What's deployed, and when it changed");
+    TestBed.inject(RouteTitleService).set('Versions');
     fixture.detectChanges();
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;

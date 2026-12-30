@@ -1146,7 +1146,7 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
 
   it('renders the route title as the one h1, from sb-page', async () => {
     const fixture = seed();
-    TestBed.inject(RouteTitleService).set('Calendar', 'P&L by day');
+    TestBed.inject(RouteTitleService).set('Calendar');
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el(fixture).querySelectorAll('h1')).toHaveLength(1);

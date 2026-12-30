@@ -15,7 +15,7 @@ import { authGuard } from './shell/auth.guard';
 import { SessionStore } from './stores/session.store';
 import { installMatchMediaPolyfill } from './testing/match-media-polyfill';
 import { TradeDetail } from './workspaces/trades/trade-detail';
-import { CREDIT_DESCRIPTION, CREDIT_TITLE, CreditPage } from './workspaces/credit/credit';
+import { CREDIT_TITLE, CreditPage } from './workspaces/credit/credit';
 
 // The detail routes render TradeChart, and lightweight-charts asks for
 // matchMedia the moment a chart exists. See the polyfill for why.
@@ -108,7 +108,6 @@ describe('routing, authenticated', () => {
     expect(route).toBeDefined();
     expect(route?.canMatch).toEqual([authGuard]);
     expect(route?.title).toBe('Plan detail');
-    expect(route?.data?.['subtitle']).toBe('Why this plan, and how it is going');
 
     const children = await route!.loadChildren!() as Routes;
     expect(children[0]?.loadComponent).toBeTypeOf('function');
@@ -119,7 +118,6 @@ describe('routing, authenticated', () => {
     for (const path of ['insights/research', 'insights/reports']) {
       const route = routes.find((item) => item.path === path);
       expect(route?.title).toBeTruthy();
-      expect(String(route?.data?.['subtitle'])).not.toMatch(/planned/i);
       // The stub routes carried a `planned` blurb in their data.
       const children = await route!.loadChildren!() as Routes;
       expect(children[0].data?.['planned']).toBeUndefined();
@@ -334,18 +332,22 @@ describe('v202 section routes and redirects', () => {
   });
 
   it.each([
-    ['calendar', 'Calendar', 'P&L by day'],
-    ['insights/analytics', 'Analytics', 'What already happened, measured'],
-    ['insights/research', 'Research', 'Every pre-registration and its verdict'],
-    ['insights/reports', 'Reports', 'What the measurements say about entries and gates'],
-    ['guide', 'Guide', 'How the bot finds, builds, sizes and closes trades'],
-    ['system/versions', 'Versions', "What's deployed, and when it changed"],
-  ])('declares %s with its section title and the page subtitle unchanged', (path, title, subtitle) => {
+    ['calendar', 'Calendar'],
+    ['insights/analytics', 'Analytics'],
+    ['insights/research', 'Research'],
+    ['insights/reports', 'Reports'],
+    ['guide', 'Guide'],
+    ['system/versions', 'Versions'],
+  ])('declares %s with its section title', (path, title) => {
     const route = routes.find((r) => r.path === path);
     expect(route?.title).toBe(title);
-    expect(route?.data?.['subtitle']).toBe(subtitle);
     // v207: the System routes are admin-only; every other section is authGuard alone.
     expect(route?.canMatch).toEqual(path.startsWith('system') ? [authGuard, adminGuard] : [authGuard]);
+  });
+
+  it('declares no static subtitle on any route (v277 correction 19)', () => {
+    expect(routes.filter((route) => route.data?.['subtitle'] !== undefined).map((route) => route.path)).toEqual([]);
+    expect(readFileSync(join(process.cwd(), 'src/app/app.routes.ts'), 'utf8')).not.toContain('subtitle');
   });
 
   it('declares every section and the moved Calendar paths before the route that would swallow them', () => {
@@ -404,9 +406,8 @@ describe('the public Credit route (v275, spec v274 B1)', () => {
     expect(credit()?.canActivate).toBeUndefined();
   });
 
-  it('titles the page with the strings CreditPage hands sb-page, and loads CreditPage', async () => {
+  it('titles the page with CREDIT_TITLE, and loads CreditPage', async () => {
     expect(credit()?.title).toBe(CREDIT_TITLE);
-    expect(credit()?.data?.['subtitle']).toBe(CREDIT_DESCRIPTION);
     expect(await credit()!.loadComponent!()).toBe(CreditPage);
   });
 

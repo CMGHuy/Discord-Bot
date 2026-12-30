@@ -6,7 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, TitleStrategy, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { RouteTitleService, SubtitleTitleStrategy } from '../routing/route-title.service';
+import { RouteTitleService, HeadingTitleStrategy } from '../routing/route-title.service';
 import { componentCss } from '../ui/testing/component-css';
 import { Breadcrumb, crumbsFor } from './breadcrumb';
 
@@ -90,7 +90,7 @@ describe('Breadcrumb (sb-breadcrumb)', () => {
           { path: 'trades/:id', component: Blank, title: 'Trade detail' },
           { path: 'ui', component: Blank, title: 'UI gallery' },
         ]),
-        { provide: TitleStrategy, useClass: SubtitleTitleStrategy },
+        { provide: TitleStrategy, useClass: HeadingTitleStrategy },
       ],
     });
     router = TestBed.inject(Router);

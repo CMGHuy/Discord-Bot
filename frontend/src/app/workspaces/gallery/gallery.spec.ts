@@ -349,7 +349,7 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
       providers: [provideZonelessChangeDetection(), provideRouter([]),
         { provide: ConnectionStore, useValue: { marketActive: () => true } }],
     });
-    TestBed.inject(RouteTitleService).set('UI gallery', 'Every primitive, in one place');
+    TestBed.inject(RouteTitleService).set('UI gallery');
   });
 
   function mount() {

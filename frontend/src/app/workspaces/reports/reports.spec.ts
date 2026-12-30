@@ -141,7 +141,7 @@ describe('Reports on sb-page (v195 Phase 4)', () => {
     const created = create();
     created.store.resolveTab('attribution').subscribe();
     created.http.expectOne(URLS.attribution).flush(ok(ATTRIBUTION));
-    TestBed.inject(RouteTitleService).set('Reports', 'What the measurements say about entries and gates');
+    TestBed.inject(RouteTitleService).set('Reports');
     created.fixture.detectChanges();
     return created;
   }

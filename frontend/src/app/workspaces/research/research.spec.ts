@@ -219,7 +219,7 @@ describe('Research on a phone (v179 §3.1, §6b.2)', () => {
 describe('Research on sb-page (v195 Phase 4)', () => {
   it('renders the route title as the one h1, from sb-page', () => {
     const { fixture } = create();
-    TestBed.inject(RouteTitleService).set('Research', 'Every pre-registration and its verdict');
+    TestBed.inject(RouteTitleService).set('Research');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('h1')).toHaveLength(1);

@@ -482,7 +482,7 @@ describe('Risk freshness and chrome', () => {
 
   it('renders the route title as the one h1, from sb-page, and no section head', async () => {
     const fixture = await render();
-    TestBed.inject(RouteTitleService).set('Risk', 'Exposure, heat and the killswitch');
+    TestBed.inject(RouteTitleService).set('Risk');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('h1')).toHaveLength(1);
@@ -971,7 +971,7 @@ async function renderPage(
   balance: number | null = 10000,
 ): Promise<ComponentFixture<Risk>> {
   const { fixture, backend } = seed();
-  TestBed.inject(RouteTitleService).set('Risk', 'Exposure, heat and the killswitch');
+  TestBed.inject(RouteTitleService).set('Risk');
   fixture.detectChanges();
   backend.expectOne('/api/v1/risk').flush(payload({
     heat: { open_pct: 3, cap_pct: 20, utilisation_pct: 15 },

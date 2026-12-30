@@ -23,7 +23,7 @@ export function describeRouteCrumbContract(name: string, make: () => Promise<Rou
   describe(`${name} — route crumb contract`, () => {
     it('puts the crumb back after a title update clears it while the page is open', async () => {
       const { fixture, titles, title, crumb } = await make();
-      titles.set(title, null, '/somewhere-else');
+      titles.set(title, '/somewhere-else');
       fixture.detectChanges();
 
       expect(titles.detail()).toBe(crumb);

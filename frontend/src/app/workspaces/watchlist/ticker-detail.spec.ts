@@ -125,7 +125,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
       remove: { imports: [TradeChart] }, add: { imports: [ChartStub] },
     });
     const fixture = TestBed.createComponent(TickerDetail);
-    TestBed.inject(RouteTitleService).set('Ticker detail', 'One symbol, in depth');
+    TestBed.inject(RouteTitleService).set('Ticker detail');
     fixture.componentRef.setInput('symbol', symbol);
     fixture.detectChanges();
     patchState(unprotected(TestBed.inject(TradesStore)), {
@@ -143,7 +143,6 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     const page = el(mountDetail());
     expect(page.querySelectorAll('h1')).toHaveLength(1);
     expect(page.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('NVDA');
-    expect(page.querySelector('sb-page .description')!.textContent!.trim()).toBe('One symbol, in depth');
   });
 
   it('names the symbol as the breadcrumb detail segment', () => {
@@ -154,7 +153,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('puts the symbol back after a title update clears it while the page is open', () => {
     const fixture = mountDetail();
     const titles = TestBed.inject(RouteTitleService);
-    titles.set('Ticker detail', 'One symbol, in depth', '/somewhere-else');
+    titles.set('Ticker detail', '/somewhere-else');
     expect(titles.detail()).toBeNull();
     fixture.detectChanges();
     expect(titles.detail()).toBe('NVDA');

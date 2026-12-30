@@ -425,7 +425,7 @@ describe('PlanDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     });
     backend = TestBed.inject(HttpTestingController);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    TestBed.inject(RouteTitleService).set('Plan detail', 'Why this plan, and how it is going');
+    TestBed.inject(RouteTitleService).set('Plan detail');
   });
 
   function mount(status = 'ACTIVE') {

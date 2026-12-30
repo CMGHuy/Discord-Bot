@@ -1099,7 +1099,7 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
   function mountPage(): ComponentFixture<Trades> {
     installDialogPolyfill();
     const fixture = render({ total: 0, page: 1, perPage: 12 });
-    TestBed.inject(RouteTitleService).set('Trades', 'Every plan, filled or not');
+    TestBed.inject(RouteTitleService).set('Trades');
     fixture.detectChanges();
     return fixture;
   }
