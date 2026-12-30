@@ -8,7 +8,7 @@
   "border-strong": "#31363e",
   "btn-fill": "#e7e9ec",
   "btn-fill-hover": "#ffffff",
-  "cell-pad-x": "10px",
+  "cell-pad-x": "8px",
   "cell-pad-y": "6px",
   "chart-1": "#4c8dff",
   "chart-2": "#bd6c18",

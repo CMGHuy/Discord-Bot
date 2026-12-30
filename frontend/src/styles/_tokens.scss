@@ -334,10 +334,11 @@
   /* v195 §1.4: the padding that moves with the row height -- a table
    * cell's vertical and horizontal padding and a panel body's padding.
    * Dense values here; comfortable and touch values below. v252 §2.1:
-   * 6/10 cells, unchanged by v277 §1.4 inside its 34px row (22px left for
+   * 6/8 cells (8 sideways since v277 V277-37, so
+   * Trades' default columns fit at 1440) inside the 34px row (22px left for
    * the 13.5px table text), a 14px panel body. */
   --cell-pad-y: var(--space-6);
-  --cell-pad-x: var(--space-10);
+  --cell-pad-x: var(--space-8);
   --panel-pad: var(--space-14);
 
   /* v179 §3.4 -- the smallest hit area an interactive control may have.

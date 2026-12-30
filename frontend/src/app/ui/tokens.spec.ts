@@ -894,15 +894,15 @@ describe('v195 §1.4: row density', () => {
     CSS.match(/@media \(min-width: 1024px\) and \(pointer: fine\)\s*\{\s*html\[data-density=comfortable\]\s*\{([^}]*)\}\s*\}/)?.[1] ?? '';
   const touch = () => CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
-  it('defaults to dense in :root: 34px rows, 6x10px cells, 14px panel padding, 12px section gap (v277 §1.4)', () => {
+  it('defaults to dense in :root: 34px rows, 6x8px cells, 14px panel padding, 12px section gap (v277 §1.4)', () => {
     expect(declared(CSS, '--row-h')).toBe('34px');
     expect(declared(CSS, '--cell-pad-y')).toBe('var(--space-6)');
-    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-10)');
+    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-8)');
     expect(declared(CSS, '--panel-pad')).toBe('var(--space-14)');
     expect(declared(CSS, '--section-gap')).toBe('var(--space-12)');
     expect(resolveToken('--row-h')).toBe('34px');
     expect(resolveToken('--cell-pad-y')).toBe('6px');
-    expect(resolveToken('--cell-pad-x')).toBe('10px');
+    expect(resolveToken('--cell-pad-x')).toBe('8px');
     expect(resolveToken('--panel-pad')).toBe('14px');
     expect(resolveToken('--section-gap')).toBe('12px');
   });
