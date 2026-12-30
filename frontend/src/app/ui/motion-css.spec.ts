@@ -119,6 +119,11 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
     expect([...names].sort()).toEqual([...KEYFRAMES].sort());
   });
 
+  it('animates text-shadow in no keyframe at all', () => {
+    const offenders = keyframeList(MOTION).filter(([, body]) => body.includes('text-shadow')).map(([name]) => name);
+    expect(offenders).toEqual([]);
+  });
+
   it('took the flash out of styles.scss', () => {
     expect(STYLES).not.toMatch(/@keyframes/);
     expect(STYLES).not.toMatch(/\.flash-(up|down)\s*\{/);

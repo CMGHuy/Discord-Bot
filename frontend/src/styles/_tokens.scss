@@ -364,7 +364,7 @@
    * Motion (spec v168). Entrances run once per route activation and never on
    * a push or a refetch -- the permanent flicker the old "nothing on
    * entrance" rule guarded against; RouteEntryService.claim() enforces it
-   * now. The two push reactions that do run are scoped to the value that
+   * now. The one push reaction that does run is scoped to the value that
    * changed: the cell flash.
    *
    *   --dur-instant  hover, press, focus ring
