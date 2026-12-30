@@ -24,6 +24,8 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 import { SortSpec } from '../../ui/data-table/data-table.types';
 import { isInline } from '../../ui/priority';
+import { Viewport, ViewportService } from '../../ui/breakpoints';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { compareTickers, EARNINGS_THIS_WEEK, earningsCell, isWithinCurrentWeek, Watchlist,WATCHLIST_COLUMNS, WATCHLIST_FALLBACK_HINT, WATCHLIST_OLD_PRINT_HINT } from './watchlist';
 import { WatchlistStore } from '../../stores/watchlist.store';
 import { LiveValuesStore } from '../../stores/live-values.store';
@@ -530,6 +532,59 @@ describe('Watchlist recomposed row', () => {
   });
 });
 
+/* v277 §2.6: below `md` the Next earnings column is demoted, so the earnings-week words sit in the symbol cell. */
+describe('earnings-week cue at every width (v277 V277-49)', () => {
+  function mountAt(viewport: Viewport): HTMLElement {
+    installDialogPolyfill();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
+        provideHttpClientTesting(),
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        { provide: ViewportService, useValue: viewportStub(viewport) },
+        WatchlistStore,
+      ],
+    });
+    signInAs(role);
+    const fixture = TestBed.createComponent(Watchlist);
+    patchState(unprotected(TestBed.inject(WatchlistStore)), {
+      tickers: [
+        ticker({ symbol: 'AAPL', next_earnings_date: isoDay(new Date()) }),
+        ticker({ symbol: 'NVDA', next_earnings_date: isoDay(new Date(new Date().getFullYear() + 1, 0, 15)) }),
+      ],
+      loaded: true,
+    });
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const cued = (el: HTMLElement, rowSelector: string) =>
+    [...el.querySelectorAll(rowSelector)].map((row) => row.textContent!.split(EARNINGS_THIS_WEEK).length - 1);
+
+  it.each([
+    { device: 'a phone', viewport: 'xs' as const, rowSelector: 'li.compact-row' },
+    { device: 'a tablet', viewport: 'sm' as const, rowSelector: 'tbody tr.row' },
+  ])('says it in words on $device, on the earnings-week row only', ({ viewport, rowSelector }) => {
+    const el = mountAt(viewport);
+    expect(cued(el, rowSelector)).toEqual([1, 0]);
+    expect(el.querySelector(`${rowSelector} .earnings-cue`)!.textContent!.trim()).toBe(EARNINGS_THIS_WEEK);
+  });
+
+  it('says it once from md up, in the Next earnings cell only', () => {
+    const el = mountAt('md');
+    expect(cued(el, 'tbody tr.row')).toEqual([1, 0]);
+    expect(el.querySelector('.earnings-cue')).toBeNull();
+  });
+
+  it.each(['xs', 'sm', 'md'] as const)('explains it with a note that holds at %s', (viewport) => {
+    expect(mountAt(viewport).querySelector('.panel-note')!.textContent!.trim())
+      .toBe('A ticker that reports earnings this week is marked “Earnings this week” on its row.');
+  });
+});
+
 /* -- v85 R7-05 -- tag chips, search and freshness in the control bar -- */
 
 interface RenderOpts {
@@ -770,7 +825,7 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     const primary = mountPage().querySelector('sb-page [page-primary]')!;
     const panel = primary.querySelector('sb-panel[heading="Watchlist"]')!;
     expect(panel.querySelector('sb-data-table')).toBeTruthy();
-    expect(panel.textContent).toContain('A ticker that reports earnings this week says so in its Next earnings column.');
+    expect(panel.textContent).toContain('A ticker that reports earnings this week is marked “Earnings this week” on its row.');
   });
 
   it('puts Add tickers in the secondary grid, as one element, after the table', () => {

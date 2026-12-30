@@ -29,7 +29,9 @@ import { Field } from '../../ui/field';
 import { Freshness } from '../../ui/freshness';
 import { tablePerPage } from '../../ui/table-per-page';
 import { ColumnDef, DetailLink, EmptyState, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
+import { ViewportService } from '../../ui/breakpoints';
 import { date, num, pct, text } from '../../ui/format';
+import { isInline } from '../../ui/priority';
 import { Select, TextInput } from '../../ui/form-controls';
 import { Icon } from '../../ui/icon';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
@@ -313,9 +315,9 @@ export const WATCHLIST_OLD_PRINT_HINT =
             (retry)="store.load()"
           >
             <sb-panel heading="Watchlist" [flush]="true">
-              <!-- v277 §2.6: an earnings-week ticker reads "Earnings this week" in its Next earnings cell (earningsCell). -->
+              <!-- v277 §2.6: "Earnings this week" sits in the Next earnings cell (earningsCell), or under the symbol while that column is demoted. -->
               <p class="section-help panel-note">
-                A ticker that reports earnings this week says so in its Next earnings column.
+                A ticker that reports earnings this week is marked “Earnings this week” on its row.
               </p>
               <sb-data-table
                 [rows]="watchlistPage.visible()"
@@ -473,6 +475,10 @@ export const WATCHLIST_OLD_PRINT_HINT =
 
       <ng-template #symbolCell let-row>
         <sb-row-link [link]="['/watchlist', row.symbol]">{{ row.symbol }}</sb-row-link>
+        <!-- v277 §2.6: below md the Next earnings column is demoted, so the words sit here instead. -->
+        @if (earningsDemoted() && isWithinCurrentWeek(row.next_earnings_date)) {
+          <span class="earnings-cue">{{ earningsThisWeek }}</span>
+        }
       </ng-template>
 
       <!-- v85 D33/R7-04: the price and the bar date it was computed from, in
@@ -554,6 +560,14 @@ export class Watchlist {
   // `{{ foo(...) }}` against the component instance, never a module import.
   protected readonly num = num;
   protected readonly text = text;
+  protected readonly isWithinCurrentWeek = isWithinCurrentWeek;
+  protected readonly earningsThisWeek = EARNINGS_THIS_WEEK;
+  private readonly viewport = inject(ViewportService);
+  /** True where the Next earnings column is not inline (below its `inlineFrom`). */
+  protected readonly earningsDemoted = computed(() => !isInline(
+    WATCHLIST_COLUMNS.find((column) => column.key === 'next_earnings_date')!.inlineFrom,
+    this.viewport.viewport(),
+  ));
   /** Watchlist is an at-a-glance index: ten alphabetised symbols leave room
    * for each row's price and signal detail without making the first page a
    * scroll. A saved preference continues to win over this initial default. */
