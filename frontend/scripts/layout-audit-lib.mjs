@@ -819,17 +819,16 @@ export function motionMidFindings(raw, paused, caseId) {
   return found.map((f) => ({ ...f, selector: `${f.selector} [${caseId}]` }));
 }
 
-const OLD_PAGE = 'data-sb-audit-old';
-
-/** In the page, before an in-app navigation: mark what the router outlet shows. False when it shows nothing. */
+/** In the page, before an in-app navigation: mark what the router outlet shows. False when it shows nothing.
+ *  page.evaluate ships only the source, so the attribute is spelled out here and in routedPageGone. */
 export function markRoutedPage(doc = document) {
   const shown = doc.querySelector('router-outlet')?.nextElementSibling;
   if (!shown) return false;
-  shown.setAttribute(OLD_PAGE, '');
+  shown.setAttribute('data-sb-audit-old', '');
   return true;
 }
 
-/** In the page: the marked element left the document. The selector is spelled out so the function survives toString. */
+/** In the page: the marked element left the document. */
 export function routedPageGone(doc = document) {
   return doc.querySelector('[data-sb-audit-old]') === null;
 }

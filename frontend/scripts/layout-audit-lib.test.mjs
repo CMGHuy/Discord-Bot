@@ -767,6 +767,15 @@ describe('mid-transition: the new route is measured, never the page it was enter
     assert.equal(routedPageGone(doc), true);
   });
 
+  test('both page functions work from their source alone, as page.evaluate ships them', () => {
+    const shipped = (fn) => new Function(`return ${fn.toString()}`)();
+    const doc = fakeDoc();
+    assert.equal(shipped(markRoutedPage)(doc), true);
+    assert.equal(shipped(routedPageGone)(doc), false);
+    doc.rendered = { setAttribute: () => {} };
+    assert.equal(shipped(routedPageGone)(doc), true);
+  });
+
   test('nothing rendered beside the outlet cannot be marked', () => {
     assert.equal(markRoutedPage({ querySelector: () => null }), false);
     assert.equal(markRoutedPage({ querySelector: () => ({ nextElementSibling: null }) }), false);
