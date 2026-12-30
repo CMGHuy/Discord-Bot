@@ -358,7 +358,7 @@ git -c user.email=caominhgiahuy@gmail.com commit -m "refactor(v280): the monitor
 **Files:**
 - Modify: `swingbot/core/marketdata/shared/layer.py`, `swingbot/core/marketdata/shared/budget.py`, `swingbot/core/marketdata/shared/counters.py`, `swingbot/core/marketdata/shared/tape.py`
 - Modify: `swingbot/core/marketdata/providers/router.py`, `swingbot/core/marketdata/yf_safe.py`, `swingbot/core/marketdata/yf_backoff.py`, `swingbot/core/marketdata/async_mode.py`, `swingbot/core/marketdata/data_refresh.py`, `swingbot/core/marketdata/data_store.py`
-- Modify: `tests/marketdata_passthrough.py`, `tests/marketdata/test_shared_layer.py`, `tests/marketdata/test_shared_budget.py`, `tests/marketdata/test_shared_counters.py`, `tests/marketdata/test_yf_backoff.py`, `tests/marketdata/test_async_mode.py`, `tests/marketdata/test_router_shared_budget.py`, `tests/marketdata/test_provider_router.py`, `tests/marketdata/test_provider_router_robust.py`, `tests/marketdata/test_refresh_all_batched.py`, `tests/marketdata/test_metadata_layer.py`, `tests/scanning/test_delta_async.py`, `tests/scanning/test_fetch_async.py`, `tests/scanning/test_frames_async.py`, `tests/scanning/test_live_prices_async.py`, `tests/scanning/test_shadow_wiring.py`
+- Modify: `tests/marketdata_passthrough.py`, `tests/marketdata/test_shared_layer.py`, `tests/marketdata/test_shared_budget.py`, `tests/marketdata/test_shared_counters.py`, `tests/marketdata/test_yf_backoff.py`, `tests/marketdata/test_async_mode.py`, `tests/marketdata/test_router_shared_budget.py`, `tests/marketdata/test_provider_router.py`, `tests/marketdata/test_provider_router_robust.py`, `tests/marketdata/test_refresh_all_batched.py`, `tests/marketdata/test_metadata_layer.py`, `tests/scanning/test_delta_async.py`, `tests/scanning/test_fetch_async.py`, `tests/scanning/test_frames_async.py`, `tests/scanning/test_live_prices_async.py`, `tests/scanning/test_shadow_wiring.py`, `tests/test_config_v280_keys.py`
 
 **Interfaces:**
 - Consumes (V280-36): no bot caller tests the mode. Consumes (V280-34): `tests/marketdata_passthrough.py::install`.
@@ -422,7 +422,9 @@ Expected: FAIL on the new test (`'off' == 'on'`). V280-40 deletes its second lin
 
 Delete the `async_mode.reset_warned()` lines in `tests/scanning/test_delta_async.py`, `test_fetch_async.py`,
 `test_frames_async.py`, `test_live_prices_async.py` and `test_shadow_wiring.py` (V262-26 may have deleted the last file),
-and an `async_mode` import they alone used.
+and an `async_mode` import they alone used. `tests/test_config_v280_keys.py::test_the_async_default_runs_without_an_error`
+uses `reset_warned` and `async_mode.log`: rename it `test_the_async_default_is_the_mode_that_runs`, keep its `for` loop and
+`assert async_mode.effective_mode() == "on"` (out of the `with`), delete the rest, `caplog` and `import logging`.
 
 `tests/marketdata/test_provider_router.py`: after the `FakeProvider` class
 
@@ -576,7 +578,7 @@ python scripts/dev/testrun.py file tests/commands/test_stream_tape_parity.py
 python scripts/dev/testrun.py suite market-data
 for f in tests/scanning/test_delta_async.py tests/scanning/test_fetch_async.py tests/scanning/test_frames_async.py tests/scanning/test_live_prices_async.py tests/scanning/test_shadow_wiring.py; do [ -f $f ] && { python scripts/dev/testrun.py file $f || break; }; done
 python scripts/dev/testrun.py suite refresher
-python scripts/dev/testrun.py file tests/dev/test_audit_inventory.py
+python scripts/dev/testrun.py file tests/dev/test_audit_inventory.py && python scripts/dev/testrun.py file tests/test_config_v280_keys.py
 python scripts/dev/complexity_gate.py
 git status --short
 git grep -n "MARKETDATA_LAYER" -- swingbot/core/marketdata
@@ -594,7 +596,7 @@ the marker `real_marketdata_layer`; never a pin.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add swingbot/core/marketdata/shared/layer.py swingbot/core/marketdata/shared/budget.py swingbot/core/marketdata/shared/counters.py swingbot/core/marketdata/shared/tape.py swingbot/core/marketdata/providers/router.py swingbot/core/marketdata/yf_safe.py swingbot/core/marketdata/yf_backoff.py swingbot/core/marketdata/async_mode.py swingbot/core/marketdata/data_refresh.py swingbot/core/marketdata/data_store.py tests/marketdata_passthrough.py tests/marketdata tests/scanning/test_delta_async.py tests/scanning/test_fetch_async.py tests/scanning/test_frames_async.py tests/scanning/test_live_prices_async.py tests/scanning/test_shadow_wiring.py
+git add swingbot/core/marketdata/shared/layer.py swingbot/core/marketdata/shared/budget.py swingbot/core/marketdata/shared/counters.py swingbot/core/marketdata/shared/tape.py swingbot/core/marketdata/providers/router.py swingbot/core/marketdata/yf_safe.py swingbot/core/marketdata/yf_backoff.py swingbot/core/marketdata/async_mode.py swingbot/core/marketdata/data_refresh.py swingbot/core/marketdata/data_store.py tests/marketdata_passthrough.py tests/marketdata tests/scanning/test_delta_async.py tests/scanning/test_fetch_async.py tests/scanning/test_frames_async.py tests/scanning/test_live_prices_async.py tests/scanning/test_shadow_wiring.py tests/test_config_v280_keys.py
 git -c user.email=caominhgiahuy@gmail.com commit -m "refactor(v280): the market-data layer, budget and breaker are always shared (V280-37)"
 ```
 
