@@ -924,14 +924,12 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       />
     </sb-panel>
 
-    <!-- -- v256: row and tab motion; the mid-motion layout audit (V256-17)
-         clicks Add row here, so keep the ids and data-demo hooks. -------- -->
-    <sb-section-head [heading]="'Row and tab motion (v256)'" [level]="2" />
-    <sb-panel heading="Rows enter and leave -- spec v256 §1" id="motion-demo">
+    <!-- -- v277 §2.6: rows and tabs change in place; the ids stay for the demo's spec. -------- -->
+    <sb-section-head [heading]="'Rows and tabs (v277)'" [level]="2" />
+    <sb-panel heading="Rows appear and leave at once -- spec v277 §2.6" id="motion-demo">
       <p class="section-help">
-        A new row slides down under a brief mint tint; a removed row fades while
-        its height closes, so the rows below glide up. Under reduced motion the
-        rows appear and vanish at once and only the tint stays.
+        A new row appears on top and a removed row goes, at once: nothing slides, sweeps or folds.
+        The row's cue and the price flash say what changed.
       </p>
       <sb-control-row>
         <button sb-button variant="secondary" type="button" data-demo="add-row" (click)="addDemoRow()">Add row</button>
@@ -949,7 +947,6 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
         [columns]="tableColumns"
         [visible]="['ticker', 'pnl']"
         [rowKey]="rowKey"
-        [rowMotion]="true"
         [fillPage]="false"
       />
       <sb-tab-bar [tabs]="demoTabs" [active]="demoTab()" (activeChange)="demoTab.set($event)" />
@@ -1530,7 +1527,7 @@ export class Gallery {
     { key: 'pnl', header: 'P&L', value: (row) => row.pnl },
   ];
   protected readonly rowKey = (row: GalleryRow) => row.id;
-  /** v256 §1 motion demo: rows that enter on top and leave from the top. */
+  /** v277 §2.6 demo: rows that appear on top and leave from the top. */
   protected readonly demoRows = signal<GalleryRow[]>([
     { id: 'm1', ticker: 'AAPL', pnl: 42 },
     { id: 'm2', ticker: 'MSFT', pnl: -18 },
@@ -1542,7 +1539,7 @@ export class Gallery {
     this.demoAdded += 1;
     this.demoRows.update((rows) => [{ id: `m${3 + this.demoAdded}`, ticker, pnl: this.demoAdded * 5 }, ...rows]);
   }
-  /** The top row leaves; the last row stays, so every removal is a live change (Handoff 5). */
+  /** The top row leaves; the last row stays. */
   protected removeDemoRow(): void {
     this.demoRows.update((rows) => (rows.length > 1 ? rows.slice(1) : rows));
   }

@@ -119,7 +119,6 @@ export const TICKER_TRADES_CAP = 25;
           [columns]="columns()"
           [visible]="visible"
           [rowKey]="rowKey"
-          [rowMotion]="true"
           [loading]="trades.loading() && trades.empty()"
           [emptyState]="emptyState"
           [sort]="sort()"

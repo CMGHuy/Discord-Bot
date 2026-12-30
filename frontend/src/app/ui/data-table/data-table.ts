@@ -1,6 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  type AnimationCallbackEvent,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
@@ -13,7 +12,6 @@ import {
   linkedSignal,
   output,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -28,7 +26,6 @@ import { Drawer } from '../layout';
 import { EmptyStateComponent } from '../empty-state';
 import { Hint } from '../hint';
 import { Icon } from '../icon';
-import { MotionService } from '../motion/motion.service';
 import { PaginationComponent } from '../pagination';
 import { SelectionModel } from '../selection';
 import { SplitDetail, SplitHost } from '../split-host';
@@ -37,7 +34,6 @@ import { isInline } from '../priority';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { readTablePerPage, writeTablePerPage } from '../table-prefs';
 import { compactLines, drawerColumns, hasCompact } from './compact';
-import { EMPTY_ROW_DIFF, RowMotionDiff, playRowEnter, playRowLeave, rowMotionDiff } from './row-motion';
 import {
   ColumnDef,
   DetailLink,
@@ -62,13 +58,6 @@ export function overflowsX(box: { scrollWidth: number; clientWidth: number }): b
 
 /** ↑/↓ on a grid table (spec v254 §1.2); ←/→ stay the row's own. */
 const GRID_STEP: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 };
-
-/** Same keys in any order: a re-sort or a refresh of the same rows is not a change of set. */
-function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  const keys = new Set(a);
-  return b.every((key) => keys.has(key));
-}
 
 /**
  * The load-bearing table — spec `2026-08-08-v14-angular-workspaces-design.md`
@@ -140,8 +129,8 @@ function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
              render through #cellTemplate, the same template the drawer uses. -->
         <ul class="compact-list">
           @for (row of shownRows(); track rowKey()(row)) {
-            <li class="compact-row" [class]="rowClass()(row)" [sbAttention]="cueOf(row)" (animate.enter)="onRowEnter($event, row)" (animate.leave)="onRowLeave($event, row)">
-              <button type="button" class="compact-hit" [attr.aria-labelledby]="compactLabelledBy(row)" (click)="onCompactTap(row)">
+            <li class="compact-row" [class]="rowClass()(row)" [sbAttention]="cueOf(row)">
+<button type="button" class="compact-hit" [attr.aria-labelledby]="compactLabelledBy(row)" (click)="onCompactTap(row)">
                 @for (line of compactRow(); track line.name) {
                   <span [class]="line.name" [id]="compactLineId(row, line.name)" inert>
                     @for (col of line.columns; track col.key) {
@@ -208,8 +197,7 @@ function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
           @for (row of shownRows(); track rowKey()(row)) {
             <tr class="row" [class]="rowClass()(row)" [class.selected]="isSelected(row)" [sbAttention]="cueOf(row)"
                 [attr.id]="gridSelection() ? 'row-' + rowKey()(row) : null"
-                [attr.aria-selected]="gridSelection() ? isSelected(row) : null" (click)="activate(row, $event)"
-                (animate.enter)="onRowEnter($event, row)" (animate.leave)="onRowLeave($event, row)">
+                [attr.aria-selected]="gridSelection() ? isSelected(row) : null" (click)="activate(row, $event)">
               @if (hasDetail()) {
                 <td class="expander-cell detail-cell">
                   <button
@@ -238,7 +226,7 @@ function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
             </tr>
 
             @if (hasDetail() && isExpanded(row)) {
-              <tr class="expansion row-detail" (animate.enter)="onRowEnter($event, row)" (animate.leave)="onRowLeave($event, row, false)">
+              <tr class="expansion row-detail">
                 <td [attr.colspan]="colspan()">
                   <div class="expansion-view">
                     @for (col of demotedColumns(); track col.key) {
@@ -443,79 +431,6 @@ export class DataTable<T> {
     const start = (page.page - 1) * page.perPage;
     return rows.slice(start, start + page.perPage);
   });
-  /**
-   * v256 §1 list insert and remove, opt-in for tables whose rows change
-   * while the reader watches (positions, trades, risk, watchlist, ticker
-   * detail). Off by default: analytics and report tables change rows on a
-   * scope or tab change, which must stay still (index Handoff 5).
-   */
-  readonly rowMotion = input(false);
-  private readonly motion = inject(MotionService);
-  private readonly shownKeys = computed(
-    () => this.shownRows().map((row) => this.rowKey()(row)),
-    { equal: sameKeySet },
-  );
-  /** The keys that arrived and left since the previous set; live only when the two sets overlap. */
-  protected readonly rowDiff = linkedSignal<readonly string[], RowMotionDiff>({
-    source: this.shownKeys,
-    computation: (next, previous) => rowMotionDiff(previous?.source ?? [], next),
-  });
-  /**
-   * Leaving rows still folding; `fillerRows` holds that many slots back (index
-   * Handoff 8). A new live removal adds to the folds still running rather than
-   * replacing them; only rows that will fold count, so nothing is left owed.
-   */
-  protected readonly leavingCount = linkedSignal<RowMotionDiff, number>({
-    source: this.rowDiff,
-    computation: (diff, previous) => (previous?.value ?? 0) + untracked(() => this.foldingCount(diff)),
-  });
-  /** The entering keys already played for one diff: a recreated element (phone/desktop swap, a detail opened later) replays nothing (index Handoff 5). */
-  private played: { diff: RowMotionDiff; keys: Set<string> } = { diff: EMPTY_ROW_DIFF, keys: new Set() };
-
-  /**
-   * A row that arrived in a live change slides and tints once; enter never
-   * blocks. The diff is read before any gate: every render that creates or
-   * destroys a row reads it, so its `previous` is always the last rendered set.
-   */
-  protected onRowEnter(event: AnimationCallbackEvent, row: T): void {
-    const diff = this.rowDiff();
-    if (this.rowMotion() && this.firstPlay(diff, this.rowKey()(row))) playRowEnter(event.target);
-    event.animationComplete();
-  }
-
-  private firstPlay(diff: RowMotionDiff, key: string): boolean {
-    if (!diff.entering.has(key)) return false;
-    if (this.played.diff !== diff) this.played = { diff, keys: new Set() };
-    if (this.played.keys.has(key)) return false;
-    this.played.keys.add(key);
-    return true;
-  }
-
-  private foldingCount(diff: RowMotionDiff): number {
-    return diff.live && this.rowMotion() && this.motion.animate() ? diff.leaving.size : 0;
-  }
-
-  /** A row that left in a live change folds before Angular removes it; anything else goes at once. */
-  protected onRowLeave(event: AnimationCallbackEvent, row: T, counts = true): void {
-    // Count this diff now, under the gate of the removal: a lazy count read later (the OS
-    // setting flipped, pagination appeared) would owe folds for rows long gone.
-    this.leavingCount();
-    if (!this.leaveFolds(row)) {
-      event.animationComplete();
-      return;
-    }
-    playRowLeave(event.target as HTMLElement, true, () => {
-      event.animationComplete();
-      if (counts) this.leavingCount.update((n) => Math.max(0, n - 1));
-    });
-  }
-
-  private leaveFolds(row: T): boolean {
-    const diff = this.rowDiff();
-    if (!this.rowMotion() || !this.motion.animate()) return false;
-    return diff.live && diff.leaving.has(this.rowKey()(row));
-  }
-
   protected onPage(page: number): void {
     this.closeRowViews();
     if (this.clientPaging() === null) this.pageChange.emit(page);
@@ -950,8 +865,7 @@ export class DataTable<T> {
   protected readonly fillerRows = computed<number[]>(() => {
     const page = this.activePagination();
     if (!this.fillPage() || !page || page.perPage <= 0) return [];
-    const held = this.rowMotion() && this.motion.animate() ? this.leavingCount() : 0;
-    const missing = page.perPage - this.shownRows().length - held;
+    const missing = page.perPage - this.shownRows().length;
     return missing > 0 ? Array.from({ length: missing }, (_, i) => i) : [];
   });
 

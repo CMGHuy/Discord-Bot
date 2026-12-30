@@ -472,7 +472,6 @@ const PICKABLE_KEYS = tradeColumns().map((column) => column.key);
           [columns]="allColumns()"
           [visible]="visible()"
           [rowKey]="rowKey"
-          [rowMotion]="true"
           [sort]="store.sort()"
           [pagination]="store.pagination()"
           [expansion]="expansionTemplate()"

@@ -38,7 +38,6 @@ import { RouteTitleService } from '../../routing/route-title.service';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
-import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -892,11 +891,6 @@ describe('Watchlist toolbar field (v246 §A2)', () => {
     expect([...form.querySelectorAll('.sb-label')].map((n) => n.textContent!.trim())).toEqual(['Symbol', 'Tag']);
   });
 });
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describeRowMotionContract('Watchlist', () => ({
-  source: readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/watchlist.ts'), 'utf8'),
-}));
 
 describe('Watchlist filters summary (v277 §2.3)', () => {
   const host = (f: ComponentFixture<Watchlist>) => f.nativeElement as HTMLElement;

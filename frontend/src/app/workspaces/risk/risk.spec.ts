@@ -45,7 +45,6 @@ import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
-import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -1494,8 +1493,3 @@ describe('Risk for a viewer (v207)', () => {
     expect((chip.nativeElement as HTMLElement).querySelector('button')).toBeNull();
   });
 });
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describeRowMotionContract('Risk', () => ({
-  source: readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8'),
-}));

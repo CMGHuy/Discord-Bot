@@ -611,7 +611,6 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
         [columns]="columns()"
         [visible]="visible"
         [rowKey]="rowKey"
-        [rowMotion]="true"
         [sort]="sort()"
         [pagination]="exposurePage.pageSpec()"
         [showPerPage]="true"
