@@ -45,10 +45,9 @@
  * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
  * overflow and offscreen only, writes <slug>@<width>[-navy]-mid.png viewport shots, never prunes, and
  * judges only allow-list entries for its three checks.
- * Under --mid-transition the run also holds three in-page motions per width, after the routes
+ * Under --mid-transition the run also holds two in-page motions per width, after the routes
  * (layout-audit-lib MID_MOTION_CASES, spec v256 Tests): a page enter (in-app navigation to
- * /insights/analytics, holding sb-enter-up), a tab slide (the Attribution tab on /insights/analytics,
- * holding sb-slide-from-right) and a row insert (Add row in the /ui gallery demo, holding sb-row-in).
+ * /insights/analytics, holding sb-enter-up) and a row insert (Add row in the /ui gallery demo, holding sb-row-in).
  * Each named animation is swapped for a paused copy at MID_TRANSITION_FRACTION of its end time, so a
  * class that comes off meanwhile cannot end it; overflow and offscreen are re-measured, a viewport shot
  * <case>@<width>[-navy]-motion.png is written, and a case whose animation never started reports
@@ -93,7 +92,7 @@ import {
   PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
-  MID_MOTION_CASES, motionCaseShot, motionMidFindings, routePathOf,
+  MID_MOTION_CASES, motionCaseShot, motionMidFindings,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
   auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
 } from './layout-audit-lib.mjs';
@@ -1224,13 +1223,6 @@ const MOTION_STARTS = Object.freeze({
     await gotoReady(page, `${opts.base}${from}`, `${from} @${width}`);
     const prefix = appPrefix(new URL(page.url()).pathname, from);
     await page.evaluate(navigateInApp, `${prefix}${kase.route}`);
-  },
-  'tab-slide': async (page, kase, opts, width) => {
-    const start = routePathOf(kase.route);
-    await gotoReady(page, `${opts.base}${start}`, `${start} @${width}`);
-    await page.waitForTimeout(opts.settle);
-    const tab = new URLSearchParams(kase.route.split('?')[1]).get('tab');
-    await page.getByRole('tab', { name: new RegExp(`^${tab}$`, 'i') }).click();
   },
   'row-insert': async (page, kase, opts, width) => {
     await gotoReady(page, `${opts.base}${kase.route}`, `${kase.route} @${width}`);

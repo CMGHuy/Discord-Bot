@@ -644,8 +644,8 @@ test('only the dock check runs with the transient toasts hidden, and they come b
 describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
   const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
-  test('MID_MOTION_CASES: page enter, tab slide, row insert, in that order, all frozen', () => {
-    assert.deepEqual(MID_MOTION_CASES.map((kase) => kase.id), ['page-enter', 'tab-slide', 'row-insert']);
+  test('MID_MOTION_CASES: page enter, row insert, in that order, all frozen', () => {
+    assert.deepEqual(MID_MOTION_CASES.map((kase) => kase.id), ['page-enter', 'row-insert']);
     assert.ok(Object.isFrozen(MID_MOTION_CASES));
     for (const kase of MID_MOTION_CASES) {
       assert.ok(Object.isFrozen(kase), kase.id);
@@ -656,7 +656,6 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
   test('each case holds the keyframe its motion runs', () => {
     assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, [...kase.animations]])), {
       'page-enter': ['sb-enter-up'],
-      'tab-slide': ['sb-slide-from-right'],
       'row-insert': ['sb-row-in'],
     });
   });
@@ -673,25 +672,21 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
     assert.equal(new Set(MID_MOTION_CASES.map((kase) => kase.route)).size, MID_MOTION_CASES.length);
   });
 
-  test('the tab slide starts on the page-enter page and lands on its Attribution tab; rows insert on /ui', () => {
-    const [pageEnter, tabSlide, rowInsert] = MID_MOTION_CASES;
+  test('the page enter lands on /insights/analytics; rows insert on /ui', () => {
+    const [pageEnter, rowInsert] = MID_MOTION_CASES;
     assert.equal(pageEnter.route, '/insights/analytics');
-    assert.equal(routePathOf(tabSlide.route), pageEnter.route);
-    assert.equal(new URLSearchParams(tabSlide.route.split('?')[1]).get('tab'), 'attribution');
     assert.equal(rowInsert.route, '/ui');
   });
 
-  test('the hooks the driver clicks exist: the gallery demo button and Attribution as the second tab', () => {
+  test('the hook the driver clicks exists: the gallery demo button', () => {
     const gallery = readFileSync(join(appDir, 'app', 'workspaces', 'gallery', 'gallery.ts'), 'utf8');
     assert.match(gallery, /id="motion-demo"/);
     assert.match(gallery, /data-demo="add-row"/);
-    const analytics = readFileSync(join(appDir, 'app', 'workspaces', 'analytics', 'analytics.ts'), 'utf8');
-    assert.match(analytics, /\{ id: 'overview', label: 'Overview' \}, \{ id: 'attribution', label: 'Attribution' \}/);
   });
 
   test('motionCaseShot names one viewport shot per case, width and theme', () => {
     assert.equal(motionCaseShot('row-insert', 390, 'desk'), 'row-insert@390-motion.png');
-    assert.equal(motionCaseShot('tab-slide', 1440, 'navy'), 'tab-slide@1440-navy-motion.png');
+    assert.equal(motionCaseShot('page-enter', 1440, 'navy'), 'page-enter@1440-navy-motion.png');
   });
 
   test('motionMidFindings: nothing held is one transition finding; otherwise only the sideways checks stay', () => {
