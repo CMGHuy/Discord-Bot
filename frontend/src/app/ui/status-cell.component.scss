@@ -50,7 +50,8 @@
 }
 /* v277 §1.2: "delayed" is an age, muted like the other hints; its own hint explains it. */
 
-/* A card wraps the ladder cell; a row from 640px is one line (§2.4), the chip's reason included. */
+/* A card wraps the ladder cell; a row from 640px is one line (§2.4), the chip's reason included. A table beside the
+   live dock can be under 640px at a desktop width, so a row is told apart by the viewport too (V277-53b). */
 @container table (max-width: 639px) {
   .cell {
     flex-wrap: wrap;
@@ -59,6 +60,11 @@
 }
 @container table (min-width: 640px) {
   .cell.no-bar {
+    flex-wrap: nowrap;
+  }
+}
+@include tablet-up {
+  :host-context(tbody tr.row) .cell {
     flex-wrap: nowrap;
   }
 }

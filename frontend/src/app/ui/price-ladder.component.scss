@@ -89,3 +89,11 @@
     white-space: normal;
   }
 }
+
+/* A table row from 640px is one line (§2.4), even where its table is under 640px (V277-53b). */
+@include tablet-up {
+  :host-context(tbody tr.row) {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+}

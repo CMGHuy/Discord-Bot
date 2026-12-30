@@ -158,6 +158,13 @@ describe('sb-price-ladder in a browser (V277-35b fix round)', () => {
   });
 });
 
+describe('sb-price-ladder in a narrow table row (V277-53b)', () => {
+  it('keeps the bar and live R on one line in a row from 640, however narrow the table', () => {
+    expect(componentCss('app/ui/price-ladder.ts')).toMatch(
+      /@media \(min-width: 640px\) \{\s*:host-context\(tbody tr\.row\) \{[^}]*flex-wrap:\s*nowrap[^}]*white-space:\s*nowrap/);
+  });
+});
+
 describe('sb-price-ladder without its words (a table row)', () => {
   it('draws no words and still says them to a screen reader', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });

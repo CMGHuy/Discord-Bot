@@ -231,6 +231,11 @@ describe('status cell in a browser (V277-35b fix round)', () => {
     expect(css).toMatch(/@container table \(max-width: 639px\) \{\s*\.cell \{[^}]*flex-wrap:\s*wrap/);
   });
 
+  // V277-53b: a table at 1024 beside the live dock is under 640px, so the card's wrap reached its rows.
+  it('does not wrap the ladder cell in a table row from 640, however narrow the table', () => {
+    expect(css).toMatch(/@media \(min-width: 640px\) \{\s*:host-context\(tbody tr\.row\) \.cell \{[^}]*flex-wrap:\s*nowrap/);
+  });
+
   it('is one line in a row from 640, the chip and its reason included (§2.4)', () => {
     expect(css).toMatch(/@container table \(min-width: 640px\) \{\s*\.cell\.no-bar \{[^}]*flex-wrap:\s*nowrap/);
   });
