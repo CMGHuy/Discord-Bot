@@ -273,7 +273,7 @@ thead th:not(.expander-cell) {
 /* v277 §2.4: a table wider than its box scrolls inside .scroller at any width with the symbol pinned; the host
    carries .scrolls only while it overflows (data-table.ts `scrolls`). Opaque, so scrolled cells pass under it; a
    selected row's pinned cell layers the tint over it (the rule at the end of this file). No shadow here: the cue
-   edge (§2.6) is a box-shadow on the first cell. */
+   edge (§2.6) is a box-shadow on this cell. */
 :host(.scrolls) .pin {
   position: sticky;
   left: 0;

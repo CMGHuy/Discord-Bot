@@ -118,8 +118,8 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   replaced the page). It never runs with `--prune`. A new overlay adds its case to `MID_MOTION_CASES` in the same
   commit.
 - **Row cues are a steady edge plus words (v277 §2.6, correction 8).** A cued row draws a 3px inset edge on its
-  first cell (`--neg` for stop and gap, `--warn` for near and stale, `--accent` for the rest) and a worded label in
-  its ticker cell (`data-att-chip`): New, Filled, Target 1 hit, Target 2 hit, Stop hit, Gapped past stop (with its
+  ticker cell (`data-att-chip`, pinned while the table scrolls; a row without one takes it on its first cell;
+  `--neg` for stop and gap, `--warn` for near and stale, `--accent` for the rest) and a worded label in that cell: New, Filled, Target 1 hit, Target 2 hit, Stop hit, Gapped past stop (with its
   R), Expired, Near stop, Old price (with its age). The label is never hidden; on a phone card it is its own line.
   A selected row is an accent tint only, so a row can be selected and cued at once. Nothing dims, rings or haloes.
 - **An old price says so in words (v277 §2.4, correction 4).** One rule, `isOldPrice(ageS, staleS)` (`>=`, in
