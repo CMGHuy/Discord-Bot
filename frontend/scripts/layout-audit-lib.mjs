@@ -102,10 +102,11 @@ export const themeSuffix = (theme) => (theme === 'navy' ? '-navy' : '');
 /** Spec v253 Tests (Layout): the default run measures with every animation frozen at its end
  *  state and judges every check but `transition`. */
 export const FROZEN_CHECKS = Object.freeze(CHECKS.filter((check) => check !== 'transition'));
-/** `--mid-transition` re-measures only sideways overflow while the route cross-fade is paused, and
- *  reports `transition` when the in-app navigation reached its route with no view transition. */
+/** `--mid-transition` re-measures only sideways overflow: each route entered in-app and measured as it lands (no
+ *  route cross-fade since v277 §2.6), then each MID_MOTION_CASES overlay held half-way open; `transition` is a case
+ *  whose opening animation never started. */
 export const MID_TRANSITION_CHECKS = Object.freeze(['overflow', 'offscreen', 'transition']);
-/** Where the run pauses each ::view-transition-* animation: this share of its end time. */
+/** Where the run holds each case's opening animation: this share of its end time. */
 export const MID_TRANSITION_FRACTION = 0.5;
 export const runChecks = (midTransition) => (midTransition ? MID_TRANSITION_CHECKS : FROZEN_CHECKS);
 
@@ -125,10 +126,10 @@ export function freezeAction({ endTime, iterations } = {}) {
   return Number.isFinite(endTime) && Number.isFinite(iterations) ? 'finish' : 'cancel';
 }
 
-/** A mid-transition visit's findings: the sideways checks, or `transition` when nothing was paused. */
+/** A mid-transition visit's findings: the sideways checks. `paused` is how many animations the visit held; since
+ *  v277 §2.6 removed the route cross-fade, zero is no finding by itself (motionMidFindings judges the overlay cases). */
 export function midTransitionFindings(raw, paused) {
-  if (paused === 0) return [{ check: 'transition', selector: '::view-transition', text: '', detail: 'no view transition to pause' }];
-  return raw.filter((f) => f.check === 'overflow' || f.check === 'offscreen');
+  return paused >= 0 ? raw.filter((f) => f.check === 'overflow' || f.check === 'offscreen') : [];
 }
 
 export const defaultOutName = (theme, midTransition, session = 'admin') =>
@@ -791,11 +792,20 @@ export function slug(path) {
   return path.replace(/^\//, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/_$/, '') || 'root';
 }
 
-/** Spec v256 Tests (Layout): the in-page motions `--mid-transition` also holds half-way, after the
- *  route cross-fades. `route` is where the held frame is measured (a ROUTES path, so an allow-list
- *  entry validates); `animations` are the CSS animation names held. Empty from v277 §2.6 (V277-46b)
- *  until V277-51 re-points it at the motions that survive. */
-export const MID_MOTION_CASES = Object.freeze([]);
+/** Spec v277 §2.6 (correction 6): the overlays `--mid-transition` holds half-way open, each only at the widths where
+ *  it exists. `route` is where the held frame is measured (a ROUTES path, so an allow-list entry validates; cases may
+ *  share one), `open` the selector the driver clicks (its first visible match), `animations` the CSS animation names
+ *  held (any one counts: the drawer rises as a sheet below 640), `minWidth`/`maxWidth` the inclusive width range. */
+export const MID_MOTION_CASES = Object.freeze([
+  Object.freeze({ id: 'drawer', route: '/ui', open: 'button[data-demo="drawer"]', animations: Object.freeze(['sb-drawer-in', 'sb-sheet-in']), minWidth: 0, maxWidth: Infinity }),
+  Object.freeze({ id: 'sheet', route: '/dashboard', open: 'sb-phone-tab-bar button.tab.more', animations: Object.freeze(['sb-sheet-in']), minWidth: 0, maxWidth: 639 }),
+  Object.freeze({ id: 'popover', route: '/trades', open: 'sb-toolbar sb-select button.select-trigger', animations: Object.freeze(['sb-pop-in']), minWidth: 1024, maxWidth: Infinity }),
+  Object.freeze({ id: 'dialog', route: '/ui', open: 'button[data-demo="killswitch"]', animations: Object.freeze(['sb-pop-in']), minWidth: 0, maxWidth: Infinity }),
+  Object.freeze({ id: 'toast', route: '/ui', open: 'button[data-demo="toast"]', animations: Object.freeze(['sb-pop-in']), minWidth: 0, maxWidth: Infinity }),
+]);
+
+/** The cases that run at `width`: the More sheet exists only on a phone, the listbox popover only from 1024. */
+export const motionCasesAt = (width) => MID_MOTION_CASES.filter((kase) => width >= kase.minWidth && width <= kase.maxWidth);
 
 /** A motion case's viewport shot: `<case>@<width>[-navy]-motion.png`. */
 export const motionCaseShot = (caseId, width, theme) => `${caseId}@${width}${themeSuffix(theme)}-motion.png`;

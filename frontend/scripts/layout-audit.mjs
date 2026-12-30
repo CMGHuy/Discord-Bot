@@ -29,8 +29,7 @@
  *   profile-menu  at widths below 640 the profile menu, opened from sb-profile-menu .avatar, must sit
  *              inside the viewport and its Theme row show two segments at least 44px wide (spec v225).
  *              Never allowed.
- *   transition  (--mid-transition only) an in-app navigation that reached its route with no view
- *              transition to pause (spec v253 Tests).
+ *   transition  (--mid-transition only) an overlay case whose opening animation never started (spec v277 §2.6).
  *   open       (--open detail,dialog) each OPEN_PROBES route opens a row detail or the gallery
  *              confirm and is judged for sideways scroll, 44px targets and, from 1024px, the live
  *              column's fold (spec v254 Tests). Never allowed.
@@ -41,16 +40,13 @@
  * The dock check alone runs with sb-toast-host hidden (phone toasts cover the live strip it taps);
  * every other check, the frozen measure and its screenshot include any toasts.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
- * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route),
- * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
- * overflow and offscreen only, writes <slug>@<width>[-navy]-mid.png viewport shots, never prunes, and
- * judges only allow-list entries for its three checks.
- * Under --mid-transition the run also holds every in-page motion MID_MOTION_CASES lists, per width, after the routes
- * (none from v277 §2.6 until V277-51 re-points the list).
- * Each named animation is swapped for a paused copy at MID_TRANSITION_FRACTION of its end time, so a
- * class that comes off meanwhile cannot end it; overflow and offscreen are re-measured, a viewport shot
- * <case>@<width>[-navy]-motion.png is written, and a case whose animation never started reports
- * `transition`.
+ * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route) and measures
+ * overflow and offscreen as it lands (no route cross-fade since v277 §2.6), writes <slug>@<width>[-navy]-mid.png
+ * viewport shots, never prunes, and judges only allow-list entries for its three checks. It then opens each overlay
+ * MID_MOTION_CASES lists for that width (layout-audit-lib motionCasesAt: the drawer and the confirm dialog from the
+ * /ui gallery, the phone More sheet below 640, the Trades listbox popover from 1024, a gallery toast), swaps its
+ * opening animation for a paused copy at MID_TRANSITION_FRACTION of its end time, re-measures overflow and offscreen,
+ * writes <case>@<width>[-navy]-motion.png, and reports `transition` when the animation never started.
  * A finding the allow-list names (with a reason and a date) passes; anything
  * else makes the exit code 1. Entries nothing matches any more print as STALE;
  * --prune removes them (only on a run at 390, 768 and 1440).
@@ -91,7 +87,7 @@ import {
   PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
-  MID_MOTION_CASES, motionCaseShot, motionMidFindings,
+  MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
   auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
 } from './layout-audit-lib.mjs';
@@ -1023,13 +1019,12 @@ async function withContext(width, opts, fn) {
     headless: true, viewport: { width, height: 900 }, deviceScaleFactor: 1,
     serviceWorkers: 'block', // the app's ngsw would serve the profile's cached build, not the one under test
     hasTouch: width <= TOUCH_MAX_WIDTH, isMobile: width < 640,
-    reducedMotion: 'no-preference', // under OS reduced motion the route cross-fade is dropped (V253-10)
+    reducedMotion: 'no-preference', // --mid-transition holds the overlays' opening motion; reduced motion would make it a fade
   });
   // Seed the theme on every document before any page script (the persistent profile may hold the other value).
   await context.addInitScript(([key, value]) => {
     try { localStorage.setItem(key, value); } catch { /* blocked storage: the check below reports it */ }
   }, [THEME_KEY, opts.theme]);
-  if (opts.midTransition) await context.addInitScript(catchViewTransitions);
   try {
     return await fn(context.pages()[0] ?? (await context.newPage()));
   } finally {
@@ -1051,17 +1046,6 @@ async function screenshot(page, file, width) {
   await page.setViewportSize({ width, height: 900 });
 }
 
-/** Init script (mid-transition run): remember the last view transition Angular's router starts. */
-function catchViewTransitions() {
-  const start = Document.prototype.startViewTransition;
-  if (!start) return;
-  Document.prototype.startViewTransition = function startAndKeep(...args) {
-    const transition = start.apply(this, args);
-    window.__sbAuditVt = transition;
-    return transition;
-  };
-}
-
 /** Frozen run: every animation at its end state (layout-audit-lib freezeAction decides). */
 function freezeAnimations(actionSrc) {
   const action = new Function(`return ${actionSrc}`)();
@@ -1078,38 +1062,13 @@ function freezeAnimations(actionSrc) {
   return animations.length;
 }
 
-/** Mid-transition run: pause the cross-fade at `fraction` of each pseudo-element animation. 0 = none ran. */
-async function pauseViewTransition(fraction) {
-  const transition = window.__sbAuditVt;
-  if (!transition) return 0;
-  try {
-    await transition.ready; // a skipped transition rejects ready
-  } catch {
-    return 0;
-  }
-  const parts = document.getAnimations()
-    .filter((animation) => String(animation.effect?.pseudoElement ?? '').startsWith('::view-transition'));
-  for (const animation of parts) {
-    const end = animation.effect.getComputedTiming().endTime;
-    animation.pause();
-    if (Number.isFinite(end)) animation.currentTime = end * fraction;
-  }
-  return parts.length;
-}
-
-function resumeViewTransition() {
-  document.getAnimations().forEach((animation) => animation.play());
-  return window.__sbAuditVt?.finished.catch(() => null) ?? null;
-}
-
-/** Angular's router follows popstate, so this is an in-app navigation (the cross-fade runs). */
+/** Angular's router follows popstate, so this is an in-app navigation (no full page load). */
 function navigateInApp(target) {
-  window.__sbAuditVt = null;
   history.pushState(null, '', target);
   dispatchEvent(new PopStateEvent('popstate', { state: null }));
 }
 
-/** Mid-transition run, v256 cases: wait up to `frames` frames for the CSS animations named in `names`,
+/** Mid-transition run, overlay cases: wait up to `frames` frames for the CSS animations named in `names`,
  *  then swap each for a paused script copy at `fraction` of its end time. A CSS animation is cancelled
  *  when its rule stops matching (a transient class removed at animationend),
  *  paused or not; a script copy is not. Returns how many were held. */
@@ -1183,25 +1142,22 @@ async function auditFrozen(page, entry, width, opts, limits) {
   return found;
 }
 
-/** --mid-transition run: enter `route` in-app from another path and measure with the cross-fade paused. */
+/** --mid-transition run: enter `route` in-app from another path and measure as it lands (v277 §2.6: no cross-fade). */
 async function auditMid(page, entry, width, opts, limits) {
   const route = routeOf(entry);
   const from = transitionFrom(route);
-  await page.goto(`${opts.base}${from}`, { waitUntil: 'load' });
-  await page.waitForFunction(ready, null, { timeout: 30_000 })
-    .catch(() => console.error(`still loading after 30s: ${from} @${width}`));
+  await gotoReady(page, `${opts.base}${from}`, `${from} @${width}`);
   const prefix = appPrefix(new URL(page.url()).pathname, from);
   await page.evaluate(navigateInApp, `${prefix}${resolveRoute(route, opts.ids)}`);
-  await page.waitForFunction(() => window.__sbAuditVt, null, { timeout: 15_000 }).catch(() => null);
-  const paused = await page.evaluate(pauseViewTransition, MID_TRANSITION_FRACTION);
+  await page.waitForFunction(ready, null, { timeout: 30_000 })
+    .catch(() => console.error(`still loading after 30s: ${route} @${width}`));
   const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
   await page.screenshot({ path: join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}-mid.png`) });
-  await page.evaluate(resumeViewTransition);
-  console.error(`${route} @${width}: paused ${paused} view-transition animation(s), ${raw.length} raw finding(s)`);
-  return midTransitionFindings(raw, paused);
+  console.error(`${route} @${width}: landed in-app, ${raw.length} raw finding(s)`);
+  return midTransitionFindings(raw, 0);
 }
 
-/** How long a v256 case waits for its animations to start: about one second of frames. */
+/** How long an overlay case waits for its animations to start: about one second of frames. */
 const MOTION_WAIT_FRAMES = 60;
 
 /** Holds every CSS animation named in `names` at `fraction` of its end time; resolves to how many. */
@@ -1215,10 +1171,17 @@ async function gotoReady(page, url, label) {
     .catch(() => console.error(`still loading after 30s: ${label}`));
 }
 
-/** How each in-page case sets its motion going: none until V277-51 (v277 §2.6). */
-const MOTION_STARTS = Object.freeze({});
+/** Opens one overlay case: load its route, let it settle, press the first visible match of its opener. */
+async function openOverlay(page, kase, opts, width) {
+  await gotoReady(page, `${opts.base}${kase.route}`, `${kase.route} @${width}`);
+  await page.waitForTimeout(opts.settle);
+  await page.locator(`${kase.open} >> visible=true`).first().click();
+}
 
-/** One v256 case at one width: start it, hold it half-way, measure sideways overflow, shoot, release. */
+/** How each case sets its motion going (v277 §2.6): every overlay opens the same way. */
+const MOTION_STARTS = Object.freeze(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, openOverlay])));
+
+/** One overlay case at one width: start it, hold it half-way, measure sideways overflow, shoot, release. */
 async function auditMotionMid(page, kase, width, opts, limits) {
   await MOTION_STARTS[kase.id](page, kase, opts, width);
   const paused = await pauseCssAnimations(page, kase.animations, MID_TRANSITION_FRACTION);
@@ -1231,7 +1194,7 @@ async function auditMotionMid(page, kase, width, opts, limits) {
 
 async function auditMotionCases(page, width, opts, limits) {
   const findings = [];
-  for (const kase of MID_MOTION_CASES) {
+  for (const kase of motionCasesAt(width)) {
     const found = await auditMotionMid(page, kase, width, opts, limits);
     findings.push(...found.map((f) => ({ route: kase.route, width, ...f })));
   }

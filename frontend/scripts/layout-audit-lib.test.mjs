@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
-  MID_MOTION_CASES, motionCaseShot, motionMidFindings,
+  MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings,
   AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
   removeTempProfile,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
@@ -543,23 +543,22 @@ test('freezeAction: finite animations finish, infinite or unknown ones are cance
   assert.equal(freezeAction({}), 'cancel');
 });
 
-test('midTransitionFindings: no paused animation is a transition finding; otherwise only sideways checks stay', () => {
+test('midTransitionFindings: only the sideways checks stay; nothing paused is no finding by itself (v277 §2.6)', () => {
   const raw = [finding({ check: 'overflow', selector: 'document' }), finding({ check: 'tap' }), finding({ check: 'offscreen' }), finding({ check: 'clipped' })];
   assert.deepEqual(midTransitionFindings(raw, 3).map((f) => f.check), ['overflow', 'offscreen']);
-  assert.deepEqual(midTransitionFindings(raw, 0),
-    [{ check: 'transition', selector: '::view-transition', text: '', detail: 'no view transition to pause' }]);
+  assert.deepEqual(midTransitionFindings(raw, 0).map((f) => f.check), ['overflow', 'offscreen']);
   assert.deepEqual(midTransitionFindings([], 2), []);
 });
 
 test('inScope: a run judges only the entries for the checks it ran', () => {
   assert.equal(inScope(entry({ check: 'tap' }), [390], MID_TRANSITION_CHECKS), false);
   assert.equal(inScope(entry({ check: 'offscreen' }), [390], MID_TRANSITION_CHECKS), true);
-  assert.equal(inScope(entry({ check: 'transition', selector: '::view-transition' }), [390], FROZEN_CHECKS), false);
+  assert.equal(inScope(entry({ check: 'transition', selector: 'in-page animation' }), [390], FROZEN_CHECKS), false);
   assert.equal(inScope(entry({ check: 'tap' }), [390]), true);
 });
 
 test('validateAllow accepts a transition entry; defaultOutName keeps the runs apart', () => {
-  assert.doesNotThrow(() => validateAllow([entry({ check: 'transition', selector: '::view-transition' })], TODAY));
+  assert.doesNotThrow(() => validateAllow([entry({ check: 'transition', selector: 'in-page animation' })], TODAY));
   assert.equal(defaultOutName('desk', false), 'swingbot-layout-audit');
   assert.equal(defaultOutName('navy', false), 'swingbot-layout-audit-navy');
   assert.equal(defaultOutName('desk', true), 'swingbot-layout-audit-mid');
@@ -640,17 +639,29 @@ test('only the dock check runs with the transient toasts hidden, and they come b
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
-// v256 mid-motion cases (spec v256 Tests, Layout; index Handoff 12; part 4 header).
-describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
+// v277 §2.6 correction 6: drawer, sheet, popover, dialog and toast, each held half-way open where it exists.
+describe('mid-motion cases: the overlays that open (spec v277 §2.6, correction 6)', () => {
   const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
-  test('MID_MOTION_CASES: empty and frozen until the surviving motions are re-pointed (v277 §2.6)', () => {
-    assert.deepEqual([...MID_MOTION_CASES], []);
+  test('MID_MOTION_CASES: drawer, sheet, popover, dialog, toast, in that order, all frozen', () => {
+    assert.deepEqual(MID_MOTION_CASES.map((kase) => kase.id), ['drawer', 'sheet', 'popover', 'dialog', 'toast']);
     assert.ok(Object.isFrozen(MID_MOTION_CASES));
+    for (const kase of MID_MOTION_CASES) {
+      assert.ok(Object.isFrozen(kase), kase.id);
+      assert.ok(Object.isFrozen(kase.animations), kase.id);
+      assert.equal(typeof kase.open, 'string', kase.id);
+      assert.ok(kase.minWidth <= kase.maxWidth, kase.id);
+    }
   });
 
-  test('each case holds the keyframe its motion runs', () => {
-    assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, [...kase.animations]])), {});
+  test('each case holds its overlay\'s opening keyframe; the drawer rises as a sheet below 640', () => {
+    assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, [...kase.animations]])), {
+      drawer: ['sb-drawer-in', 'sb-sheet-in'],
+      sheet: ['sb-sheet-in'],
+      popover: ['sb-pop-in'],
+      dialog: ['sb-pop-in'],
+      toast: ['sb-pop-in'],
+    });
   });
 
   test('every held animation is a keyframe defined in styles/_motion.scss', () => {
@@ -660,9 +671,28 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
     }
   });
 
-  test('every case is measured on a distinct ROUTES path, so allow-list entries validate', () => {
+  test('every case is measured on a ROUTES path, so allow-list entries validate', () => {
     for (const kase of MID_MOTION_CASES) assert.ok(ROUTES.includes(kase.route), kase.route);
-    assert.equal(new Set(MID_MOTION_CASES.map((kase) => kase.route)).size, MID_MOTION_CASES.length);
+    assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, kase.route])), {
+      drawer: '/ui', sheet: '/dashboard', popover: '/trades', dialog: '/ui', toast: '/ui',
+    });
+  });
+
+  test('motionCasesAt: the sheet below 640, the popover from 1024, the rest at every audited width', () => {
+    const at = (width) => motionCasesAt(width).map((kase) => kase.id);
+    assert.deepEqual(at(390), ['drawer', 'sheet', 'dialog', 'toast']);
+    assert.deepEqual(at(639), ['drawer', 'sheet', 'dialog', 'toast']);
+    assert.deepEqual(at(768), ['drawer', 'dialog', 'toast']);
+    assert.deepEqual(at(1023), ['drawer', 'dialog', 'toast']);
+    assert.deepEqual(at(1024), ['drawer', 'popover', 'dialog', 'toast']);
+    assert.deepEqual(at(1440), ['drawer', 'popover', 'dialog', 'toast']);
+  });
+
+  test('the driver opens every case, and no view transition is left to catch', () => {
+    const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+    assert.doesNotMatch(src, /startViewTransition|__sbAuditVt|view-transition/);
+    assert.match(src, /MOTION_STARTS = Object\.freeze\(Object\.fromEntries\(MID_MOTION_CASES\.map/);
+    assert.match(src, /for \(const kase of motionCasesAt\(width\)\)/);
   });
 
   test('motionCaseShot names one viewport shot per case, width and theme', () => {
