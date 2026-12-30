@@ -77,7 +77,7 @@ export class EdgeTab {
   readonly liveLossKey = (row: LiveLossRow) => liveLossLabel(row);
   readonly liveLossEmpty: EmptyState = {
     title: 'No live loss watch rows yet',
-    hint: 'The analytics snapshot predates this table; a snapshot older than an hour is rebuilt on the next request.',
+    reason: 'A row appears for each strategy registry entry once the analytics snapshot is rebuilt with this table.',
   };
   readonly countsLine = computed(() => liveLossCountsLine(this.store.liveLossCounts()));
 
@@ -90,6 +90,7 @@ export class EdgeTab {
   readonly driftKey = (row: DriftRow) => row.strategy;
   readonly driftEmpty: EmptyState = {
     title: 'No drift rows',
+    reason: 'A row appears once the strategy registry holds a validated strategy.',
     hint: 'badge_drift reports only validated registry rows.',
   };
 }

@@ -18,6 +18,7 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { ROW_ENTER_MS } from './row-motion';
 import { compactKeys, drawerKeys, openRowDrawer } from './testing/reachability';
 import { componentCss, ruleBody } from '../testing/component-css';
+import { allSources, stripComments } from '../testing/all-sources';
 import { styleRules } from '../testing/style-rules';
 import type { Browser, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -401,7 +402,7 @@ describe('DataTable', () => {
   });
 
   it('shows the empty state only once there is nothing and nothing is loading', () => {
-    host.emptyState.set({ title: 'No trades match this filter', hint: 'Clear the filters' });
+    host.emptyState.set({ title: 'No trades match this filter', reason: 'Trades appear here once one matches.', hint: 'Clear the filters' });
     host.rows.set([]);
     host.loading.set(true);
     fixture.detectChanges();
@@ -412,6 +413,32 @@ describe('DataTable', () => {
     fixture.detectChanges();
     expect(el().querySelector('.empty-title')!.textContent).toContain('No trades match');
     expect(el().querySelector('.empty-hint')!.textContent).toContain('Clear the filters');
+    expect(el().querySelector('.empty-reason')!.textContent).toContain('Trades appear here once one matches.');
+  });
+
+  it('v277 §2.5: every workspace that gives a table an empty state says when rows will appear', () => {
+    const callers = allSources().filter(({ name, source }) =>
+      name.startsWith('app/workspaces/') && name.endsWith('.ts') && /\[emptyState\]=/.test(stripComments(source)));
+    expect(callers.map(({ name }) => name).sort()).toEqual([
+      'app/workspaces/analytics/tabs/benchmark.ts',
+      'app/workspaces/analytics/tabs/edge.ts',
+      'app/workspaces/cancels/cancels-table.ts',
+      'app/workspaces/dashboard/positions-table.ts',
+      'app/workspaces/research/research.ts',
+      'app/workspaces/risk/risk.ts',
+      'app/workspaces/system/events-tab.ts',
+      'app/workspaces/system/users-tab.ts',
+      'app/workspaces/watchlist/ticker-detail.ts',
+      'app/workspaces/watchlist/watchlist.ts',
+    ]);
+    for (const { name, source } of callers) {
+      expect(stripComments(source), name).toMatch(/\breason:\s*'[^']{12,}'/);
+    }
+  });
+
+  it('v277 §2.5: renders the reason the caller gives, with no fallback', () => {
+    expect(readFileSync(join(process.cwd(), 'src/app/ui/data-table/data-table.ts'), 'utf8'))
+      .toContain('<sb-empty-state [title]="state.title" [hint]="state.hint" [reason]="state.reason" />');
   });
 
   it('shows no empty state when the caller did not supply one', () => {

@@ -317,7 +317,7 @@ export function beatLine(p: AnalyticsBenchmark): string {
   <sb-panel-header title="Daily comparison" [n]="p.range.sessions_n"
     hint="Newest first. Beat?: this session's return was higher, not evidence of edge. A row covering several sessions compares the same span on both sides; a missing bot session shows —." />
   <sb-data-table [rows]="p.daily" [columns]="dailyCols()" [visible]="dailyShown()" [rowKey]="dailyKey"
-    clientPaging="analytics.benchmark.daily" [emptyState]="{ title: 'No sessions in this range' }" />
+    clientPaging="analytics.benchmark.daily" [emptyState]="{ title: 'No sessions in this range', reason: 'A session appears here after it closes, from the first day the paper book was recorded.' }" />
   @if (p.daily_has_more) {
     <button sb-button type="button" class="more" [disabled]="store.benchmarkLoadingMore()" (click)="store.loadMoreBenchmarkDaily()">Load older sessions</button>
   }

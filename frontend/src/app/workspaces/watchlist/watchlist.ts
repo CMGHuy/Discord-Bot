@@ -28,7 +28,7 @@ import { FilterChip, FilterChips } from '../../ui/filter-bar';
 import { Field } from '../../ui/field';
 import { Freshness } from '../../ui/freshness';
 import { tablePerPage } from '../../ui/table-per-page';
-import { ColumnDef, DetailLink, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
+import { ColumnDef, DetailLink, EmptyState, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
 import { date, num, pct, text } from '../../ui/format';
 import { Select, TextInput } from '../../ui/form-controls';
 import { Icon } from '../../ui/icon';
@@ -726,9 +726,10 @@ export class Watchlist {
 
   protected readonly rowKey = (row: Ticker) => row.symbol;
 
-  protected readonly emptyState = {
-    title: 'Nothing on the watchlist',
-    hint: 'Add a symbol above and the scanner will start covering it.',
+  protected readonly emptyState: EmptyState = {
+    title: 'No tickers match',
+    reason: 'Rows appear here once a watchlist symbol matches the search and tag filter.',
+    hint: 'Clear the search or choose All.',
   };
 
   private readonly tapeCell =

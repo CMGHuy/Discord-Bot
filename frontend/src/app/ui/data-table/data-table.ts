@@ -284,7 +284,7 @@ function sameKeySet(a: readonly string[], b: readonly string[]): boolean {
       }
 
       @if (showEmptyState(); as state) {
-        <sb-empty-state [title]="state.title" [hint]="state.hint" [reason]="state.reason ?? ''" />
+        <sb-empty-state [title]="state.title" [hint]="state.hint" [reason]="state.reason" />
       }
 
       <!-- v195 correction 7: one pager per table, at the bottom only. -->

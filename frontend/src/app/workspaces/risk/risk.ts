@@ -19,7 +19,7 @@ import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { DataTable } from '../../ui/data-table/data-table';
 import { Icon } from '../../ui/icon';
 import { createClientPage } from '../../ui/data-table/client-page';
-import { ColumnDef, DetailLink, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
+import { ColumnDef, DetailLink, EmptyState, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
 import { Flash } from '../../ui/flash';
 import { ABSENT, MINUS, amount, dateTime, money, num, riskPct, share, shareCount, signed, text } from '../../ui/format';
 import { Hint } from '../../ui/hint';
@@ -897,8 +897,9 @@ export class Risk {
 
   protected readonly rowKey = (row: RiskPosition) => row.trade_id;
 
-  protected readonly emptyState = {
+  protected readonly emptyState: EmptyState = {
     title: 'No open positions',
+    reason: 'A position appears here once a plan’s entry fills.',
     hint: 'Nothing is at risk right now.',
   };
 

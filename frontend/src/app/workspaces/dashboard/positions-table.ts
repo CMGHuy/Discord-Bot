@@ -41,11 +41,11 @@ export const POSITION_TABS: (Tab & { status: string; scoped: boolean })[] = [
 const POSITION_TAB_ORDER: readonly string[] = POSITION_TABS.map((tab) => tab.id);
 
 const EMPTY_STATES: Record<string, EmptyState> = {
-  ACTIVE: { title: 'No active positions', hint: 'They appear here once a plan’s entry fills.' },
-  PENDING: { title: 'No pending plans', hint: 'They appear here once a plan is posted, waiting for its entry trigger.' },
-  PARTIAL: { title: 'No partial positions', hint: 'They appear here once TP1 hits and part of the position closes.' },
-  CLOSED: { title: 'No closed trades', hint: 'They appear here once a position’s target or stop closes it out.' },
-  CANCELLED: { title: 'No cancelled plans', hint: 'A plan lands here if it expires or is invalidated before filling.' },
+  ACTIVE: { title: 'No active positions', reason: 'They appear here once a plan’s entry fills.' },
+  PENDING: { title: 'No pending plans', reason: 'They appear here once a plan is posted, waiting for its entry trigger.' },
+  PARTIAL: { title: 'No partial positions', reason: 'They appear here once TP1 hits and part of the position closes.' },
+  CLOSED: { title: 'No closed trades', reason: 'A position appears here once it closes today.' },
+  CANCELLED: { title: 'No cancelled plans', reason: 'A plan appears here once it is cancelled today.' },
 };
 
 /**

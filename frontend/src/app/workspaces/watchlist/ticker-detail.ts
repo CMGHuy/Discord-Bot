@@ -24,7 +24,7 @@ import { CHART_RANGES, ChartRange, ChartToolbar, rangeKeyFor, windowFor } from '
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { DataTable } from '../../ui/data-table/data-table';
 import { createClientPage } from '../../ui/data-table/client-page';
-import { ColumnDef, DetailLink, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
+import { ColumnDef, DetailLink, EmptyState, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
 import { elapsedHours, held, num, pct } from '../../ui/format';
 import { CLOCK } from '../../ui/clock';
 import { tablePerPage } from '../../ui/table-per-page';
@@ -193,9 +193,9 @@ export class TickerDetail {
    *  one. Same key Trades and the Dashboard use. */
   protected readonly rowKey = (row: TradeRow) => `${row.id}:${row.leg_index}`;
 
-  protected readonly emptyState = {
+  protected readonly emptyState: EmptyState = {
     title: 'No trades on this ticker',
-    hint: 'It is being scanned; nothing has qualified yet.',
+    reason: 'A trade appears here once a scan posts a plan for this ticker.',
   };
 
   private readonly tickerCell =
