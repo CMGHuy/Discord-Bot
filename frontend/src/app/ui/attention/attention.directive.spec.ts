@@ -101,6 +101,7 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
     expect(svc.offscreen().size).toBe(0);
     render((h) => h.cues.set([null]));
     render((h) => h.cues.set([cue('stop', 'p1')]));
+    FakeIO.last.emit(false);
     expect(svc.offscreen().size).toBe(0);
   });
 
