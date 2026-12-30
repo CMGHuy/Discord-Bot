@@ -222,7 +222,8 @@ Read the `docs/claude/` file:
   `node frontend/scripts/layout-audit.mjs --base http://localhost:1234` must (`--theme desk`; `--theme navy` too for a colour change)
   exit 0, public: also `--session anonymous|viewer` (allow-list entries need reason and date; never `hint`,
   `rail-label`, `dock`). A change that adds motion also runs it with
-  `--mid-transition` (route cross-fade and in-page motion held half-way).
+  `--mid-transition` (each route as it lands, each overlay held half-way open). Motion: only the 17 §2.6 keyframes;
+  row cues are a 3px edge plus words; an old price reads "Old price, <age>" with the warning glyph.
   UI: `shots --clip <css selector>`, one page per task.
 
 ## Skills: the same ones Claude uses

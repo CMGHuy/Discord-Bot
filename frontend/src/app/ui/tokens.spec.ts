@@ -235,7 +235,7 @@ function workspaceSources(): { name: string; source: string }[] {
   return out;
 }
 
-const CONTROLS = /sb-button|sb-select|sb-text-input|sb-checkbox|sb-filter-bar/;
+const CONTROLS = /sb-button|sb-select|sb-text-input|sb-checkbox/;
 
 /**
  * Rows that align by hand and are RIGHT to.

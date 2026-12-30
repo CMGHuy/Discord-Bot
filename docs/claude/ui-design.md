@@ -101,18 +101,32 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   with `--prune` removes them. A route or tab added to the app is added to
   `ROUTES` in `frontend/scripts/layout-audit-lib.mjs` in the same commit. It
   is not in CI (spec v179 §6a.6).
-- **Motion is audited while it moves (v253, v256).** The default audit run
-  freezes every animation at its end state before it measures. A change that
-  adds or changes motion (a transition, a keyframe, an enter or leave
-  animation) also runs
-  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234 --widths 390,820,1023,1024,1440 --mid-transition`:
-  it enters every route in-app with the route cross-fade paused half-way, then
-  holds three in-page motions half-way (`MID_MOTION_CASES` in
-  `layout-audit-lib.mjs`: a page enter on `/insights/analytics`, a tab slide to
-  its Attribution tab, a row insert in the `/ui` gallery demo) and judges only
-  `overflow`, `offscreen` and `transition` (nothing was there to pause). It runs
-  in desk only and never with `--prune`. A new in-page motion that could
-  widen a page adds its case to `MID_MOTION_CASES` in the same commit.
+- **Motion is the §2.6 list, audited while it moves (v253, v277).** Seventeen keyframes exist and no others
+  (`motion-home.spec.ts` "no keyframe outside the §2.6 list", `KEYFRAMES` in `motion-css.spec.ts`): a changed
+  price's tint (`--dur-flash`, 900ms); something the user opened, drawer, sheet, popover, dialog or toast
+  (`--dur-overlay`, 200ms, `--ease-out`, no spring); a chart drawing once on its first load (`--dur-draw`, 700ms);
+  hover and press colour (`--dur-ui`, 120ms); work in progress (spinner, route load bar, scan bar); the Dashboard
+  tape. Nothing counts up, slides, staggers, shimmers, pulses, blinks or scales on press, and a route change swaps
+  the page at once. A live state is told by colour and words, never by a blink. Hold-to-confirm reads `--dur-hold`
+  (1200ms). A new motion changes the spec first, then both lists. The default audit run freezes every animation at
+  its end state before it measures. A change that adds or changes motion also runs
+  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234 --widths 390,768,1023,1024,1440 --mid-transition`
+  in both themes (`--theme desk|navy`): it enters every route in-app and measures it as it lands, then holds each
+  overlay half-way open (`MID_MOTION_CASES` in `layout-audit-lib.mjs`, filtered by `motionCasesAt(width)`: the `/ui`
+  drawer, confirm dialog and toast, the phone More sheet below 640, the Trades listbox popover from 1024) and judges
+  only `overflow`, `offscreen` and `transition` (an overlay whose opening never started, or a route that never
+  replaced the page). It never runs with `--prune`. A new overlay adds its case to `MID_MOTION_CASES` in the same
+  commit.
+- **Row cues are a steady edge plus words (v277 §2.6, correction 8).** A cued row draws a 3px inset edge on its
+  first cell (`--neg` for stop and gap, `--warn` for near and stale, `--accent` for the rest) and a worded label in
+  its ticker cell (`data-att-chip`): New, Filled, Target 1 hit, Target 2 hit, Stop hit, Gapped past stop (with its
+  R), Expired, Near stop, Old price (with its age). The label is never hidden; on a phone card it is its own line.
+  A selected row is an accent tint only, so a row can be selected and cued at once. Nothing dims, rings or haloes.
+- **An old price says so in words (v277 §2.4, correction 4).** One rule, `isOldPrice(ageS, staleS)` (`>=`, in
+  `ui/attention/attention.ts`), serves the price cell and the stale cue: an old price in any session shows the
+  warning glyph and "Old price, <age>"; a fresh price outside the regular session shows a muted age; a closed market
+  or pause keeps "… · last trade <age>"; only a `prev_close` price reads "prev close". A new `--warn` reader joins
+  `warn-readers.spec.ts` `KEEP` with its glyph and words in the same commit.
 
 ## UI tasks (v199)
 

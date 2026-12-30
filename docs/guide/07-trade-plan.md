@@ -2,7 +2,7 @@
 title: Building the trade plan
 slug: trade-plan
 order: 7
-reviewed_for: 2.26.0
+reviewed_for: 2.26.2
 sources:
   - swingbot/core/planning/builders.py:build_confluence_plan
   - swingbot/core/planning/builders.py:build_strategy_plan
@@ -178,7 +178,9 @@ Most plans end in one of these [plan states](/guide/glossary#plan-states). A lim
 
 A plan whose TP1 share is the whole position closes in full at TP1; every other plan keeps a runner after it.
 
-On the admin pages a plan that fills, reaches a target, hits its stop, gaps through it or expires keeps a short coloured label (FILLED, TP1, TP2, STOP, GAP with the R it closed at, EXPIRED) until you open the plan; a stop or a gap is also read out at once to a screen reader. An open position within a quarter of its risk of the stop shows NEAR while that holds. Which plans you have opened is remembered by this browser only, so a phone and a desktop each keep their own list. The pages also move a little: a fade between pages, a sweep while a table loads, three short pulses on a new mark. Phones now animate too, unless the device's own reduce-motion setting is on; then the movement stops, and fades and colour changes stay.
+On the admin pages a plan that fills, reaches a target, hits its stop, gaps through it or expires keeps a short label in words beside its ticker (Filled, Target 1 hit, Target 2 hit, Stop hit, Gapped past stop with the R it closed at, Expired) and a coloured edge on its row until you open the plan; a stop or a gap is also read out at once to a screen reader. An open position within a quarter of its risk of the stop shows Near stop while that holds, and a price that has stopped updating shows Old price with its age. Which plans you have opened is remembered by this browser only, so a phone and a desktop each keep their own list. The pages move only where movement tells you something: a changed price tints for under a second, a panel you open fades or slides in, a chart draws once when it first loads, and progress bars run while work is under way. Nothing blinks or pulses; a live state is shown by its colour and its words. With the device's reduce-motion setting on, the movement stops and the colour changes stay.
+
+An open position's stop-to-target bar marks a price past either end with an end cap. The words for it (Past stop, Past target, Stop moved, or Trailing, no target) are not printed in the table: a screen reader reads them, and the row's detail and drawer show them.
 
 <details><summary>Under the hood</summary>
 
