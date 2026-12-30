@@ -120,3 +120,43 @@ describe('no route cross-fade (v277 §2.6)', () => {
     expect(config).toContain("withRouterConfig({ onSameUrlNavigation: 'reload' })");
   });
 });
+
+/* Spec v277 §2.6 (corrections 6, 7, 10): the seventeen motions that carry information. A keyframe outside this list
+ * needs the spec changed first, then this set and motion-css.spec.ts's KEYFRAMES. */
+const SECTION_2_6 = new Set([
+  'sb-flash-up', 'sb-flash-down',
+  'sb-fade-in', 'sb-fade-out', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
+  'sb-draw-inset', 'sb-draw-circle', 'sb-canvas-reveal',
+  'sb-spin', 'sb-load-bar', 'sb-scan-sweep', 'sb-scan-strip-in',
+  'sb-tape-slide',
+]);
+/** Angular's `animate.enter="…"` / `animate.leave="…"` name a class that runs the keyframe of the same name. */
+const ANIMATE_CLASS = /animate\.(?:enter|leave)="([\w-]+)"/g;
+
+describe('no keyframe outside the §2.6 list (v277)', () => {
+  const files = sourceFiles();
+
+  it('declares exactly the seventeen, each once', () => {
+    const home = files.find(({ name }) => name === KEYFRAME_HOME)!;
+    const declared = [...uncomment(home.source).matchAll(KEYFRAME_DECL)].map(([, name]) => name);
+    expect(SECTION_2_6.size).toBe(17);
+    expect(declared).toHaveLength(17);
+    expect([...declared].sort()).toEqual([...SECTION_2_6].sort());
+  });
+
+  it('runs no animation outside the list, in any stylesheet or template', () => {
+    const outside = files.flatMap(({ name, source }) =>
+      [...uncomment(source).matchAll(ANIMATION_REF)]
+        .map(([, ref]) => ref)
+        .filter((ref) => !NOT_A_NAME.has(ref) && !SECTION_2_6.has(ref))
+        .map((ref) => `${name}: ${ref}`),
+    );
+    expect(outside).toEqual([]);
+  });
+
+  it('enters and leaves with §2.6 keyframes only', () => {
+    const used = files.flatMap(({ name, source }) => [...source.matchAll(ANIMATE_CLASS)].map(([, cls]) => `${name}: ${cls}`));
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((entry) => !SECTION_2_6.has(entry.split(': ')[1]))).toEqual([]);
+  });
+});

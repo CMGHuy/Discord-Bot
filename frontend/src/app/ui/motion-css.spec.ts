@@ -81,19 +81,22 @@ function keyframeList(css: string): [string, string][] {
   ]);
 }
 
+/** Spec v277 §2.6: the seventeen keyframes left, grouped by the motion they serve (motion-home.spec.ts gates the same set). */
 const KEYFRAMES = [
-  // moved (v168 §2, amendment 7)
-  'sb-spin', 'sb-scan-sweep',
-  'sb-scan-strip-in', 'sb-flash-up', 'sb-flash-down', 'sb-tape-slide',
-  // new (v168 §3), less the route entrance and the ambient drift (v195 §1.2)
-  'sb-fade-in', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
-  'sb-fade-out', 'sb-draw-inset', 'sb-draw-circle',
-  // v253 §3: the top load bar (v277 §2.5 removed the skeleton shimmer)
-  'sb-load-bar',
-  // new (v255 §4)
-  'sb-canvas-reveal',
+  // a changed price
+  'sb-flash-up', 'sb-flash-down',
+  // something the user opened: drawer, sheet, popover, dialog, toast
+  'sb-fade-in', 'sb-fade-out', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
+  // a chart draws once
+  'sb-draw-inset', 'sb-draw-circle', 'sb-canvas-reveal',
+  // work in progress: spinner, route load bar, scan bar
+  'sb-spin', 'sb-load-bar', 'sb-scan-sweep', 'sb-scan-strip-in',
+  // the Dashboard tape
+  'sb-tape-slide',
 ];
-const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in'));
+/** Moved as they were (v168 §2): the flash paints background and colour, the scan sweep moves margin-left. */
+const PAINTING = ['sb-flash-up', 'sb-flash-down', 'sb-scan-sweep'];
+const COMPOSITED_KEYFRAMES = KEYFRAMES.filter((name) => !PAINTING.includes(name));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
 const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial', '.sb-draw-in-canvas'];
@@ -105,8 +108,10 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
     expect(STYLES).not.toMatch(/@import\b/);
   });
 
-  it('defines every keyframe exactly once, and no others', () => {
+  it('defines exactly the seventeen §2.6 keyframes, each once (v277)', () => {
     const names = keyframeList(MOTION).map(([name]) => name);
+    expect(KEYFRAMES).toHaveLength(17);
+    expect(new Set(names).size).toBe(names.length);
     expect([...names].sort()).toEqual([...KEYFRAMES].sort());
   });
 
@@ -133,9 +138,9 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
     expect(MOTION).not.toContain('--motion-scale');
   });
 
-  it('animates only compositor-friendly properties in the new keyframes', () => {
+  it('animates only compositor-friendly properties in every keyframe but the flash and the scan sweep', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
-    for (const name of NEW_KEYFRAMES) {
+    for (const name of COMPOSITED_KEYFRAMES) {
       const properties = [...body[name].matchAll(/([\w-]+)\s*:/g)].map(([, property]) => property);
       expect(properties.length, name).toBeGreaterThan(0);
       expect(properties.filter((property) => !COMPOSITOR.has(property)), name).toEqual([]);

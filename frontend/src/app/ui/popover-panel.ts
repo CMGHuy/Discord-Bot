@@ -49,6 +49,8 @@ export function placeBelow(
  * on the overlay surface (`.elev-overlay`, which also gives danger-quiet its
  * overlay rule, release-2 part 1). Without the Popover API it is a
  * `position: fixed` box hidden while closed, as sb-hint's fallback is.
+ * It opens like the dialog (`sb-pop-in`, v277 §2.6): each show leaves `display: none`, which restarts the
+ * animation; under OS reduced motion _motion.scss turns it into a plain fade.
  *
  * It only places and reports: `dismissed` says why it should close (route
  * change, a pointer-down outside it and its anchor, Escape inside it) and
@@ -59,7 +61,7 @@ export function placeBelow(
 @Directive({
   selector: '[sbPopoverPanel]',
   host: {
-    class: 'elev-overlay',
+    class: 'elev-overlay sb-pop-in',
     '[style.position]': '"fixed"',
     '[style.inset]': '"auto"',
     '[style.margin]': '"0"',

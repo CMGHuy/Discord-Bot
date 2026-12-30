@@ -95,6 +95,11 @@ describe('PopoverPanel (v277 §2.2)', () => {
     expect(panel().hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
   });
 
+  it('opens like the dialog: sb-pop-in, a §2.6 keyframe over --dur-overlay (v277 §2.6)', () => {
+    expect(panel().classList).toContain('sb-pop-in');
+    expect(panel().classList).toContain('elev-overlay');
+  });
+
   it('shows the panel while open is true and hides it when it turns false', () => {
     setOpen(true);
     expect(panel().hasAttribute(POPOVER_OPEN_ATTR)).toBe(true);
