@@ -10,7 +10,7 @@ import type {
   UTCTimestamp,
 } from 'lightweight-charts';
 
-import { token, tokenPx } from '../chart-theme';
+import { TICK_FALLBACK_PX, token, tokenPx } from '../chart-theme';
 import { stackLabels } from '../fill-markers';
 
 /**
@@ -120,7 +120,7 @@ class MarkerRenderer implements IPrimitivePaneRenderer {
     const labelY = this.labelY(series, y);
     target.useMediaCoordinateSpace(({ context }) => {
       context.save();
-      context.font = `${tokenPx('--text-micro', 11)}px ${token('--font-sans') || 'sans-serif'}`;
+      context.font = `${tokenPx('--text-micro', TICK_FALLBACK_PX)}px ${token('--font-sans') || 'sans-serif'}`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       if (this.spec.outline) {

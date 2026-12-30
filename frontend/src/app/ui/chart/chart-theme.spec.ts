@@ -11,7 +11,7 @@ import { resolveTokenIn } from '../testing/theme-tokens';
 import { CHART_CHROME } from './chart-frame';
 import {
   SVG_CHART_TOKENS, TICK_FALLBACK_PX, applyChartTheme, chartOptions, chartPalette, pctFormat, priceFormat,
-  rFormat, themedToken, tokenPx,
+  rFormat, themedToken, tokenPx, chartFontFamily,
 } from './chart-theme';
 
 // The real-chart tests below create a lightweight-charts instance; fancy-canvas needs matchMedia.
@@ -314,7 +314,30 @@ describe('applyChartTheme (v246 §A3)', () => {
   });
 });
 
-describe('SVG_CHART_TOKENS (v246 §A3)', () => {
+describe('the axis face (v277 §3.3)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sets the axis figures in the mono face, resolved, on every themed chart', () => {
+    expect(chartFontFamily()).toBe(resolveToken('--font-mono'));
+    expect(chartFontFamily()).not.toContain('var(');
+    expect(chartOptions(chartPalette()).layout?.fontFamily).toBe(chartFontFamily());
+    const { chart, applied } = recordingChart();
+    applyChartTheme(chart);
+    expect(applied[0].layout?.fontFamily).toBe(chartFontFamily());
+  });
+
+  it('falls back to the generic mono face, never the library default, when the token is missing', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      return { getPropertyValue: (name: string) => (name === '--font-mono' ? '' : style.getPropertyValue(name)) } as CSSStyleDeclaration;
+    });
+    expect(chartFontFamily()).toBe('monospace');
+  });
+});
+
+describe('SVG_CHART_TOKENS (v246 §A3)',() => {
   it('names real tokens, mapped from the spec (Handoff 3)', () => {
     expect(SVG_CHART_TOKENS.line).toBe('--accent');
     expect(SVG_CHART_TOKENS.pos).toBe('--pos');

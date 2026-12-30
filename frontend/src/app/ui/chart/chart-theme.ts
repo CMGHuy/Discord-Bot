@@ -142,6 +142,13 @@ export function chartPalette(): ChartPalette {
  *  (spec v277 §1.3), so a fallback never paints below the type scale. */
 export const TICK_FALLBACK_PX = 12.5;
 
+/** The axis figures' face (v277 §3.3, correction 15): `--font-mono` resolved to its family list,
+ *  because a canvas takes no `var()`. The generic face when the token is missing, never the
+ *  library's own default. */
+export function chartFontFamily(): string {
+  return themedToken('--font-mono') || 'monospace';
+}
+
 /** Chart chrome shared with the other three charts (v54 D5,
  *  `chart-frame.ts`'s `CHART_CHROME`): grid lines in `CHART_CHROME.grid`, the
  *  same hairline the tables use, so the chart recedes into the page rather
@@ -161,6 +168,7 @@ export function chartOptions(palette: ChartPalette): DeepPartial<ChartOptions> {
       background: { color: palette.surface },
       textColor: palette.textMuted,
       fontSize: tokenPx(CHART_CHROME.tickSize, TICK_FALLBACK_PX),
+      fontFamily: chartFontFamily(),
       attributionLogo: false,
       // v5 draws the pane separators itself; left at the library's defaults
       // they are a mid-grey from its own theme, which is the one part of the

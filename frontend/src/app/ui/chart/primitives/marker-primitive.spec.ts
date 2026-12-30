@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { TICK_FALLBACK_PX } from '../chart-theme';
 import { MarkerPrimitive, MarkerSpec } from './marker-primitive';
 
 /* v255 §1.2: fill text, drawn in media space (CSS px) like LegendPrimitive. */
@@ -43,7 +44,12 @@ describe('MarkerPrimitive text (v255)', () => {
     expect(context.fillText).toHaveBeenCalledWith('BUY 100.00', 40, 66);
   });
 
-  it('honours a label offset (stacked or below the bar)', () => {
+  it('writes the label at the micro floor when the token cannot be resolved (v277 §3.3)', () => {
+    const { context } = setup({ ...SPEC, text: 'BUY 100.00' });
+    expect(context.font).toMatch(new RegExp(`^${TICK_FALLBACK_PX}px `));
+  });
+
+  it('honours a label offset (stacked or below the bar)',() => {
     const { context } = setup({ ...SPEC, text: 'EXIT +1.1R', labelOffsetPx: 20 });
     expect(context.fillText).toHaveBeenCalledWith('EXIT +1.1R', 40, 100);
   });
