@@ -5,6 +5,10 @@ import { ConnectionState } from '../../stores/connection.store';
 import { ABSENT, amount, timeInZone } from '../../ui/format';
 import { STALE_AFTER_SEC } from '../../ui/freshness';
 import { scanAge } from '../freshness-chip';
+import { PHASE_WORDS, phaseOf } from '../../ui/attention/phase-words';
+
+/** v277 §3.2: the phase words live in ui/ (no ui/ file imports shell/); they are reached through here. */
+export { PHASE_WORDS, phaseOf };
 
 /**
  * Live state, worded once -- v203 (spec v202 §3, §4, §6). The edge tab, the
@@ -188,25 +192,78 @@ interface StatusRule {
 
 const fixed = (kind: FixedKind) => (): StatusWords => STATUS_WORDS[kind];
 
+/** 'Correction · Stress' -> 'Correction'; 'BEAR' -> 'Bear': the regime's own word, sentence case (correction 6). */
+export function trendWord(label: string): string {
+  const first = label.split('·')[0].trim();
+  return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+}
+
+/** The phase the status reads: the shell passes phaseOf(status); null reads as phaseOf(null). */
+const phaseNow = (i: StatusInput): MarketPhase => i.phase ?? phaseOf(null);
+
+/** Intraday Down is a state only during a trading session (correction 6); closed and pause are not one. */
+const IN_SESSION: ReadonlySet<MarketPhase> = new Set<MarketPhase>(['premarket', 'regular', 'afterhours', 'overnight']);
+
+function phaseEntry(phase: MarketPhase): StatusEntry {
+  return { kind: 'phase', rank: 9, banner: false, ...PHASE_WORDS[phase] };
+}
+
 /** The scans are stale (the 900 s rule) or the stream is degraded: one rank-6 state (correction 4). */
 const dataStale = (i: StatusInput): boolean => i.streamState === 'degraded'
   || scanStale({ botAlive: i.botAlive, lastSuccess: i.lastSuccess, now: new Date(i.now), sessionActive: i.sessionActive });
 
-/** Worst first. Rank 1 holds two kinds that never apply together, as does rank 7. */
+/** Worst first. Ranks 1, 7 and 8 each hold two kinds; the phase applies always and comes last. */
 const STATUS_RULES: readonly StatusRule[] = [
   { kind: 'killswitch-engaged', rank: 1, banner: true, applies: (i) => i.killswitch === 'engaged', words: fixed('killswitch-engaged') },
   { kind: 'killswitch-unknown', rank: 1, banner: true, applies: (i) => i.killswitch === 'unknown', words: fixed('killswitch-unknown') },
   { kind: 'bot-down', rank: 2, banner: true, applies: (i) => i.botAlive === false, words: fixed('bot-down') },
   { kind: 'disconnected', rank: 3, banner: true, applies: (i) => i.streamState === 'dead', words: fixed('disconnected') },
+  { kind: 'shock', rank: 4, banner: true, applies: (i) => i.shock?.label === 'SHOCK', words: fixed('shock') },
+  { kind: 'paused', rank: 5, banner: true, applies: (i) => i.pricesPaused, words: fixed('paused') },
   { kind: 'stale', rank: 6, banner: false, applies: dataStale, words: fixed('stale') },
   { kind: 'over-cap', rank: 7, banner: false, applies: (i) => heatTone(i.utilisationPct) === 'over', words: fixed('over-cap') },
   { kind: 'near-cap', rank: 7, banner: false, applies: (i) => heatTone(i.utilisationPct) === 'near', words: fixed('near-cap') },
+  {
+    kind: 'trend', rank: 8, banner: false, applies: (i) => i.regime !== null,
+    words: (i) => { const word = trendWord(i.regime!.label); return { label: word, short: word }; },
+  },
+  {
+    kind: 'intraday', rank: 8, banner: false,
+    applies: (i) => i.intraday?.label === 'Down' && IN_SESSION.has(phaseNow(i)), words: fixed('intraday'),
+  },
+  { kind: 'phase', rank: 9, banner: false, applies: () => true, words: (i) => PHASE_WORDS[phaseNow(i)] },
 ];
 
 /** Every state that applies, worst first (spec v277 §3.2). */
 export function statusEntries(i: StatusInput): StatusEntry[] {
   return STATUS_RULES.filter((rule) => rule.applies(i))
     .map(({ kind, rank, banner, words }) => ({ kind, rank, banner, ...words(i) }));
+}
+
+export interface StatusSummary {
+  top: StatusEntry;
+  /** The other states ranked 1-8; the phase is never counted. */
+  more: number;
+  /** The top state's words, plus ' +n' when n > 0. */
+  label: string;
+  short: string;
+  /** 'Status: ' and every full label, the phase included. */
+  accessibleName: string;
+  /** The top state is the killswitch (rank 1): announced assertively. */
+  killswitch: boolean;
+}
+
+/** One label for the button, worst first, so one state never hides another (spec v277 §3.2).
+ *  statusEntries always ends with the phase; an empty list reads as phaseOf(null). */
+export function statusSummary(entries: readonly StatusEntry[]): StatusSummary {
+  const all = entries.length ? entries : [phaseEntry(phaseOf(null))];
+  const top = all[0];
+  const more = all.slice(1).filter((e) => e.rank <= 8).length;
+  const plus = more > 0 ? ` +${more}` : '';
+  return {
+    top, more, label: `${top.label}${plus}`, short: `${top.short}${plus}`,
+    accessibleName: `Status: ${all.map((e) => e.label).join(', ')}`, killswitch: top.rank === 1,
+  };
 }
 
 /** The status menu's killswitch row (spec v277 §3.2). */
