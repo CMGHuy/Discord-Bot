@@ -8,7 +8,6 @@ import { LiveValuesStore } from '../../stores/live-values.store';
 import { TradesStore } from '../../stores/trades.store';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { expectSameFromMemory, goldenProviders, respondWith } from '../../testing/page-memory-golden';
-import { AttentionService } from '../../ui/attention/attention.service';
 import { Trades } from './trades';
 
 const KEY = '/trades?page=1';
@@ -29,9 +28,6 @@ describe('Trades from page memory renders identically (v249 § 1)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse('2026-11-26T15:00:00Z'));
-    // The halo plays once per page load, so only the fresh visit could carry it: an
-    // animation, not the page. The resting attention classes are still compared.
-    vi.spyOn(AttentionService.prototype, 'requestHalo').mockImplementation(() => undefined);
     TestBed.configureTestingModule({ providers: goldenProviders() });
   });
   afterEach(() => {

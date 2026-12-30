@@ -5,10 +5,6 @@ export type AttentionKind = 'new' | 'filled' | 'tp1' | 'tp2' | 'stop' | 'gap' | 
 export const ATTENTION_KINDS: readonly AttentionKind[] = ['new', 'filled', 'tp1', 'tp2', 'stop', 'gap', 'expired', 'near', 'stale'];
 /** Last until the row is opened (D2); near and stale last while their condition holds. */
 export const PERSISTENT_KINDS: ReadonlySet<AttentionKind> = new Set<AttentionKind>(ATTENTION_KINDS.slice(0, 7));
-/** Spec §2.2: the halo slot order. */
-export const ATTENTION_PRIORITY: Readonly<Record<AttentionKind, number>> = {
-  stop: 5, gap: 5, tp1: 4, tp2: 4, filled: 3, expired: 2, new: 1, near: 0, stale: 0,
-};
 /** D3: no cue is colour only. v277 §2.6: the label is worded, never in capitals, and keeps its figure. */
 export const CUE_LABEL: Readonly<Record<AttentionKind, string>> = {
   new: 'New', filled: 'Filled', tp1: 'Target 1 hit', tp2: 'Target 2 hit', stop: 'Stop hit',

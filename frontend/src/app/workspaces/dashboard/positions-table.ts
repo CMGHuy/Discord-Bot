@@ -223,7 +223,7 @@ export class PositionsTable {
 
     // Handoff 16: on a first run each query's first answer is history. A
     // component effect runs before this view's template, so seeded rows never
-    // draw, halo or speak.
+    // draw or speak.
     effect(() => {
       if (this.otherTab() || this.trades.empty()) return;
       const rows = this.trades.rows();

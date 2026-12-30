@@ -758,7 +758,7 @@ export class Trades {
   /** Handoff 35: the count's scope is the element holding the table. */
   protected readonly tableScope = computed<Element | null>(() => this.tableBody()?.nativeElement ?? null);
   /** Handoff 16: on a first run each query's first answer is history. A component effect runs
-   *  before this view's template, so seeded rows never draw, halo or speak. */
+   *  before this view's template, so seeded rows never draw or speak. */
   private readonly seedFirstLoad = effect(() => {
     if (this.store.empty()) return;
     const rows = this.store.rows();

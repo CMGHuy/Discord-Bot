@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { MarketPhase, MarketStatus, TradeRow } from '../../api/models';
 import {
-  ATTENTION_KINDS, ATTENTION_PRIORITY, CUE_LABEL, PERSISTENT_KINDS,eventCue, formatR, isGapStop, isOldPrice, marketClosed,
+  ATTENTION_KINDS, CUE_LABEL,PERSISTENT_KINDS,eventCue, formatR, isGapStop, isOldPrice, marketClosed,
   nearStopCue, oldPriceLabel, realisedR, rowCue, seenKey, staleCue, stalePrice, staleThresholdS,
 } from './attention';
 
@@ -24,11 +24,9 @@ const near = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => nearStopCu
 const stale = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => staleCue(row(o), s, NOW, 15);
 
 describe('the vocabulary (spec v253 §2.1, §2.2)', () => {
-  it('names nine kinds, seven persistent, ranked stop = gap > tp1 = tp2 > filled > expired > new', () => {
+  it('names nine kinds, seven persistent', () => {
     expect(ATTENTION_KINDS).toEqual(['new', 'filled', 'tp1', 'tp2', 'stop', 'gap', 'expired', 'near', 'stale']);
     expect([...PERSISTENT_KINDS]).toEqual(ATTENTION_KINDS.slice(0, 7));
-    const p = ATTENTION_PRIORITY;
-    expect([p.stop, p.gap, p.tp1, p.tp2, p.filled, p.expired, p.new, p.near, p.stale]).toEqual([5, 5, 4, 4, 3, 2, 1, 0, 0]);
     expect(seenKey({ kind: 'stop', id: 'p1' })).toBe('stop:p1');
   });
 

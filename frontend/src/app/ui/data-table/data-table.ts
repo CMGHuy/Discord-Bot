@@ -354,7 +354,7 @@ export class DataTable<T> {
    *  no-op when unset, so the three other call sites are unaffected. */
   readonly rowClass = input<(row: T) => string | null>(() => null);
 
-  /** v253 §2: a row's attention cue (ring, chip, halo), or null. Opening a row
+  /** v253 §2, v277 §2.6: a row's attention cue (its edge and label), or null. Opening a row
    *  here -- a click, a card tap, the row drawer -- marks its cue seen. */
   readonly rowAttention = input<((row: T) => AttentionCue | null) | null>(null);
   private readonly attention = inject(AttentionService);

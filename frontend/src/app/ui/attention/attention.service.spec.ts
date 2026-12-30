@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -110,6 +113,22 @@ describe('AttentionService off-screen registry (spec §2.2)', () => {
     svc.setOffscreen('stop:b', null);
     expect(svc.offscreenIn(scope)).toBe(0);
     expect(() => svc.jumpTo(scope)).not.toThrow();
+  });
+});
+
+describe('AttentionService noticed rows (v277 §2.6)', () => {
+  it('remembers, for this page load, that the row of a cue has been on screen; a gap and its stop share it', () => {
+    const svc = service(memory([]));
+    expect(svc.hasNoticed(cue('stop'))).toBe(false);
+    svc.notice('stop:p1');
+    expect([svc.hasNoticed(cue('stop')), svc.hasNoticed(cue('gap')), svc.hasNoticed(cue('new'))]).toEqual([true, true, false]);
+    expect(svc.isSeen(cue('stop'))).toBe(false);
+  });
+
+  it('keeps no halo queue', () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/attention/attention.service.ts'), 'utf8');
+    expect(source).not.toMatch(/halo/i);
+    expect(existsSync(join(process.cwd(), 'src/app/ui/attention/halo-queue.ts'))).toBe(false);
   });
 });
 

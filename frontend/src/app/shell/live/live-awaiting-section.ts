@@ -99,7 +99,7 @@ export class LiveAwaitingSection {
   private seeded = false;
 
   /** v253 §2.1: the new dot while an alerted plan that is still awaiting an order is unopened. Kind-only: the dock has no rows,
-   *  so no halo and no announcement (the Book's rows carry those). */
+   *  so no announcement (the Book's rows carry it). */
   protected readonly cueKind = computed<AttentionKind | null>(() => {
     if (this.view().state !== 'ok') return null;
     const awaiting = this.awaiting()?.plan_ids;
