@@ -4,10 +4,6 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PreferencesStore } from '../../stores/preferences.store';
-import { Figure } from '../figure';
-import { MetricCard } from '../metric-card';
-import { MetricChip } from '../metric-chip';
-import { StatTile } from '../stat-tile';
 import { COUNT_MS, CountUp, easeOutCubic, glowFor } from './count-up';
 import { MotionStarts } from './motion-starts';
 import { provideMotion } from './motion.service';
@@ -164,89 +160,6 @@ describe('CountUp (spec v168 §3 #3)', () => {
     configure(true);
     const { text } = mount();
     expect(text()).toBe('100.0');
-  });
-});
-
-describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
-  function finish(): void {
-    frame(0);
-    frame(COUNT_MS);
-  }
-
-  it('sb-figure counts its value and settles on the unit-formatted text', () => {
-    configure(true);
-    const f = TestBed.createComponent(Figure);
-    f.componentRef.setInput('label', 'Expectancy');
-    f.componentRef.setInput('value', 1234.5);
-    f.componentRef.setInput('unit', '%');
-    f.componentRef.setInput('decimals', 1);
-    f.detectChanges();
-    const value = (f.nativeElement as HTMLElement).querySelector('.value')!;
-    expect(value.textContent).toBe('0.0%');
-    finish();
-    expect(value.textContent).toBe('1,234.5%');
-    expect(TestBed.inject(MotionStarts).entries()).toEqual([{ kind: 'count-first', key: 'figure:Expectancy' }]);
-  });
-
-  it('sb-stat-tile counts the number inside its pre-formatted text', () => {
-    configure(true);
-    const f = TestBed.createComponent(StatTile);
-    f.componentRef.setInput('label', 'Total P&L');
-    f.componentRef.setInput('value', '+$1,240');
-    f.detectChanges();
-    const value = (f.nativeElement as HTMLElement).querySelector('.value')!;
-    expect(value.textContent).toBe('$0');
-    finish();
-    expect(value.textContent).toBe('+$1,240');
-    expect(TestBed.inject(MotionStarts).entries()).toEqual([{ kind: 'count-first', key: 'stat:Total P&L' }]);
-  });
-
-  it('sb-stat-tile shows text with no number as it is', () => {
-    configure(true);
-    const f = TestBed.createComponent(StatTile);
-    f.componentRef.setInput('label', 'Status');
-    f.componentRef.setInput('value', 'n/a');
-    f.detectChanges();
-    expect((f.nativeElement as HTMLElement).querySelector('.value')!.textContent).toBe('n/a');
-    expect(frames).toHaveLength(0);
-  });
-
-  it('sb-metric-card counts with toFixed and its unit', () => {
-    configure(true);
-    const f = TestBed.createComponent(MetricCard);
-    f.componentRef.setInput('label', 'Balance');
-    f.componentRef.setInput('value', 50);
-    f.componentRef.setInput('unit', ' €');
-    f.detectChanges();
-    const value = (f.nativeElement as HTMLElement).querySelector('.value')!;
-    finish();
-    expect(value.textContent).toBe('50.00 €');
-    expect(TestBed.inject(MotionStarts).entries()).toEqual([{ kind: 'count-first', key: 'metric:Balance' }]);
-  });
-
-  it('sb-metric-chip counts with toFixed and its unit', () => {
-    configure(true);
-    const f = TestBed.createComponent(MetricChip);
-    f.componentRef.setInput('label', 'Win rate');
-    f.componentRef.setInput('value', 61);
-    f.componentRef.setInput('unit', '%');
-    f.componentRef.setInput('decimals', 0);
-    f.detectChanges();
-    const value = (f.nativeElement as HTMLElement).querySelector('.value')!;
-    finish();
-    expect(value.textContent).toBe('61%');
-    expect(TestBed.inject(MotionStarts).entries()).toEqual([{ kind: 'count-first', key: 'chip:Win rate' }]);
-  });
-
-  it('sb-figure shows its final value at once under the Off test default', () => {
-    configure(false);
-    const f = TestBed.createComponent(Figure);
-    f.componentRef.setInput('label', 'Expectancy');
-    f.componentRef.setInput('value', 54.23);
-    f.componentRef.setInput('unit', '%');
-    f.componentRef.setInput('decimals', 1);
-    f.detectChanges();
-    expect((f.nativeElement as HTMLElement).querySelector('.value')!.textContent).toBe('54.2%');
   });
 });
 

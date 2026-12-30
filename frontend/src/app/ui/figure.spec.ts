@@ -14,6 +14,25 @@ describe('Figure (v80 D4)', () => { beforeEach(() => TestBed.configureTestingMod
   it('shows optional subline', () => { expect(figure(1, 'plain', { sub: 'n = 184' }).querySelector('.sub')!.textContent!.trim()).toBe('n = 184'); }); });
 describe('FigureStrip (v80 D4)', () => { beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] })); it('sets up to four columns', () => { const f = TestBed.createComponent(StripHost); f.detectChanges(); const strip = (f.nativeElement as HTMLElement).querySelector('sb-figure-strip') as HTMLElement; expect(strip.style.getPropertyValue('--figure-columns')).toBe('3'); f.componentInstance.figures.set([1,2,3,4,5]); f.detectChanges(); expect(strip.style.getPropertyValue('--figure-columns')).toBe('4'); }); });
 
+describe('Figure value (v277 §2.6: no count-up)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+
+  it('shows its value on first render and after a change, and tints the change', () => {
+    const f = TestBed.createComponent(Figure);
+    f.componentRef.setInput('label', 'Expectancy');
+    f.componentRef.setInput('value', 0.2);
+    f.componentRef.setInput('unit', 'R');
+    f.detectChanges();
+    const shown = (f.nativeElement as HTMLElement).querySelector('.value')!;
+    expect(shown.textContent!.trim()).toBe('0.20R');
+    expect(shown.className).not.toMatch(/flash-/);
+    f.componentRef.setInput('value', 0.35);
+    f.detectChanges();
+    expect(shown.textContent!.trim()).toBe('0.35R');
+    expect(shown.classList).toContain('flash-up');
+  });
+});
+
 describe('Figure face (v186 D4)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   const SOURCE_CSS = componentCss('app/ui/figure.ts', 'sb-figure');

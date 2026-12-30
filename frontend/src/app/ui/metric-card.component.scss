@@ -45,10 +45,7 @@
      in the old code face); SB Desk Mono since v277. */
   font-size: var(--register-figure, var(--text-metric));
   line-height: 1.1;
-  /* v168: the number counts up once when the route is entered, and eases
-     to a new value when a push changes it -- 900ms, scoped to this one
-     number, and only under Motion = On (CountUp). It never re-counts on a
-     refetch, so a glance still reads a settled number. */
+  /* v277 §2.6: the figure is printed as it is; a change tints it through sbFlash, colour only. */
 }
 .sub {
   color: var(--text-muted);

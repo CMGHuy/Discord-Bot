@@ -1,10 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { PreferencesStore } from '../stores/preferences.store';
+import { Flash } from './flash';
 import { Hint } from './hint';
 import { Sparkline } from './sparkline';
-import { CountUp } from './motion/count-up';
-import { formatFigureText, parseFigureText } from './motion/figure-text';
 
 /**
  * The smallest sample a derived metric may be read from without a warning.
@@ -43,15 +42,14 @@ export const PERFORMANCE_CAVEAT =
 @Component({
   selector: 'sb-stat-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Hint, Sparkline, CountUp],
+  imports: [Hint, Sparkline, Flash],
   template: `
     <div class="tile" [class.thin]="thin()" [class]="tone()">
       <div class="label-row">
         <div class="label sb-label">{{ label() }}</div>
         @if (about(); as text) { <sb-hint [text]="text" [label]="'About ' + label()" /> }
       </div>
-      <div class="value" [sbCountUp]="countValue()" [countFormat]="countFormat()"
-           [countKey]="'stat:' + label()" [countAbsent]="value() ?? '—'"></div>
+      <div class="value" [sbFlash]="value()">{{ value() ?? '—' }}</div>
       @if (secondary()) { <div class="secondary num">{{ secondary() }}</div> }
       @if (sample() !== null) {
         <div class="sample">
@@ -78,19 +76,6 @@ export class StatTile {
   readonly about = input<string | undefined>(undefined);
   readonly secondary = input<string | null>(null);
   readonly trend = input<readonly number[] | null>(null);
-
-  /**
-   * v168 count-up. `value` arrives pre-formatted (this component never formats
-   * a number, see the class comment), so the number is read back out of the
-   * text and the text rebuilt around each counted value. Text with no number
-   * in it has nothing to count and shows as it is, through `countAbsent`.
-   */
-  private readonly parsed = computed(() => parseFigureText(this.value()));
-  protected readonly countValue = computed(() => this.parsed()?.value ?? null);
-  protected readonly countFormat = computed(() => {
-    const parts = this.parsed();
-    return (value: number) => (parts ? formatFigureText(parts, value) : String(value));
-  });
 
   protected readonly thin = computed(() => {
     const n = this.sample();

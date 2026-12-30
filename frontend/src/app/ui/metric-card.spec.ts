@@ -57,6 +57,20 @@ describe('sb-metric-card tint (v181 §5)', () => {
     expect(value.classList.contains('neg')).toBe(true);
     expect(host.classList.contains('tint-neg')).toBe(false);
   });
+
+  it('shows its value on first render and after a change, and tints the change (v277 §2.6)', () => {
+    const f = TestBed.createComponent(MetricCard);
+    f.componentRef.setInput('label', 'Figure');
+    f.componentRef.setInput('value', 12.5);
+    f.componentRef.setInput('unit', '%');
+    f.detectChanges();
+    const shown = (f.nativeElement as HTMLElement).querySelector('.value')!;
+    expect(shown.textContent!.trim()).toBe('12.50%');
+    f.componentRef.setInput('value', 9);
+    f.detectChanges();
+    expect(shown.textContent!.trim()).toBe('9.00%');
+    expect(shown.classList).toContain('flash-down');
+  });
 });
 
 describe('sb-metric-card in and out of a strip (v186 D3)', () => {

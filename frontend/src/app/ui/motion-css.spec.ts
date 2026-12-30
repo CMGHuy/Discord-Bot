@@ -152,10 +152,15 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
 
   it('refines the cell flash: 1.1s, tint plus the tier-3 text colour (#8)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
-    expect(bodiesFor(MOTION, '.flash-up')).toEqual(['animation: sb-flash-up 1100ms var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.flash-up')).toEqual(['--flash-bg: var(--pos-soft); --flash-fg: var(--flash-up-text); animation: sb-flash-up 1100ms var(--ease-out);']);
     expect(bodiesFor(MOTION, '.flash-down')).toEqual(['animation: sb-flash-down 1100ms var(--ease-out);']);
-    expect(body['sb-flash-up']).toBe('from { background: var(--pos-soft); color: var(--flash-up-text); } to { background: transparent; }');
+    expect(body['sb-flash-up']).toBe('from { background: var(--flash-bg); color: var(--flash-fg); } to { background: transparent; }');
     expect(body['sb-flash-down']).toBe('from { background: var(--neg-soft); color: var(--flash-down-text); } to { background: transparent; }');
+  });
+
+  it('tints a changed text neutrally through sb-flash-up: accent tint, body text, no keyframe of its own (v277 §2.6)', () => {
+    expect(bodiesFor(MOTION, '.flash-change')).toEqual(['--flash-bg: var(--accent-soft); --flash-fg: var(--text); animation: sb-flash-up 1100ms var(--ease-out);']);
+    expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-flash-change');
   });
 });
 
@@ -274,7 +279,7 @@ describe('the one reduced-motion block (v253 §1)', () => {
   });
 
   it('keeps fades and colour: flash, backdrop, strip fade-in, halo blink, pulses, row blink', () => {
-    const KEPT = ['.flash-up', '.flash-down', 'dialog[open]::backdrop', 'sb-scan-progress .strip', 'sb-profile-menu .halo', 'sb-data-table .blink', 'sb-status-indicator .open', 'sb-status-cell .dot'];
+    const KEPT = ['.flash-up', '.flash-down', '.flash-change', 'dialog[open]::backdrop', 'sb-scan-progress .strip', 'sb-profile-menu .halo', 'sb-data-table .blink', 'sb-status-indicator .open', 'sb-status-cell .dot'];
     for (const kept of KEPT) expect(touched.filter((selector) => selector.endsWith(kept)), kept).toEqual([]);
   });
 
