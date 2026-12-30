@@ -67,8 +67,12 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
     expect(glyphs).toEqual(ATTENTION_KINDS.map((kind) => kind === 'near' || kind === 'stale'));
     const near = hosts()[ATTENTION_KINDS.indexOf('near')].querySelector('.att-chip')!;
     expect([near.firstElementChild!.tagName, near.textContent]).toEqual(['SB-ICON', 'Near stop']);
-    render((h) => h.cues.set([]));
-    expect(el().querySelectorAll('sb-icon')).toHaveLength(0);
+    // A host that survives: its cue going away must take the glyph with it.
+    render((h) => { h.cues.set([]); h.kind.set('near'); });
+    const host = el().querySelector('.kind-only')!;
+    expect(host.querySelectorAll('sb-icon')).toHaveLength(1);
+    render((h) => h.kind.set(null));
+    expect(host.querySelectorAll('sb-icon')).toHaveLength(0);
   });
 
   it('never haloes: no kind, no id and no host carries att-halo, now or later (v277 §2.6)', () => {

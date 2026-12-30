@@ -101,7 +101,8 @@
 .att-stop, .att-gap { --att-color: var(--neg); }
 .att-near, .att-stale { --att-color: var(--warn); }
 tr.att > td:first-child { box-shadow: inset 3px 0 0 var(--att-color); }
-li.att { box-shadow: inset 3px 0 0 var(--att-color); }
+/* A card's button fills it and paints a hover background, so it draws the edge again on top. */
+li.att, li.att > .compact-hit { box-shadow: inset 3px 0 0 var(--att-color); }
 .att-chip {
   display: inline-flex; align-items: center; gap: var(--space-4);
   margin-inline-start: var(--space-6); padding: 0 var(--space-6);

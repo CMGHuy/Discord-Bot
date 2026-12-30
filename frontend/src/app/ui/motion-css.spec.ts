@@ -340,6 +340,8 @@ describe('attention cues and the named exceptions (v253 §2.3)', () => {
   it("draws a 3px inset edge on a row's first cell and a card's side, and never glows on hover (v277 §2.6)", () => {
     expect(bodiesFor(MOTION, 'tr.att > td:first-child')).toEqual(['box-shadow: inset 3px 0 0 var(--att-color);']);
     expect(bodiesFor(MOTION, 'li.att')).toEqual(['box-shadow: inset 3px 0 0 var(--att-color);']);
+    // The card's button fills it and paints a hover background over the li's inset edge, so it draws its own.
+    expect(bodiesFor(MOTION, 'li.att > .compact-hit')).toEqual(['box-shadow: inset 3px 0 0 var(--att-color);']);
     expect(MOTION).not.toMatch(/\.att-(?:ring|edge|dot)\b/);
     expect(attRules.filter(({ selector }) => selector.includes(':hover'))).toEqual([]);
   });
