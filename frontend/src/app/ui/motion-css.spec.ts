@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -95,8 +95,6 @@ const KEYFRAMES = [
   'sb-enter-up', 'sb-slide-from-left', 'sb-slide-from-right',
   // v256 §1: list insert and remove
   'sb-row-in', 'sb-row-tint', 'sb-row-out',
-  // v256 §1: a later count change glows
-  'sb-count-glow-up', 'sb-count-glow-down',
   // new (v255 §4)
   'sb-canvas-reveal',
 ];
@@ -589,12 +587,11 @@ describe('row motion (v256 §1)', () => {
  * ends." v256's fills are backwards or come off at animationend, so it adds
  * no will-change at all (index Global Constraints). */
 describe('no will-change from v256 (spec v256 §1)', () => {
-  const V256_SELECTOR = /data-route-enter|sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)|count-glow/;
+  const V256_SELECTOR = /data-route-enter|sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)/;
   const TOUCHED = [
     'src/app/ui/data-table/data-table.ts',
     'src/app/ui/data-table/data-table.component.scss',
     'src/app/ui/motion/tab-slide.ts',
-    'src/app/ui/motion/count-up.ts',
     'src/app/ui/layout.tab-bar.component.scss',
     'src/app/ui/segmented.component.scss',
     'src/app/shell/section-tabs.component.scss',
@@ -610,29 +607,20 @@ describe('no will-change from v256 (spec v256 §1)', () => {
   });
 });
 
-/* Spec v256 §1 "Value change" and §2; index Handoff 1 and 9. A later value
- * change glows mint (up) or coral (down) for the count's own --dur-count.
- * The glow animates filter: drop-shadow, never text-shadow, so v253's
- * compositor gate holds; it is colour only, so reduced motion keeps it. */
-describe('count-change glow (v256 §1)', () => {
-  const frames = Object.fromEntries(keyframeList(MOTION));
-
-  it('glows mint up and coral down through filter: drop-shadow, fading to nothing', () => {
-    expect(frames['sb-count-glow-up']).toBe('from { filter: drop-shadow(0 0 6px var(--pos)); } to { filter: drop-shadow(0 0 0 transparent); }');
-    expect(frames['sb-count-glow-down']).toBe('from { filter: drop-shadow(0 0 6px var(--neg)); } to { filter: drop-shadow(0 0 0 transparent); }');
+/* v277 §2.6, correction 10: count-up is gone. The four figure hosts print their value and tint a change
+ * through sbFlash (V277-43); the glow that marked a counted change went with it. */
+describe('count-up removed (v277 §2.6)', () => {
+  it('leaves no count-up directive, figure parser, glow keyframe or glow rule', () => {
+    for (const path of ['src/app/ui/motion/count-up.ts', 'src/app/ui/motion/figure-text.ts']) {
+      expect(existsSync(join(process.cwd(), path)), path).toBe(false);
+    }
+    expect(MOTION).not.toContain('count-glow');
   });
 
-  it('animates text-shadow in no keyframe at all', () => {
-    const offenders = Object.entries(frames).filter(([, body]) => body.includes('text-shadow')).map(([name]) => name);
-    expect(offenders).toEqual([]);
-  });
-
-  it("runs each glow once for --dur-count, the count-up's 900ms, with no fill", () => {
-    expect(bodiesFor(MOTION, '.count-glow-up')).toEqual(['animation: sb-count-glow-up var(--dur-count) var(--ease-out);']);
-    expect(bodiesFor(MOTION, '.count-glow-down')).toEqual(['animation: sb-count-glow-down var(--dur-count) var(--ease-out);']);
-  });
-
-  it('keeps the glow under reduced motion: the block never names it', () => {
-    expect(reducedMotionBlock(MOTION)).not.toContain('count-glow');
+  it('leaves no reader anywhere', () => {
+    const readers = allSources()
+      .filter(({ source }) => /sbCountUp|\bCountUp\b|count-glow|motion\/figure-text/.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(readers).toEqual([]);
   });
 });

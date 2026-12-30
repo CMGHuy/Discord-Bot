@@ -63,7 +63,6 @@
   "doctena-orange-400-a14": "rgba(254, 157, 74, 0.14)",
   "doctena-sky-400": "#5aa9d6",
   "dur-base": "160ms",
-  "dur-count": "900ms",
   "dur-draw": "1200ms",
   "dur-enter": "450ms",
   "dur-glow": "1600ms",

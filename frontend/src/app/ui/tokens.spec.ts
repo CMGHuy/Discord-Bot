@@ -118,7 +118,6 @@ const REQUIRED = [
   '--dur-enter',
   '--dur-glow',
   '--stagger',
-  '--dur-count',
   '--dur-draw',
   '--flash-up-text',
   '--flash-down-text',
@@ -680,7 +679,7 @@ describe('v167 §3: the tier-3 component tokens', () => {
  * --motion-scale so the in-app Off mode could zero them; v253 removed the
  * mode (the OS setting is honoured by one block in _motion.scss, which
  * changes what animates, not how long), so every duration is a plain value
- * and --motion-scale is gone. --dur-count and --dur-draw stay in tier 3
+ * and --motion-scale is gone. --dur-draw stays in tier 3
  * (amendment 9: dump_tokens.py reads every top-level :root).
  */
 describe('v168 §1, v253 §1: motion tokens', () => {
@@ -695,7 +694,6 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     '--dur-enter': '450ms',
     '--dur-glow': '1600ms',
     '--stagger': '60ms',
-    '--dur-count': '900ms',
     '--dur-draw': '1200ms',
   };
 
@@ -720,6 +718,14 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     expect([...new Set(readers)]).toEqual([]);
   });
 
+  it('deletes --dur-count with count-up: declared nowhere, read nowhere (v277 §2.6)', () => {
+    expect(CSS).not.toMatch(/^\s*--dur-count:/m);
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes('--dur-count'))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
   it('reaches jsdom as plain values, and the scale not at all', () => {
     expect(resolveToken('--dur-base')).toBe('160ms');
     expect(resolveToken('--dur-enter')).toBe('450ms');
@@ -729,7 +735,7 @@ describe('v168 §1, v253 §1: motion tokens', () => {
   });
 
   it('puts every new v168 token inside the tier-3 block', () => {
-    const NEW = ['--dur-count', '--dur-draw', '--flash-up-text', '--flash-down-text'];
+    const NEW = ['--dur-draw', '--flash-up-text', '--flash-down-text'];
     for (const name of NEW) {
       expect(TIER3, name).toMatch(new RegExp(`^\\s*${name}:`, 'm'));
       expect([...CSS.matchAll(new RegExp(`^\\s*${name}:`, 'gm'))], name).toHaveLength(1);
