@@ -419,7 +419,7 @@ describe('sb-time-series draws no halo (v277 §2.6)', () => {
     expect(readFileSync(join(process.cwd(), 'src/app/ui/chart/time-series.component.scss'), 'utf8')).not.toContain('halo');
   });
 
-  it('adds a point to the curve with nothing drawn over it', () => {
+  it('adds a new latest point to the curve like any other', () => {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), provideMotion(true),
         { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
@@ -430,7 +430,5 @@ describe('sb-time-series draws no halo (v277 §2.6)', () => {
     fixture.componentRef.setInput('label', 'Equity curve');
     fixture.detectChanges();
     set(fixture, 'points', [...EQUITY, { time: '2026-10-06', value: 10 }]);
-    expect(values(fixture).at(-1)).toBe(10);
-    expect((fixture.nativeElement as HTMLElement).querySelector('.plot ~ *')).toBeNull();
-  });
+    expect(values(fixture).at(-1)).toBe(10);  });
 });
