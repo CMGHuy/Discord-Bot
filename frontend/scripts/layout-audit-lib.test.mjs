@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
-  MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings,
+  MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings, markRoutedPage, routedPageGone, staleRouteFindings,
   AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
   removeTempProfile,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
@@ -706,17 +706,72 @@ describe('mid-motion cases: the overlays that open (spec v277 §2.6, correction 
       { check: 'tap', selector: 'a', text: 'x', detail: 'small' },
       { check: 'offscreen', selector: 'p', text: 'y', detail: 'past edge' },
     ];
-    assert.deepEqual(motionMidFindings(raw, 2).map((f) => f.check), ['overflow', 'offscreen']);
-    assert.deepEqual(motionMidFindings(raw, 0),
-      [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }]);
-    assert.deepEqual(motionMidFindings([], 1), []);
+    assert.deepEqual(motionMidFindings(raw, 2, 'toast').map((f) => [f.check, f.selector]),
+      [['overflow', 'main [toast]'], ['offscreen', 'p [toast]']]);
+    assert.deepEqual(motionMidFindings(raw, 0, 'dialog'),
+      [{ check: 'transition', selector: 'in-page animation [dialog]', text: '', detail: 'no in-page animation to pause' }]);
+    assert.deepEqual(motionMidFindings([], 1, 'drawer'), []);
+  });
+
+  test('the overlays sharing a route stay apart: no fold, and one allow entry excuses one case', () => {
+    const shared = MID_MOTION_CASES.filter((kase) => kase.route === '/ui');
+    for (const raw of [[], [{ check: 'overflow', selector: 'document', text: '', detail: 'wider' }]]) {
+      const paused = raw.length;
+      const found = shared.flatMap((kase) => motionMidFindings(raw, paused, kase.id).map((f) => ({ route: '/ui', width: 390, ...f })));
+      assert.equal(dedupe(found).length, shared.length);
+      const allow = [entry({ route: '/ui', width: 390, check: found[0].check, selector: found[0].selector })];
+      assert.equal(classify(found, allow, TODAY).unallowed.length, shared.length - 1);
+    }
   });
 
   test('every check a motion case can report is one the mid-transition run judges', () => {
     const raw = [{ check: 'overflow' }, { check: 'offscreen' }, { check: 'clipped' }];
-    for (const f of [...motionMidFindings(raw, 1), ...motionMidFindings(raw, 0)]) {
+    for (const f of [...motionMidFindings(raw, 1, 'sheet'), ...motionMidFindings(raw, 0, 'sheet')]) {
       assert.ok(MID_TRANSITION_CHECKS.includes(f.check), f.check);
     }
+  });
+});
+
+describe('mid-transition: the new route is measured, never the page it was entered from', () => {
+  const fakeDoc = () => {
+    const attributes = new Set();
+    const page = { setAttribute: (name) => attributes.add(name) };
+    const doc = {
+      rendered: page,
+      querySelector(selector) {
+        if (selector === 'router-outlet') return { nextElementSibling: doc.rendered };
+        return doc.rendered === page && attributes.has(selector.slice(1, -1)) ? page : null;
+      },
+    };
+    return doc;
+  };
+
+  test('the marked page counts as there until the outlet renders another one', () => {
+    const doc = fakeDoc();
+    assert.equal(markRoutedPage(doc), true);
+    assert.equal(routedPageGone(doc), false);
+    doc.rendered = { setAttribute: () => {} };
+    assert.equal(routedPageGone(doc), true);
+  });
+
+  test('nothing rendered beside the outlet cannot be marked', () => {
+    assert.equal(markRoutedPage({ querySelector: () => null }), false);
+    assert.equal(markRoutedPage({ querySelector: () => ({ nextElementSibling: null }) }), false);
+  });
+
+  test('a page that never goes is a transition finding', () => {
+    assert.deepEqual(staleRouteFindings('/dashboard'), [{
+      check: 'transition', selector: 'router-outlet', text: '', detail: 'the page entered from (/dashboard) was never replaced',
+    }]);
+  });
+
+  test('the driver marks before it navigates and waits for the swap before it measures', () => {
+    const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+    const mid = src.slice(src.indexOf('async function auditMid('), src.indexOf('const MOTION_WAIT_FRAMES'));
+    const order = ['markRoutedPage', 'navigateInApp', 'routedPageGone', 'staleRouteFindings(from)', 'auditPage', 'page.screenshot']
+      .map((text) => mid.indexOf(text));
+    assert.ok(order.every((index) => index >= 0), String(order));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
   });
 });
 

@@ -104,7 +104,7 @@ export const themeSuffix = (theme) => (theme === 'navy' ? '-navy' : '');
 export const FROZEN_CHECKS = Object.freeze(CHECKS.filter((check) => check !== 'transition'));
 /** `--mid-transition` re-measures only sideways overflow: each route entered in-app and measured as it lands (no
  *  route cross-fade since v277 §2.6), then each MID_MOTION_CASES overlay held half-way open; `transition` is a case
- *  whose opening animation never started. */
+ *  whose opening animation never started, or a route that never replaced the page it was entered from. */
 export const MID_TRANSITION_CHECKS = Object.freeze(['overflow', 'offscreen', 'transition']);
 /** Where the run holds each case's opening animation: this share of its end time. */
 export const MID_TRANSITION_FRACTION = 0.5;
@@ -811,10 +811,33 @@ export const motionCasesAt = (width) => MID_MOTION_CASES.filter((kase) => width 
 export const motionCaseShot = (caseId, width, theme) => `${caseId}@${width}${themeSuffix(theme)}-motion.png`;
 
 /** A motion case's findings: the sideways checks, or `transition` when none of its animations ran. */
-export function motionMidFindings(raw, paused) {
-  if (paused === 0) return [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }];
-  return midTransitionFindings(raw, paused);
+export function motionMidFindings(raw, paused, caseId) {
+  const found = paused === 0
+    ? [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }]
+    : midTransitionFindings(raw, paused);
+  // Cases share routes: the id keeps dedupe and the allow-list from treating several overlays as one.
+  return found.map((f) => ({ ...f, selector: `${f.selector} [${caseId}]` }));
 }
+
+const OLD_PAGE = 'data-sb-audit-old';
+
+/** In the page, before an in-app navigation: mark what the router outlet shows. False when it shows nothing. */
+export function markRoutedPage(doc = document) {
+  const shown = doc.querySelector('router-outlet')?.nextElementSibling;
+  if (!shown) return false;
+  shown.setAttribute(OLD_PAGE, '');
+  return true;
+}
+
+/** In the page: the marked element left the document. The selector is spelled out so the function survives toString. */
+export function routedPageGone(doc = document) {
+  return doc.querySelector('[data-sb-audit-old]') === null;
+}
+
+/** The finding of a mid-transition visit whose route never replaced the page it was entered from. */
+export const staleRouteFindings = (from) => [{
+  check: 'transition', selector: 'router-outlet', text: '', detail: `the page entered from (${from}) was never replaced`,
+}];
 
 const STILL_LOCKED = Object.freeze(['EPERM', 'EBUSY', 'ENOTEMPTY']);
 

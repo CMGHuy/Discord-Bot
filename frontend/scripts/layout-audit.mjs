@@ -29,7 +29,8 @@
  *   profile-menu  at widths below 640 the profile menu, opened from sb-profile-menu .avatar, must sit
  *              inside the viewport and its Theme row show two segments at least 44px wide (spec v225).
  *              Never allowed.
- *   transition  (--mid-transition only) an overlay case whose opening animation never started (spec v277 §2.6).
+ *   transition  (--mid-transition only) an overlay case whose opening animation never started (spec v277 §2.6), or
+ *              an in-app navigation that never replaced the page it was entered from. A case's findings end in [<case>].
  *   open       (--open detail,dialog) each OPEN_PROBES route opens a row detail or the gallery
  *              confirm and is judged for sideways scroll, 44px targets and, from 1024px, the live
  *              column's fold (spec v254 Tests). Never allowed.
@@ -87,7 +88,7 @@ import {
   PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
-  MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings,
+  MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings, markRoutedPage, routedPageGone, staleRouteFindings,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
   auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
 } from './layout-audit-lib.mjs';
@@ -1148,7 +1149,11 @@ async function auditMid(page, entry, width, opts, limits) {
   const from = transitionFrom(route);
   await gotoReady(page, `${opts.base}${from}`, `${from} @${width}`);
   const prefix = appPrefix(new URL(page.url()).pathname, from);
+  if (!(await page.evaluate(markRoutedPage))) throw new CannotRun(`${from} @${width}: nothing is rendered beside router-outlet`);
   await page.evaluate(navigateInApp, `${prefix}${resolveRoute(route, opts.ids)}`);
+  // ready() already holds on the page being left (the router acts later), so wait for that page to go first.
+  const swapped = await page.waitForFunction(routedPageGone, undefined, { timeout: 30_000 }).then(() => true, () => false);
+  if (!swapped) return staleRouteFindings(from);
   await page.waitForFunction(ready, null, { timeout: 30_000 })
     .catch(() => console.error(`still loading after 30s: ${route} @${width}`));
   const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
@@ -1189,7 +1194,7 @@ async function auditMotionMid(page, kase, width, opts, limits) {
   await page.screenshot({ path: join(opts.out, motionCaseShot(kase.id, width, opts.theme)) }); // no animations: 'disabled', it would finish the held copies
   await page.evaluate(releaseCssAnimations);
   console.error(`${kase.route} @${width} [${kase.id}]: paused ${paused} in-page animation(s), ${raw.length} raw finding(s)`);
-  return motionMidFindings(raw, paused);
+  return motionMidFindings(raw, paused, kase.id);
 }
 
 async function auditMotionCases(page, width, opts, limits) {
