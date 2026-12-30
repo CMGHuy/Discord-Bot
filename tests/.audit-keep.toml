@@ -1066,7 +1066,6 @@
 "frontend/src/app/ui/tokens.spec.ts::design tokens > keeps --transition as an alias so existing call sites still compile" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/tokens.spec.ts::design tokens > sizes controls with a single height token" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/tokens.spec.ts::v186: the display-figure tokens > leaves --font-num on the mono family" = "contract: same shape, different behaviour"
-"frontend/src/app/routing/view-transitions.spec.ts::view transitions (v253 §4, D5) > is wired into the router, first paint left alone (source text)" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/density.service.spec.ts::the app boots the density service > app.config.ts instantiates DensityService in an app initializer" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/theme.service.spec.ts::the app boots the theme service > app.config.ts instantiates ThemeService in an app initializer" = "contract: same shape, different behaviour"
 "frontend/src/app/shell/intraday-pill.spec.ts::sb-intraday-pill (v259, phone top bar) > renders nothing without a segment (gate off, loading, error)" = "contract: same shape, different behaviour"

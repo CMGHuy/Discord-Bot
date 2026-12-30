@@ -14,7 +14,7 @@ export const LIVE_REFRESH_DEBOUNCE_MS = 300;
  * must never do. Only a navigation to somewhere new shows the route bar (v253 §3).
  */
 export const BACKGROUND_REFRESH_INFO = { backgroundRefresh: true } as const;
-/** True only for BACKGROUND_REFRESH_INFO's shape; the view-transition hook reads it too (v253 §4). */
+/** True only for BACKGROUND_REFRESH_INFO's shape; the route resolver and the Dashboard read it too. */
 export function isBackgroundRefresh(info: unknown): boolean {
   return typeof info === 'object' && info !== null
     && (info as { backgroundRefresh?: unknown }).backgroundRefresh === true;

@@ -245,7 +245,7 @@ describe('the one reduced-motion block (v253 §1)', () => {
 
   it('starts every selector at :root', () => {
     expect(touched.length).toBeGreaterThan(0);
-    expect(touched.filter((selector) => !/^:root(?: |::view-transition-)/.test(selector))).toEqual([]);
+    expect(touched.filter((selector) => !/^:root /.test(selector))).toEqual([]);
   });
 
   it('turns the dialogs and sheets into a plain fade', () => {
@@ -307,28 +307,6 @@ describe('the one reduced-motion block (v253 §1)', () => {
   it('no source anywhere animates a skeleton with sb-shimmer (v277 §2.5)', () => {
     const offenders = allSources().filter(({ source }) => /sb-shimmer/.test(stripComments(source))).map(({ name }) => name);
     expect(offenders).toEqual([]);
-  });
-});
-
-/* Spec v253 §4, D5: routes cross-fade; the route bar keeps moving through it. */
-describe('route view transitions (v253 §4)', () => {
-  const inBlock = (selector: string) => bodiesFor(reducedMotionBlock(MOTION), selector);
-
-  it('cross-fades the root over --dur-slow and never freezes the route bar', () => {
-    for (const side of ['old', 'new']) {
-      expect(bodiesFor(MOTION, `::view-transition-${side}(root)`), side)
-        .toEqual(['animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out);']);
-    }
-    expect(bodiesFor(MOTION, '::view-transition-group(route-bar)')).toEqual(['animation: none; z-index: 2;']);
-    expect(bodiesFor(MOTION, '::view-transition-old(route-bar)')).toEqual(['display: none;']);
-    expect(bodiesFor(MOTION, '::view-transition-new(route-bar)')).toEqual(['animation: none;']);
-  });
-
-  it('drops the cross-fade under OS reduced motion (spec §1) and spins no route mark', () => {
-    for (const part of ['group', 'old', 'new']) {
-      expect(inBlock(`:root::view-transition-${part}(*)`), part).toEqual(['animation: none !important;']);
-    }
-    expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-route-spin');
   });
 });
 

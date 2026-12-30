@@ -349,9 +349,10 @@ describe('shell navigation', () => {
     expect(content().hasAttribute('data-route-enter')).toBe(false);
   });
 
-  it('names the route bar for view transitions, on the edge opposite the scan strip (source text)', () => {
+  it('puts the route bar on the edge opposite the scan strip, named for no transition (v277 §2.6, source text)', () => {
     const css = componentCss('app/shell/shell.ts');
-    expect(ruleBody(css, '.topbar > .route-bar')).toMatch(/inset: 0 0 auto;[\s\S]*view-transition-name: route-bar;/);
+    expect(ruleBody(css, '.topbar > .route-bar')).toContain('inset: 0 0 auto;');
+    expect(css).not.toContain('view-transition-name');
     expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
     expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
   });

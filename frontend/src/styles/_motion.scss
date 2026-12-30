@@ -247,13 +247,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   }
 }
 
-/* Route cross-fade (v253 §4). The route bar: no old image, a live new one. */
-::view-transition-old(root),
-::view-transition-new(root) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
-::view-transition-group(route-bar) { animation: none; z-index: 2; }
-::view-transition-old(route-bar) { display: none; }
-::view-transition-new(route-bar) { animation: none; }
-
 /* -- #9 chart draw-in --------------------------------------------------------
  * A clip-path reveal on the chart's host, the same for SVG and canvas
  * (sbDrawIn, MO15); the radial variant is for the gauge and the donut. */
@@ -282,7 +275,6 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   scan strip sweep         a static bar at .4, still told apart
  *   sidebar and bar widths   snap
  *   spinners                 slow to 2.4s, never stop (status)
- *   route cross-fade         none, the page swaps at once
  *   attention halo           a static 2px ring
  *   page enter (v256)        none: the sections appear at once
  *   new table row (v256)     no slide; the mint tint stays (colour only)
@@ -313,9 +305,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root sb-scan-progress .fill.sweeping { animation: none !important; width: 100% !important; opacity: .4 !important; }
   :root sb-shell .shell,
   :root sb-shell .shell.overlay .sidebar { transition: none !important; }
-  :root::view-transition-group(*),
-  :root::view-transition-old(*),
-  :root::view-transition-new(*) { animation: none !important; }
   :root sb-data-table .loading-spinner { animation-duration: 2.4s !important; }
   :root sb-chart-container .spinner { animation-duration: 2.4s !important; }
   :root sb-spinner .ring { animation-duration: 2.4s !important; }

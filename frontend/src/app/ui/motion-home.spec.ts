@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -100,5 +100,23 @@ describe('the OS reduced-motion setting (spec v253 D1)', () => {
   it('leaves no data-motion anywhere, comments and index.html included', () => {
     expect(sourceFiles().filter(({ source }) => source.includes('data-motion')).map(({ name }) => name)).toEqual([]);
     expect(readFileSync(join(SRC, 'index.html'), 'utf8')).not.toContain('data-motion');
+  });
+});
+
+/* v277 §2.6: no route cross-fade. A new page paints at once; the route bar alone marks a slow load. */
+describe('no route cross-fade (v277 §2.6)', () => {
+  const CROSS_FADE = /::view-transition|view-transition-name|withViewTransitions|startViewTransition/;
+
+  it('leaves no view transition, rule or hook anywhere in the app', () => {
+    const offenders = sourceFiles()
+      .filter(({ source }) => CROSS_FADE.test(uncomment(source)))
+      .map(({ name }) => name);
+    expect(offenders).toEqual([]);
+    expect(existsSync(join(SRC, 'app/routing/view-transitions.ts'))).toBe(false);
+  });
+
+  it('keeps the router reloading the same URL, which the live refresh needs', () => {
+    const config = readFileSync(join(SRC, 'app/app.config.ts'), 'utf8');
+    expect(config).toContain("withRouterConfig({ onSameUrlNavigation: 'reload' })");
   });
 });
