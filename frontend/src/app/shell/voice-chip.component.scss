@@ -37,6 +37,7 @@
 .speaker {
   flex: none;
 }
+/* v277 §2.6: speaking is shown by colour, not a pulse; the label already reads "Voice on". */
 .busy .waves {
-  animation: sb-pulse-dim 1.2s ease-in-out infinite;
+  stroke: var(--accent);
 }

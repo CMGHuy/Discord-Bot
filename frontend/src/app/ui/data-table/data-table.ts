@@ -350,7 +350,7 @@ export class DataTable<T> {
   /** Stable identity per row: the `@for` track and the expansion key. */
   readonly rowKey = input.required<(row: T) => string>();
   /** An extra CSS class for the whole row (or card), or null for none --
-   *  e.g. a blink animation on a row whose date is imminent. Optional and a
+   *  e.g. a tint on a row whose data is lagging. Optional and a
    *  no-op when unset, so the three other call sites are unaffected. */
   readonly rowClass = input<(row: T) => string | null>(() => null);
 

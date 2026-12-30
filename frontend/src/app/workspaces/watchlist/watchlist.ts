@@ -65,6 +65,15 @@ export function isWithinCurrentWeek(isoDate: string | null): boolean {
   return day >= start && day <= end;
 }
 
+/** v277 §2.6 (correction 7): an earnings-week row no longer blinks; its Next earnings cell says so in words. */
+export const EARNINGS_THIS_WEEK = 'Earnings this week';
+
+/** The Next earnings cell: the date, plus the static label when it falls in the current week. */
+export function earningsCell(isoDate: string | null): string | null {
+  if (!isoDate) return null;
+  return isWithinCurrentWeek(isoDate) ? `${date(isoDate)} · ${EARNINGS_THIS_WEEK}` : date(isoDate);
+}
+
 /** Ascending by default (soonest first); a ticker with no known date sorts
  *  LAST regardless of direction -- "unknown" is not meaningfully before or
  *  after a real date, and floating it to the top of a descending sort would
@@ -154,7 +163,7 @@ export const WATCHLIST_COLUMNS: ColumnDef<Ticker>[] = [
   { key: 'signal', header: 'Signal', inlineFrom: 'md', compact: { line: 2, order: 2 } },
   {
     key: 'next_earnings_date', header: 'Next earnings', sortable: true, inlineFrom: 'md',
-    value: (row) => (row.next_earnings_date ? date(row.next_earnings_date) : null),
+    value: (row) => earningsCell(row.next_earnings_date),
   },
   { key: 'open_trades', header: 'Open', value: (row) => row.open_trades, numeric: true, sortable: true, inlineFrom: 'md' },
   { key: 'closed_trades', header: 'Closed', value: (row) => row.closed_trades, numeric: true, sortable: true, inlineFrom: 'md' },
@@ -304,12 +313,9 @@ export const WATCHLIST_OLD_PRINT_HINT =
             (retry)="store.load()"
           >
             <sb-panel heading="Watchlist" [flush]="true">
-              <!-- A row blinks when its earnings date falls within the current
-                   week (Monday-Sunday, same boundary the Earnings tab's calendar
-                   uses) -- a gentle pulse, not a hard flash; see data-table.ts's
-                   .blink rule (colour, not movement, so OS reduced motion keeps it). -->
+              <!-- v277 §2.6: an earnings-week ticker reads "Earnings this week" in its Next earnings cell (earningsCell). -->
               <p class="section-help panel-note">
-                A row pulses when that ticker reports earnings this week.
+                A ticker that reports earnings this week says so in its Next earnings column.
               </p>
               <sb-data-table
                 [rows]="watchlistPage.visible()"
@@ -712,7 +718,6 @@ export class Watchlist {
    *  pass -- an arrow field, same pattern as `rowKey` below. */
   protected readonly rowClassFn = (row: Ticker): string | null => {
     const classes: string[] = [];
-    if (isWithinCurrentWeek(row.next_earnings_date)) classes.push('blink');
     if (this.isLagging(row)) classes.push('lagging');
     // The Signal cell already says "In position" in words -- this is the
     // second, scannable cue the "never colour alone" rule asks for, same

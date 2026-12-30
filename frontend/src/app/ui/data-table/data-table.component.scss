@@ -181,21 +181,9 @@ thead th:not(.expander-cell) {
   min-width: var(--hit-min);
 }
 
-/* A pulse, not a hard on/off flash: WCAG's flash-rate guidance exists
-   for a reason, and an opacity/background fade reads as "attention"
-   without the seizure risk of a true blink. The earnings-week row blinks
-   its warn tint; it is colour, not movement, so OS reduced motion keeps it. */
-.blink {
-  animation: sb-row-blink 1.6s ease-in-out infinite;
-}
-.blink:hover {
-  animation-play-state: paused;
-}
-
 /* A row whose data did not refresh with the rest of the table (Watchlist
-   v85 R7-04) -- a steady tint, not a pulse: this is not urgent like an
-   imminent earnings date, only stale, and the row's own as-of cell
-   already names the date it is behind. */
+   v85 R7-04) -- a steady tint: the row is only stale, and its own as-of
+   cell already names the date it is behind. */
 .lagging {
   background-color: color-mix(in srgb, var(--text-muted) 8%, transparent);
 }

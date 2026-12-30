@@ -241,7 +241,7 @@ describe('ProfileMenu', () => {
   });
 });
 
-describe('ProfileMenu bot-status halo', () => {
+describe('ProfileMenu bot-status halo, still (v277 §2.6)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   const halo = (state: 'live' | 'dead', botAlive: boolean | null, marketActive: boolean | null = true) => {
     const fixture = TestBed.createComponent(ProfileMenu);
@@ -262,5 +262,9 @@ describe('ProfileMenu bot-status halo', () => {
     const classes = halo('live', null).classList;
     expect(classes.contains('up') || classes.contains('down')).toBe(false);
   });
-  it('stops blinking while the market is closed', () => expect(halo('live', true, false).classList.contains('resting')).toBe(true));
+  it('tells a closed market by its title; the disc stays green', () => {
+    const disc = halo('live', true, false);
+    expect(disc.classList.contains('up')).toBe(true);
+    expect(disc.closest('.avatar')!.getAttribute('title')).toBe('Bot is live (market closed)');
+  });
 });

@@ -53,7 +53,7 @@ function firstTimeThisSession(): boolean {
   imports: [Hint],
   template: `
     @if (view(); as v) {
-      <button type="button" class="voice-chip sb-hit" [class.busy]="pulsing()" [class.warn]="v.hint !== null"
+      <button type="button" class="voice-chip sb-hit" [class.busy]="speaking()" [class.warn]="v.hint !== null"
               [attr.aria-label]="v.aria" (click)="act(v.action)">
         <svg class="speaker" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor"
              stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -79,7 +79,7 @@ export class VoiceChip {
   private readonly speaker = inject(VoiceSpeaker);
 
   protected readonly view = computed(() => VIEWS[this.speaker.state()] ?? null);
-  protected readonly pulsing = computed(() => this.speaker.state() === 'live' && this.speaker.busy());
+  protected readonly speaking = computed(() => this.speaker.state() === 'live' && this.speaker.busy());
   protected readonly showUnavailable = signal(false);
 
   constructor() {

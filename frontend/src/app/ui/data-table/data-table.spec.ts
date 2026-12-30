@@ -681,19 +681,19 @@ describe('DataTable rowClass', () => {
   });
 
   it('applies the class only to rows the callback names', () => {
-    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'blink' : null));
+    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'lagging' : null));
     fixture.detectChanges();
 
     const classes = bodyRows().map((r) => r.className);
-    expect(classes).toEqual(['row', 'row blink', 'row']);
+    expect(classes).toEqual(['row', 'row lagging', 'row']);
   });
 
   it('applies in phone mode too -- they are the same rows', () => {
     host.cardsAt.set(true);
-    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'blink' : null));
+    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'lagging' : null));
     fixture.detectChanges();
 
-    expect(bodyRows().map((r) => r.className)).toEqual(['row', 'row blink', 'row']);
+    expect(bodyRows().map((r) => r.className)).toEqual(['row', 'row lagging', 'row']);
   });
 });
 

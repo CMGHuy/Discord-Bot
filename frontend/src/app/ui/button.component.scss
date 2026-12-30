@@ -18,7 +18,6 @@
     border-color var(--transition),
     color var(--transition),
     filter var(--dur-base) var(--ease-out),
-    transform var(--dur-instant) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out)
   );
 }
@@ -30,12 +29,7 @@
   opacity: 0.45;
   cursor: default;
 }
-/* Press (v168 §3 #5), every device. On touch, where nothing hovers, the
-   press also tints; an inset shadow is a fill, not elevation, so G3
-   does not count it. */
-:host(:not([disabled]):active) {
-  transform: scale(0.97);
-}
+/* Press (v168 §3 #5; v277 §2.6 removed the scale): colour only. On touch, where nothing hovers, the press tints; an inset shadow is a fill, not elevation, so G3 does not count it. */
 @include no-hover {
   :host(:not([disabled]):active) {
     box-shadow: inset 0 0 0 100vmax var(--accent-soft);

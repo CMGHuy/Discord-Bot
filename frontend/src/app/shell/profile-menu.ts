@@ -129,7 +129,7 @@ export class ProfileMenu {
   readonly state = input<ConnectionState>('connecting');
   /** Null until the bot has ever reported -- distinct from "offline". */
   readonly botAlive = input<boolean | null>(null);
-  /** `false` = market closed: the halo stays lit but stops blinking. */
+  /** `false` = market closed: the halo stays green and its title says so. */
   readonly marketActive = input<boolean | null>(null);
 
   /** Red: the bot reported itself offline, whatever the stream says. Green:

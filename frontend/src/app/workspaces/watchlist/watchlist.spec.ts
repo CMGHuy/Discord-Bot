@@ -24,7 +24,7 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 import { SortSpec } from '../../ui/data-table/data-table.types';
 import { isInline } from '../../ui/priority';
-import { compareTickers, isWithinCurrentWeek, Watchlist, WATCHLIST_COLUMNS, WATCHLIST_FALLBACK_HINT, WATCHLIST_OLD_PRINT_HINT } from './watchlist';
+import { compareTickers, EARNINGS_THIS_WEEK, earningsCell, isWithinCurrentWeek, Watchlist,WATCHLIST_COLUMNS, WATCHLIST_FALLBACK_HINT, WATCHLIST_OLD_PRINT_HINT } from './watchlist';
 import { WatchlistStore } from '../../stores/watchlist.store';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { FakeLiveValues } from '../../testing/fake-live-values';
@@ -196,6 +196,21 @@ describe('isWithinCurrentWeek', () => {
     { case: 'for a date eight days in the past', offset: -8, expected: false },
   ])('is $expected $case', ({ offset, expected }) => {
     expect(isWithinCurrentWeek(daysFromNow(offset))).toBe(expected);
+  });
+});
+
+/** A local YYYY-MM-DD, the shape `next_earnings_date` carries. */
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+describe('earningsCell (v277 §2.6, correction 7)', () => {
+  it('labels a date in the current week in words, and leaves other dates and none alone', () => {
+    const today = isoDay(new Date());
+    const far = isoDay(new Date(new Date().getFullYear() + 1, 0, 15));
+    expect(EARNINGS_THIS_WEEK).toBe('Earnings this week');
+    expect(earningsCell(today)).toBe(`${date(today)} · Earnings this week`);
+    expect(earningsCell(far)).toBe(date(far));
+    expect(earningsCell(null)).toBeNull();
   });
 });
 
@@ -499,6 +514,12 @@ describe('Watchlist recomposed row', () => {
     expect(flat.classList).not.toContain('has-position');
   });
 
+  it('never blinks an earnings-week row: the label is in its Next earnings cell', () => {
+    const row = firstRow({ next_earnings_date: isoDay(new Date()) });
+    expect(row.classList).not.toContain('blink');
+    expect(row.textContent).toContain('Earnings this week');
+  });
+
   it('keeps the columns this app already had', () => {
     // The next-earnings column formats through the same `date()` the
     // template calls (locale-dependent, e.g. "2 Oct 2026") rather than the
@@ -749,7 +770,7 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     const primary = mountPage().querySelector('sb-page [page-primary]')!;
     const panel = primary.querySelector('sb-panel[heading="Watchlist"]')!;
     expect(panel.querySelector('sb-data-table')).toBeTruthy();
-    expect(panel.textContent).toContain('A row pulses when that ticker reports earnings this week.');
+    expect(panel.textContent).toContain('A ticker that reports earnings this week says so in its Next earnings column.');
   });
 
   it('puts Add tickers in the secondary grid, as one element, after the table', () => {

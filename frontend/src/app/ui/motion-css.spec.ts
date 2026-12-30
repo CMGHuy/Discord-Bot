@@ -82,11 +82,11 @@ function keyframeList(css: string): [string, string][] {
 
 const KEYFRAMES = [
   // moved (v168 §2, amendment 7)
-  'sb-pulse-dim', 'sb-spin', 'sb-scan-sweep',
-  'sb-scan-strip-in', 'sb-flash-up', 'sb-flash-down', 'sb-row-blink', 'sb-tape-slide',
+  'sb-spin', 'sb-scan-sweep',
+  'sb-scan-strip-in', 'sb-flash-up', 'sb-flash-down', 'sb-tape-slide',
   // new (v168 §3), less the route entrance and the ambient drift (v195 §1.2)
   'sb-fade-in', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
-  'sb-fade-out', 'sb-ping', 'sb-draw-inset', 'sb-draw-circle', 'sb-halo-blink',
+  'sb-fade-out', 'sb-draw-inset', 'sb-draw-circle',
   // v253 §3: the top load bar (v277 §2.5 removed the skeleton shimmer)
   'sb-load-bar',
   // new (v255 §4)
@@ -119,13 +119,11 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
     expect(STYLES).not.toMatch(/\.flash-(up|down)\s*\{/);
   });
 
-  it('merges the pulse copies by shape, each shape unchanged (amendment 7)', () => {
-    /* Four copies in three shapes before v168. The skeleton's soft pulse
-     * (.45) became the shimmer in MO9, removed in v277 with the status-cell blink: one shape remains. */
+  it('keeps no pulse or blink; the spinner keeps its shape (v277 §2.6, correction 7)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
-    expect(body['sb-pulse-soft']).toBeUndefined();
-    expect(body['sb-pulse-dim']).toBe('50% { opacity: 0.35; }');
-    expect(body['sb-pulse-blink']).toBeUndefined();   // v277 V277-35c: the status-cell dot is static
+    for (const name of ['sb-pulse-soft', 'sb-pulse-dim', 'sb-pulse-blink', 'sb-halo-blink', 'sb-row-blink', 'sb-ping']) {
+      expect(body[name], name).toBeUndefined();
+    }
     expect(body['sb-spin']).toBe('to { transform: rotate(360deg); }');
   });
 
@@ -251,8 +249,8 @@ describe('the one reduced-motion block (v253 §1)', () => {
     }
   });
 
-  it('stops the movement: press scale, tape, scan sweep, sidebar and bar widths', () => {
-    expect(inBlock(':root button[sb-button]:not([disabled]):active')).toEqual(['transform: none;']);
+  it('stops the movement: tape, scan sweep, sidebar and bar widths', () => {
+    expect(BLOCK).not.toContain('button[sb-button]');
     expect(inBlock(':root sb-tape .track')).toEqual(['animation: none !important;']);
     expect(inBlock(':root sb-tape .viewport')).toEqual(['overflow-x: auto !important;']);
     expect(inBlock(':root sb-scan-progress .fill')).toEqual(['transition: none !important;']);
@@ -271,8 +269,8 @@ describe('the one reduced-motion block (v253 §1)', () => {
     expect(MOTION).not.toMatch(/(?:spinner|\.ring)[^{}]*\{[^}]*animation:\s*none/);
   });
 
-  it('keeps fades and colour: flash, backdrop, strip fade-in, halo blink, pulses, row blink', () => {
-    const KEPT = ['.flash-up', '.flash-down', '.flash-change', 'dialog[open]::backdrop', 'sb-scan-progress .strip', 'sb-profile-menu .halo', 'sb-data-table .blink', 'sb-status-indicator .open', 'sb-status-cell .dot'];
+  it('keeps fades and colour: flash, backdrop, strip fade-in', () => {
+    const KEPT = ['.flash-up', '.flash-down', '.flash-change', 'dialog[open]::backdrop', 'sb-scan-progress .strip', 'sb-status-cell .dot'];
     for (const kept of KEPT) expect(touched.filter((selector) => selector.endsWith(kept)), kept).toEqual([]);
   });
 
@@ -480,5 +478,33 @@ describe('count-up removed (v277 §2.6)', () => {
       .filter(({ source }) => /sbCountUp|\bCountUp\b|count-glow|motion\/figure-text/.test(stripComments(source)))
       .map(({ name }) => name);
     expect(readers).toEqual([]);
+  });
+});
+
+/* v277 §2.6, correction 7: live dots and labels hold still; colour and words carry the state. */
+describe('static dots and labels (v277 §2.6)', () => {
+  it.each([
+    'src/app/ui/status-indicator.component.scss',
+    'src/app/shell/voice-chip.component.scss',
+    'src/app/shell/profile-menu.component.scss',
+    'src/app/ui/button.component.scss',
+  ])('%s animates nothing and scales nothing', (path) => {
+    const css = uncomment(read(path));
+    expect(css).not.toMatch(/animation(?:-name)?\s*:/);
+    expect(css).not.toContain('scale(');
+  });
+
+  it('drops the earnings-week row blink from the table', () => {
+    const css = uncomment(read('src/app/ui/data-table/data-table.component.scss'));
+    expect(css).not.toMatch(/\.blink[\s{:]/);
+    expect(css).not.toContain('sb-row-blink');
+  });
+
+  it('leaves no source naming a deleted pulse, blink or ping', () => {
+    const GONE = /sb-(?:pulse-dim|halo-blink|ping|row-blink)(?![\w-])/;
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => GONE.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
   });
 });

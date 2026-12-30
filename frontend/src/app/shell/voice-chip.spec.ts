@@ -2,6 +2,7 @@ import { WritableSignal, provideZonelessChangeDetection, signal } from '@angular
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { componentCss } from '../ui/testing/component-css';
 import { VoiceSpeaker, VoiceState } from '../voice/voice-speaker';
 import { BLOCKED_HINT, UNAVAILABLE_SEEN_KEY, UNAVAILABLE_SHOW_MS, VoiceChip } from './voice-chip';
 
@@ -76,12 +77,15 @@ describe('VoiceChip (v227)', () => {
     expect(render('locked').el.querySelector('sb-hint')).toBeNull();
   });
 
-  it('pulses only while live and speaking', () => {
+  it('marks speaking by colour only, while live (v277 §2.6)', () => {
     const { fixture, el } = render('live');
     expect(button(el)!.classList).not.toContain('busy');
     speaker.busy.set(true);
     fixture.detectChanges();
     expect(button(el)!.classList).toContain('busy');
+    const css = componentCss('app/shell/voice-chip.ts');
+    expect(css).toMatch(/\.busy \.waves\s*\{\s*stroke: var\(--accent\);\s*\}/);
+    expect(css).not.toMatch(/animation/);
   });
 
   it('follows the speaker from locked to live without a re-render', () => {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { Button, type ButtonVariant } from './button';
 import { componentCss, ruleBody } from './testing/component-css';
-import { reducedMotionBlock, styleRules } from './testing/style-rules';
+import { styleRules } from './testing/style-rules';
 import { allSources, stripComments } from './testing/all-sources';
 import { resolveToken } from './testing/resolve-token';
 import { TOKEN_THEMES, resolveTokenIn } from './testing/theme-tokens';
@@ -305,9 +305,7 @@ describe('button touch floor', () => {
   );
 });
 
-/* Spec v168 §3 #5. The primary gradient cannot transition (v167 §3), so
- * hover brightens it with a filter (v195 §1.2 deleted _motion.scss's glow); every
- * enabled button presses to .97; on touch the press also tints. */
+/* Spec v168 §3 #5, v277 §2.6: hover brightens the primary fill with a filter; the press is colour only (no scale); on touch it tints. */
 describe('v168 #5: hover and press', () => {
   const MOTION = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -319,14 +317,13 @@ describe('v168 #5: hover and press', () => {
     expect(hover).toContain('filter: brightness(1.1)');
   });
 
-  it('presses every enabled button to .97', () => {
-    expect(rule(':host(:not([disabled]):active)')).toContain('transform: scale(0.97)');
-  });
-
-  it('transitions the press and the brightness, not the gradient', () => {
-    const host = rule(':host');
-    expect(host).toContain('transform var(--dur-instant) var(--ease-out)');
-    expect(host).toContain('filter var(--dur-base) var(--ease-out)');
+  it('presses by colour only: no scale, no transform transition (v277 §2.6, correction 7)', () => {
+    expect(SOURCE_CSS).not.toMatch(/(?:^|[\s;{])transform\s*:/m); // text-transform is another property
+    expect(SOURCE_CSS).not.toContain('scale(');
+    expect(rule(':host')).not.toContain('transform var(');
+    expect(rule(':host')).toContain('filter var(--dur-base) var(--ease-out)');
+    expect(MOTION).not.toContain('button[sb-button]');
+    expect(MOTION).not.toContain('data-motion');
   });
 
   it('tints the press on touch with an inset, so it is not elevation', () => {
@@ -342,13 +339,6 @@ describe('v168 #5: hover and press', () => {
     expect(own).toEqual([]);
     expect(MOTION).not.toContain('--glow-accent');
     expect(MOTION).not.toContain('button[sb-button].primary:not([disabled]):hover');
-  });
-
-  it('does not scale the press under OS reduced motion (v253 §1)', () => {
-    expect(reducedMotionBlock(MOTION).replace(/\s+/g, ' ')).toContain(
-      ':root button[sb-button]:not([disabled]):active { transform: none; }',
-    );
-    expect(MOTION).not.toContain('data-motion');
   });
 });
 

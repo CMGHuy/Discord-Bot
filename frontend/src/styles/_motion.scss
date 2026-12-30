@@ -14,12 +14,13 @@
  * file (and by MotionService.animate for motion driven from TypeScript),
  * drops movement -- slides, scale, clip-path reveals, sweeps, size
  * transitions -- and keeps fades and colour: the cell flash, the backdrop
- * fade, the status pulses and blinks. Spinners slow to 2.4s, never stop.
+ * fade. Spinners slow to 2.4s, never stop.
  *
  * v195 §1.2 (Graphite) shrank this file to what carries information or
  * marks a state change: the price flash, dialog/sheet open and close, the
- * chart draw-in, the status pulses and spinners and the tape, each with
- * its Off and Reduced guard. The route entrance and
+ * chart draw-in, the spinners and the tape, each with its Off and Reduced
+ * guard. v277 §2.6 took out the status pulses and blinks: live dots and
+ * labels hold still. The route entrance and
  * panel stagger, the hover lift, the primary-button glow and the ambient
  * drift are gone. Colour, opacity and border transitions live in each
  * component as var(--transition), 120ms (_tokens.scss --dur-ui).
@@ -39,8 +40,6 @@
 @use 'sb' as *;
 
 /* -- moved keyframes: one copy each, every call site keeps its duration ----- */
-/* `pulse` was declared four times in three shapes (spec amendment 7); v277 removed the skeleton shimmer and the status-cell blink, so one shape remains. */
-@keyframes sb-pulse-dim { 50% { opacity: 0.35; } }                             /* live dot, open-trade dot */
 /* `spin` was declared twice (data-table, chart-container), identically. */
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 @keyframes sb-scan-sweep {
@@ -50,10 +49,6 @@
 @keyframes sb-scan-strip-in {
   from { opacity: 0; }
   to   { opacity: 1; }
-}
-@keyframes sb-row-blink {
-  0%, 100% { background-color: transparent; }
-  50% { background-color: color-mix(in srgb, var(--warn) 16%, transparent); }
 }
 @keyframes sb-tape-slide {
   from { transform: translateX(0); }
@@ -81,8 +76,6 @@
 @keyframes sb-sheet-in { from { transform: translateY(100%); } }
 @keyframes sb-sheet-out { from { transform: translateY(var(--sb-pull, 0px)); } to { transform: translateY(100%); } }
 @keyframes sb-fade-out { to { opacity: 0; } }
-@keyframes sb-halo-blink { 50% { opacity: 0.15; } }                               /* bot-status halo */
-@keyframes sb-ping { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
 @keyframes sb-load-bar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }  /* sb-load-bar segment (v253 §3) */
 @keyframes sb-draw-inset { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes sb-draw-circle { from { clip-path: circle(0); } to { clip-path: circle(75%); } }
@@ -113,11 +106,6 @@ li.att, li.att > .compact-hit { box-shadow: inset 3px 0 0 var(--att-color); }
 }
 /* V253-14: on a list card the chip is its own line under the card's button (data-table compact rows). */
 li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
-
-/* -- press ------------------------------------------------------------------
- * v195 §1.2 deleted the panel hover lift (.sb-lift, --panel-shadow-lift)
- * and the primary button's hover glow (--glow-accent). The button's own
- * press scale stays (button.ts); under OS reduced motion it does not scale (the block at the end). */
 
 /* -- #7 drawer, dialog, toast ------------------------------------------------
  * In: 450ms on the spring; out: 200ms, held at the last frame until the
@@ -189,14 +177,11 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   dialogs, drawer, sheet   fade instead of scaling or sliding
  *   chart draw-in            none (a clip-path reveal)
  *   load bar                 a still strip at .4, still told apart
- *   button press             no scale
  *   tape                     frozen, scrollable by hand
  *   scan strip sweep         a static bar at .4, still told apart
  *   sidebar and bar widths   snap
  *   spinners                 slow to 2.4s, never stop (status)
- * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
- * fade-in, the bot-status halo blink, the status pulses and the
- * earnings-week row blink -- opacity and colour, not movement.
+ * Kept on purpose: the cell flash, the backdrop fade and the scan strip's fade-in -- opacity and colour, not movement.
  * Every selector starts at :root, which weighs (0,1,0), so it still beats
  * a component's emulated `.x[_ngcontent-…]` when it names the host too.
  */
@@ -212,7 +197,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root .sb-draw-in-radial,
   :root .sb-draw-in-canvas { animation: none; }
   :root sb-load-bar .seg { animation: none; transform: none; width: 100%; opacity: .4; }
-  :root button[sb-button]:not([disabled]):active { transform: none; }
   :root sb-tape .track { animation: none !important; }
   :root sb-tape .viewport { overflow-x: auto !important; }
   :root sb-scan-progress .fill { transition: none !important; }

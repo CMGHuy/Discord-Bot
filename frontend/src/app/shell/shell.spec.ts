@@ -592,11 +592,11 @@ describe('live cues (v168 §3 #10)', () => {
     expect(code).not.toContain('--glow-ambient');
   });
 
-  it('blinks a halo behind the avatar, green when the bot is live and red when offline', () => {
+  it('draws a still halo behind the avatar, green when the bot is live and red when offline (v277 §2.6)', () => {
     const profileCss = componentCss('app/shell/profile-menu.ts');
-    expect(profileCss).toMatch(/\.halo\.up\s*\{[^}]*var\(--pos\)[^}]*animation:\s*sb-halo-blink/s);
-    expect(profileCss).toMatch(/\.halo\.down\s*\{[^}]*var\(--neg\)[^}]*animation:\s*sb-halo-blink/s);
-    expect(profileCss).toMatch(/\.halo\.resting\s*\{\s*animation:\s*none;\s*\}/s);
+    expect(profileCss).toMatch(/\.halo\.up\s*\{[^}]*var\(--pos\)/s);
+    expect(profileCss).toMatch(/\.halo\.down\s*\{[^}]*var\(--neg\)/s);
+    expect(profileCss).not.toMatch(/animation|\.resting/);
   });
 
   it('sweeps the scan strip with an accent gradient, same keyframe and timing', () => {
