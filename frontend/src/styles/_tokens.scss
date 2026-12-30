@@ -371,7 +371,6 @@
    *   --dur-ui       v195 §1.2: the one UI transition (colour, opacity,
    *                  border), read through the --transition alias
    *   --dur-base     state change, value flash, bar easing, reduced-motion fades
-   *   --dur-slow     layout: sidebar, panel reflow, tab pill slide
    *   --dur-flash, --dur-overlay, --dur-draw, --dur-hold (tier 3): flash, overlays, draw-in, hold
    *
    * Spec v253 D1 (reverses v168 D2): there is no in-app Motion switch. The
@@ -389,7 +388,6 @@
   --dur-instant: 90ms;
   --dur-ui: 120ms;
   --dur-base: 160ms;
-  --dur-slow: 260ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
 
   /* Alias, so existing `transition: var(--transition)` call sites keep

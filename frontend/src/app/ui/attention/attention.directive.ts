@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 
 import { Icon } from '../icon';
-import { AttentionCue, AttentionKind, CUE_LABEL,PERSISTENT_KINDS, seenKey } from './attention';
+import { AttentionCue, AttentionKind, CUE_LABEL, PERSISTENT_KINDS, seenKey } from './attention';
 import { AttentionService } from './attention.service';
 
 /** v277 §2.6: near stop and an old price read --warn, so their label leads with the warning glyph (release 1's rule). */

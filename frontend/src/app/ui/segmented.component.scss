@@ -36,7 +36,7 @@
 .segment:first-child {
   border-left-color: transparent;
 }
-/* v195 Phase 2: hover is the raised step; the accent tint is the selected segment's alone. */
+/* v195 Phase 2: hover is the raised step; the accent outline is the selected segment's alone. */
 .segment:not(.current):hover {
   color: var(--text);
   background: var(--surface-raised);

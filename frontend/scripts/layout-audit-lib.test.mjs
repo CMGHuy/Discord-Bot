@@ -521,7 +521,7 @@ test('runChecks: a frozen run judges every check but transition; a mid-transitio
   assert.equal(MID_TRANSITION_FRACTION, 0.5);
 });
 
-test('transitionFrom: every route is entered from a different path, so the cross-fade is never skipped', () => {
+test('transitionFrom: every route is entered from a different path, so it enters each route in-app', () => {
   assert.equal(routePathOf('/trades/:id?tab=why'), '/trades/:id');
   assert.equal(routePathOf('/risk'), '/risk');
   assert.equal(transitionFrom('/dashboard'), '/trades');
@@ -543,11 +543,10 @@ test('freezeAction: finite animations finish, infinite or unknown ones are cance
   assert.equal(freezeAction({}), 'cancel');
 });
 
-test('midTransitionFindings: only the sideways checks stay; nothing paused is no finding by itself (v277 §2.6)', () => {
+test('midTransitionFindings: only the sideways checks stay (v277 §2.6)', () => {
   const raw = [finding({ check: 'overflow', selector: 'document' }), finding({ check: 'tap' }), finding({ check: 'offscreen' }), finding({ check: 'clipped' })];
-  assert.deepEqual(midTransitionFindings(raw, 3).map((f) => f.check), ['overflow', 'offscreen']);
-  assert.deepEqual(midTransitionFindings(raw, 0).map((f) => f.check), ['overflow', 'offscreen']);
-  assert.deepEqual(midTransitionFindings([], 2), []);
+  assert.deepEqual(midTransitionFindings(raw).map((f) => f.check), ['overflow', 'offscreen']);
+  assert.deepEqual(midTransitionFindings([]), []);
 });
 
 test('inScope: a run judges only the entries for the checks it ran', () => {

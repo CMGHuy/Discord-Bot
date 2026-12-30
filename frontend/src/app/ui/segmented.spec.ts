@@ -18,7 +18,7 @@ describe('Segmented (v80 D4)', () => {
   it('has scrolling, nonwrapping touch-sized options', () => { expect(SOURCE_CSS).toMatch(/\.track \{[^}]*overflow-x: auto/); expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*flex: 0 0 auto/); expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/); });
 });
 
-/* v195 Phase 2: hover is the raised surface, and the accent tint marks the
+/* v195 Phase 2: hover is the raised surface, and the accent outline marks the
  * selected segment only, so a hovered option never looks chosen. */
 describe('Segmented is flat (v195 Phase 2)', () => {
   const rule = (selector: string) =>

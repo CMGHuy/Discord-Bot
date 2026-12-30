@@ -50,7 +50,7 @@ export function auditKey(entry, session = 'admin') {
 }
 
 /** The entries a run visits. A mid-transition run measures the route's
- *  cross-fade, which a click entry would only repeat. */
+ *  in-app entry, which a click entry would only repeat. */
 export function routesFor(session, { midTransition = false } = {}) {
   return ROUTES.filter((entry) => sessionsOf(entry).includes(session) && !(midTransition && clickOf(entry)));
 }
@@ -103,14 +103,14 @@ export const themeSuffix = (theme) => (theme === 'navy' ? '-navy' : '');
  *  state and judges every check but `transition`. */
 export const FROZEN_CHECKS = Object.freeze(CHECKS.filter((check) => check !== 'transition'));
 /** `--mid-transition` re-measures only sideways overflow: each route entered in-app and measured as it lands (no
- *  route cross-fade since v277 §2.6), then each MID_MOTION_CASES overlay held half-way open; `transition` is a case
+ *  transition animation since v277 §2.6), then each MID_MOTION_CASES overlay held half-way open; `transition` is a case
  *  whose opening animation never started, or a route that never replaced the page it was entered from. */
 export const MID_TRANSITION_CHECKS = Object.freeze(['overflow', 'offscreen', 'transition']);
 /** Where the run holds each case's opening animation: this share of its end time. */
 export const MID_TRANSITION_FRACTION = 0.5;
 export const runChecks = (midTransition) => (midTransition ? MID_TRANSITION_CHECKS : FROZEN_CHECKS);
 
-/** A route template without its query: the cross-fade is skipped when only the query changes (V253-10). */
+/** A route template without its query: a mid-transition visit enters each route in-app from another path. */
 export const routePathOf = (route) => route.split('?')[0];
 /** The page a mid-transition visit starts from: always a different path than the route. */
 export const transitionFrom = (route) => (routePathOf(route) === '/dashboard' ? '/trades' : '/dashboard');
@@ -126,10 +126,9 @@ export function freezeAction({ endTime, iterations } = {}) {
   return Number.isFinite(endTime) && Number.isFinite(iterations) ? 'finish' : 'cancel';
 }
 
-/** A mid-transition visit's findings: the sideways checks. `paused` is how many animations the visit held; since
- *  v277 §2.6 removed the route cross-fade, zero is no finding by itself (motionMidFindings judges the overlay cases). */
-export function midTransitionFindings(raw, paused) {
-  return paused >= 0 ? raw.filter((f) => f.check === 'overflow' || f.check === 'offscreen') : [];
+/** A mid-transition visit's findings: the sideways checks only (motionMidFindings judges the overlay cases). */
+export function midTransitionFindings(raw) {
+  return raw.filter((f) => f.check === 'overflow' || f.check === 'offscreen');
 }
 
 export const defaultOutName = (theme, midTransition, session = 'admin') =>
@@ -814,7 +813,7 @@ export const motionCaseShot = (caseId, width, theme) => `${caseId}@${width}${the
 export function motionMidFindings(raw, paused, caseId) {
   const found = paused === 0
     ? [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }]
-    : midTransitionFindings(raw, paused);
+    : midTransitionFindings(raw);
   // Cases share routes: the id keeps dedupe and the allow-list from treating several overlays as one.
   return found.map((f) => ({ ...f, selector: `${f.selector} [${caseId}]` }));
 }

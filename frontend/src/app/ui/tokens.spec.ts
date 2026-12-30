@@ -80,7 +80,6 @@ const REQUIRED = [
 
   '--dur-instant',
   '--dur-base',
-  '--dur-slow',
   '--ease-out',
 
   '--control-h',
@@ -688,7 +687,6 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     '--dur-instant': '90ms',
     '--dur-ui': '120ms',
     '--dur-base': '160ms',
-    '--dur-slow': '260ms',
     '--dur-draw': '700ms',
     '--dur-flash': '900ms',
     '--dur-overlay': '200ms',

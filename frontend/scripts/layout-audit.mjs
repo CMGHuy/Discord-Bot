@@ -42,7 +42,7 @@
  * every other check, the frozen measure and its screenshot include any toasts.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
  * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route) and measures
- * overflow and offscreen as it lands (no route cross-fade since v277 §2.6), writes <slug>@<width>[-navy]-mid.png
+ * overflow and offscreen as it lands (each route enters in-app, v277 §2.6), writes <slug>@<width>[-navy]-mid.png
  * viewport shots, never prunes, and judges only allow-list entries for its three checks. It then opens each overlay
  * MID_MOTION_CASES lists for that width (layout-audit-lib motionCasesAt: the drawer and the confirm dialog from the
  * /ui gallery, the phone More sheet below 640, the Trades listbox popover from 1024, a gallery toast), swaps its
@@ -1143,7 +1143,7 @@ async function auditFrozen(page, entry, width, opts, limits) {
   return found;
 }
 
-/** --mid-transition run: enter `route` in-app from another path and measure as it lands (v277 §2.6: no cross-fade). */
+/** --mid-transition run: enter `route` in-app from another path and measure as it lands (v277 §2.6). */
 async function auditMid(page, entry, width, opts, limits) {
   const route = routeOf(entry);
   const from = transitionFrom(route);
@@ -1159,7 +1159,7 @@ async function auditMid(page, entry, width, opts, limits) {
   const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
   await page.screenshot({ path: join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}-mid.png`) });
   console.error(`${route} @${width}: landed in-app, ${raw.length} raw finding(s)`);
-  return midTransitionFindings(raw, 0);
+  return midTransitionFindings(raw);
 }
 
 /** How long an overlay case waits for its animations to start: about one second of frames. */
