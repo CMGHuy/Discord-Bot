@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { LiveHeat } from '../../api/models';
 import { STALE_AFTER_SEC } from '../../ui/freshness';
 import {
-  DOCK_DEFAULT_OPEN, DOCK_PREF_KEY, LiveWarning, LiveWarningInput, alarmFor, dockDefaultOpen, heatStripText, heatTone,
-  isStale, liveTime, liveWarnings, readDockOpen, warningLabel, writeDockOpen,
+  DOCK_DEFAULT_OPEN, DOCK_PREF_KEY, KILLSWITCH_WORDS, LiveWarning, LiveWarningInput, StatusEntry, StatusInput, StatusKind,
+  alarmFor, awaitingText, dockDefaultOpen, heatStripText, heatTone, isStale, liveTime, liveWarnings, readDockOpen,
+  statusEntries, warningLabel, writeDockOpen,
 } from './live-state';
 
 const NOW = new Date('2026-10-29T13:00:00Z');            // 14:00 in Berlin (CET)
@@ -129,4 +130,78 @@ describe('the dock preference (shell.dock, keyed by destination)', () => {
     expect(before[DOCK_PREF_KEY]).toEqual({ '/risk': false });
     expect(writeDockOpen({ [DOCK_PREF_KEY]: 'junk' }, '/risk', true)).toEqual({ [DOCK_PREF_KEY]: { '/risk': true } });
   });
+});
+
+/* -- v277 §3.2: the status button's states ------------------------------ */
+
+const calmStatus: StatusInput = {
+  killswitch: 'off', botAlive: true, streamState: 'live', lastSuccess: ago(2), now: NOW.getTime(), sessionActive: true,
+  utilisationPct: 50, shock: null, pricesPaused: false, regime: null, intraday: null, phase: 'regular',
+};
+/** The states that need attention (ranks 1-8); the phase entry (rank 9, V277-59b) is left out,
+ *  so these tests hold before and after it lands. */
+const raised = (change: Partial<StatusInput> = {}): StatusKind[] =>
+  statusEntries({ ...calmStatus, ...change }).filter((e) => e.rank < 9).map((e) => e.kind);
+const entryOf = (change: Partial<StatusInput>, kind: StatusKind): StatusEntry | undefined =>
+  statusEntries({ ...calmStatus, ...change }).find((e) => e.kind === kind);
+
+describe('statusEntries: ranks 1, 2, 3, 6 and 7 (v277 §3.2, corrections 4 and 7)', () => {
+  it('raises nothing on a calm book', () => expect(raised()).toEqual([]));
+
+  it.each<[Partial<StatusInput>, StatusKind[]]>([
+    [{ killswitch: 'engaged' }, ['killswitch-engaged']],
+    [{ killswitch: 'unknown' }, ['killswitch-unknown']],
+    [{ botAlive: false }, ['bot-down']],
+    [{ streamState: 'dead' }, ['disconnected']],
+    [{ streamState: 'degraded' }, ['stale']],
+    [{ streamState: 'connecting' }, []],
+    [{ lastSuccess: ago(20) }, ['stale']],
+    [{ lastSuccess: null }, ['stale']],
+    [{ utilisationPct: 85 }, ['near-cap']],
+    [{ utilisationPct: 100 }, ['near-cap']],
+    [{ utilisationPct: 100.1 }, ['over-cap']],
+    [{ utilisationPct: null }, []],
+  ])('%o -> %o', (change, expected) => expect(raised(change)).toEqual(expected));
+
+  it('splits the stream: only dead is Disconnected, degraded reads Data stale', () => {
+    expect(entryOf({ streamState: 'dead' }, 'disconnected')?.label).toBe('Disconnected');
+    expect(entryOf({ streamState: 'degraded' }, 'disconnected')).toBeUndefined();
+    expect(entryOf({ streamState: 'degraded' }, 'stale')?.label).toBe('Data stale');
+  });
+
+  it('raises one Data stale for a degraded stream and an old scan together', () => {
+    expect(raised({ streamState: 'degraded', lastSuccess: ago(20) })).toEqual(['stale']);
+  });
+
+  it('raises no scan staleness outside the scan session, nor before /health answers', () => {
+    expect(raised({ sessionActive: false, lastSuccess: ago(3000) })).toEqual([]);
+    expect(raised({ botAlive: null, lastSuccess: null })).toEqual([]);
+  });
+
+  it('takes the clock as epoch milliseconds', () => {
+    expect(raised({ now: NOW.getTime() + 20 * 60_000 })).toEqual(['stale']);
+  });
+
+  it('lists every state at once, worst first', () => {
+    expect(raised({ killswitch: 'engaged', botAlive: false, streamState: 'dead', lastSuccess: ago(300), utilisationPct: 130 }))
+      .toEqual(['killswitch-engaged', 'bot-down', 'disconnected', 'stale', 'over-cap']);
+  });
+
+  it.each<[Partial<StatusInput>, StatusKind, Omit<StatusEntry, 'kind'>]>([
+    [{ killswitch: 'engaged' }, 'killswitch-engaged', { rank: 1, label: 'Killswitch engaged', short: 'Killswitch', banner: true }],
+    [{ killswitch: 'unknown' }, 'killswitch-unknown', { rank: 1, label: 'Killswitch unknown', short: 'Killswitch', banner: true }],
+    [{ botAlive: false }, 'bot-down', { rank: 2, label: 'Bot down', short: 'Bot down', banner: true }],
+    [{ streamState: 'dead' }, 'disconnected', { rank: 3, label: 'Disconnected', short: 'Offline', banner: true }],
+    [{ streamState: 'degraded' }, 'stale', { rank: 6, label: 'Data stale', short: 'Stale', banner: false }],
+    [{ utilisationPct: 130 }, 'over-cap', { rank: 7, label: 'Over cap', short: 'Over cap', banner: false }],
+    [{ utilisationPct: 85 }, 'near-cap', { rank: 7, label: 'Near cap', short: 'Near cap', banner: false }],
+  ])('words %o as %s', (change, kind, words) => expect(entryOf(change, kind)).toEqual({ kind, ...words }));
+});
+
+describe('the status menu rows worded here (v277 §3.2)', () => {
+  it('words the killswitch row in each state', () => {
+    expect(KILLSWITCH_WORDS).toEqual({ engaged: 'Killswitch engaged', unknown: 'Killswitch unknown', off: 'Killswitch off' });
+  });
+  it.each<[number | null, string]>([[null, 'Orders waiting —'], [0, 'No orders waiting'], [1, '1 order waiting'], [3, '3 orders waiting']])(
+    'awaitingText(%s) is %s', (count, text) => expect(awaitingText(count)).toBe(text));
 });

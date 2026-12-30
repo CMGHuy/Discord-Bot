@@ -1,4 +1,6 @@
-import { LiveHeat, Preferences } from '../../api/models';
+import { LiveHeat, MarketPhase, Preferences, TapeShock } from '../../api/models';
+import { IntradaySegment } from '../../stores/intraday-trend.store';
+import { RegimeBanner } from '../../stores/regime.store';
 import { ConnectionState } from '../../stores/connection.store';
 import { ABSENT, amount, timeInZone } from '../../ui/format';
 import { STALE_AFTER_SEC } from '../../ui/freshness';
@@ -8,6 +10,7 @@ import { scanAge } from '../freshness-chip';
  * Live state, worded once -- v203 (spec v202 §3, §4, §6). The edge tab, the
  * strip, the alarm chip and the dock sections all read these, so a state
  * never reads two ways on two surfaces. Pure, and table-driven.
+ * v277 §3.2: the status button's ranked states are worded here too (statusEntries).
  */
 export type LiveWarning = 'heat-near-cap' | 'over-cap' | 'stale' | 'disconnected' | 'bot-down' | 'killswitch';
 
@@ -116,6 +119,108 @@ export function heatStripText(heat: LiveHeat | null, currency: string): string {
 export function liveTime(iso: string | null, now: Date): string {
   const age = scanAge(iso, now.getTime());
   return age === null ? ABSENT : `${timeInZone(iso, BERLIN)} · ${age}`;
+}
+
+/* -- the status button's states (spec v277 §3.2, corrections 4-8) --------- */
+
+export type KillswitchState = 'engaged' | 'unknown' | 'off';
+export type StatusKind =
+  | 'killswitch-engaged' | 'killswitch-unknown' | 'bot-down' | 'disconnected' | 'shock' | 'paused'
+  | 'stale' | 'over-cap' | 'near-cap' | 'trend' | 'intraday' | 'phase';
+/** 1 is the most serious; 9 (the market phase) is what the button reads when nothing needs attention. */
+export type StatusRank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+export interface StatusEntry {
+  kind: StatusKind;
+  rank: StatusRank;
+  /** The full words: the label from 640px and always in the accessible name. */
+  label: string;
+  /** The phone's words, below 640px. */
+  short: string;
+  /** Ranks 1-5 are also banners (the kept killswitch strip and refresher banner, new ones for 2-4). */
+  banner: boolean;
+}
+
+/** The store values the shell hands over; this file reads no store. */
+export interface StatusInput {
+  killswitch: KillswitchState;
+  botAlive: boolean | null;
+  streamState: ConnectionState;
+  lastSuccess: string | null;
+  /** Epoch milliseconds (the shell's CLOCK). */
+  now: number;
+  /** The heartbeat's `session_active`. The shell passes `true` while it is unknown (an older bot),
+   *  which is how scanStale already reads null. */
+  sessionActive: boolean;
+  utilisationPct: number | null;
+  shock: TapeShock | null;
+  /** LiveValuesStore.stalled: the refresher's heartbeat stopped. */
+  pricesPaused: boolean;
+  regime: RegimeBanner | null;
+  intraday: IntradaySegment | null;
+  phase: MarketPhase | null;
+}
+
+interface StatusWords { label: string; short: string }
+type FixedKind = Exclude<StatusKind, 'trend' | 'phase'>;
+
+/** Every state whose words never change; trend and phase take theirs from the reading (V277-59b). */
+const STATUS_WORDS: Readonly<Record<FixedKind, StatusWords>> = {
+  'killswitch-engaged': { label: 'Killswitch engaged', short: 'Killswitch' },
+  'killswitch-unknown': { label: 'Killswitch unknown', short: 'Killswitch' },
+  'bot-down': { label: 'Bot down', short: 'Bot down' },
+  disconnected: { label: 'Disconnected', short: 'Offline' },
+  shock: { label: 'Market shock', short: 'Shock' },
+  paused: { label: 'Prices paused', short: 'Paused' },
+  stale: { label: 'Data stale', short: 'Stale' },
+  'over-cap': { label: 'Over cap', short: 'Over cap' },
+  'near-cap': { label: 'Near cap', short: 'Near cap' },
+  intraday: { label: 'Intraday down', short: 'Down' },
+};
+
+interface StatusRule {
+  kind: StatusKind;
+  rank: StatusRank;
+  banner: boolean;
+  applies: (i: StatusInput) => boolean;
+  words: (i: StatusInput) => StatusWords;
+}
+
+const fixed = (kind: FixedKind) => (): StatusWords => STATUS_WORDS[kind];
+
+/** The scans are stale (the 900 s rule) or the stream is degraded: one rank-6 state (correction 4). */
+const dataStale = (i: StatusInput): boolean => i.streamState === 'degraded'
+  || scanStale({ botAlive: i.botAlive, lastSuccess: i.lastSuccess, now: new Date(i.now), sessionActive: i.sessionActive });
+
+/** Worst first. Rank 1 holds two kinds that never apply together, as does rank 7. */
+const STATUS_RULES: readonly StatusRule[] = [
+  { kind: 'killswitch-engaged', rank: 1, banner: true, applies: (i) => i.killswitch === 'engaged', words: fixed('killswitch-engaged') },
+  { kind: 'killswitch-unknown', rank: 1, banner: true, applies: (i) => i.killswitch === 'unknown', words: fixed('killswitch-unknown') },
+  { kind: 'bot-down', rank: 2, banner: true, applies: (i) => i.botAlive === false, words: fixed('bot-down') },
+  { kind: 'disconnected', rank: 3, banner: true, applies: (i) => i.streamState === 'dead', words: fixed('disconnected') },
+  { kind: 'stale', rank: 6, banner: false, applies: dataStale, words: fixed('stale') },
+  { kind: 'over-cap', rank: 7, banner: false, applies: (i) => heatTone(i.utilisationPct) === 'over', words: fixed('over-cap') },
+  { kind: 'near-cap', rank: 7, banner: false, applies: (i) => heatTone(i.utilisationPct) === 'near', words: fixed('near-cap') },
+];
+
+/** Every state that applies, worst first (spec v277 §3.2). */
+export function statusEntries(i: StatusInput): StatusEntry[] {
+  return STATUS_RULES.filter((rule) => rule.applies(i))
+    .map(({ kind, rank, banner, words }) => ({ kind, rank, banner, ...words(i) }));
+}
+
+/** The status menu's killswitch row (spec v277 §3.2). */
+export const KILLSWITCH_WORDS: Readonly<Record<KillswitchState, string>> = {
+  engaged: STATUS_WORDS['killswitch-engaged'].label,
+  unknown: STATUS_WORDS['killswitch-unknown'].label,
+  off: 'Killswitch off',
+};
+
+/** The status menu's orders-waiting row: '3 orders waiting', 'No orders waiting', 'Orders waiting —'. */
+export function awaitingText(count: number | null): string {
+  if (count === null) return `Orders waiting ${ABSENT}`;
+  if (count === 0) return 'No orders waiting';
+  return `${count} ${count === 1 ? 'order' : 'orders'} waiting`;
 }
 
 /* -- the dock's open/collapsed preference (spec v202 §4, D4) ------------- */
