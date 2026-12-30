@@ -73,6 +73,13 @@ export function baselineColumns(density: 'compact' | 'full', phone: boolean): st
   return phone ? PHONE_COMPACT_COLUMNS : COMPACT_COLUMNS;
 }
 
+/** Trades' own defaults: the shared baseline without Held in compact, so the row fits 1440 (v277 width decision).
+ *  Held stays in the picker and in a saved arrangement that has it; the Dashboard keeps it in its defaults. */
+export function tradesBaselineColumns(density: 'compact' | 'full', phone: boolean): string[] {
+  const base = baselineColumns(density, phone);
+  return density === 'compact' ? base.filter((key) => key !== 'held') : base;
+}
+
 /**
  * Full adds what compact folds away: the risk/reward numbers, the setup
  * (strategy, horizon), and the realised amount. It is not "every column" —

@@ -50,7 +50,7 @@ export function ladderSummary(g: LadderGeometry): string {
         <span class="cap cap-target" aria-hidden="true"></span>
       }
     </span>
-    @if (g.notes.length) {
+    @if (words() && g.notes.length) {
       <span class="notes" aria-hidden="true">{{ g.notes.join(' · ') }}</span>
     }
     @if (r(); as text) {
@@ -62,6 +62,8 @@ export function ladderSummary(g: LadderGeometry): string {
 export class PriceLadder {
   readonly geometry = input.required<LadderGeometry>();
   readonly liveR = input<number | null>(null);
+  /** The notes beside the bar. A table row turns them off (v277 width decision); the accessible sentence keeps them. */
+  readonly words = input(true);
 
   protected readonly summary = computed(() => ladderSummary(this.geometry()));
   protected readonly r = computed(() => {

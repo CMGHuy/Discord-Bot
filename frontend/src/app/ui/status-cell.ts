@@ -62,6 +62,18 @@ function ladderInput(r: StatusCellRow): LadderInput {
   };
 }
 
+/** The ladder, or null for the chip: no position by nature, or no stop or target to draw between. */
+function cellGeometry(r: StatusCellRow): LadderGeometry | null {
+  if (NO_POSITION_YET.has(r.status)) return null;
+  const g = ladderGeometry(ladderInput(r), r.current_price ?? null, r.price_kind ?? 'live');
+  return g.kind === 'empty' ? null : g;
+}
+
+/** "Past stop · Stop moved" and the like: left out of the table cell, printed in the row's detail. */
+export function statusWords(r: StatusCellRow): string | null {
+  return cellGeometry(r)?.notes.join(' · ') || null;
+}
+
 /** v194 A3: what the two ends of a trailing runner's bar are. */
 export const STATUS_ENDS_HINT = 'Left figure: P&L if the trailing stop is hit. Right figure: P&L at the best price since TP1. '
   + `Both per share from the original entry, in percent. ${PERFORMANCE_CAVEAT}`;
@@ -87,7 +99,7 @@ export const STATUS_STALE_HINT = "This position's price could not be freshly fet
         @if (ends(); as e) {
           <span class="end neg">{{ e.stop }}</span>
         }
-        <sb-price-ladder [geometry]="g" [liveR]="row().r_multiple ?? null" />
+        <sb-price-ladder [geometry]="g" [liveR]="row().r_multiple ?? null" [words]="false" />
         @if (ends(); as e) {
           <span class="end pos">{{ e.best }}</span>
           <sb-hint [text]="endsHint" label="About the two P&L figures" align="left" />
@@ -122,13 +134,7 @@ export class StatusCell {
   protected readonly endsHint = STATUS_ENDS_HINT;
   protected readonly staleHint = STATUS_STALE_HINT;
 
-  /** The ladder, or null for the chip: no position by nature, or no stop or target to draw between. */
-  protected readonly geometry = computed((): LadderGeometry | null => {
-    const r = this.row();
-    if (NO_POSITION_YET.has(r.status)) return null;
-    const g = ladderGeometry(ladderInput(r), r.current_price ?? null, r.price_kind ?? 'live');
-    return g.kind === 'empty' ? null : g;
-  });
+  protected readonly geometry = computed(() => cellGeometry(this.row()));
 
   /** The dot's colour: the server's band; neutral on a previous close (spec v248 § 1d) or without a band. */
   protected readonly band = computed(() => {

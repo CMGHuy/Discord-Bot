@@ -18,7 +18,10 @@ import {
   STATUS_CHIPS,
   chipQuery,
   tradeColumns,
+  tradesBaselineColumns,
+  TRADES_TABLE_ID,
 } from './trades.columns';
+import { readTableColumns } from '../../ui/table-prefs';
 
 /* NG54 — the status chips.
  *
@@ -364,5 +367,22 @@ describe('Trades figures and the printed plan (v277 §2.4)', () => {
     expect(isInline(plan.inlineFrom, 'xs')).toBe(true);
     expect(plan.compact).toEqual({ line: 2, order: 1 });
     for (const set of [COMPACT_COLUMNS, FULL_COLUMNS, PHONE_COMPACT_COLUMNS]) expect(set).toContain('plan');
+  });
+});
+
+describe('Trades defaults without Held (v277 width decision)', () => {
+  it('leaves Held out of the Trades compact defaults, desktop and phone, but keeps it pickable', () => {
+    for (const phone of [false, true]) {
+      expect(tradesBaselineColumns('compact', phone)).toEqual(baselineColumns('compact', phone).filter((k) => k !== 'held'));
+    }
+    expect(tradesBaselineColumns('full', false)).toEqual(FULL_COLUMNS);
+    expect(tradeColumns().map((c) => c.key)).toContain('held');
+  });
+
+  it('keeps Held in a saved arrangement that includes it', () => {
+    const saved = ['ticker', 'held', 'status'];
+    const columns = readTableColumns({ 'tables.trades.compact.columns': saved }, TRADES_TABLE_ID, 'compact',
+      tradesBaselineColumns('compact', false), tradeColumns().map((c) => c.key));
+    expect(columns.slice(0, 3)).toEqual(saved);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TradeRow } from '../api/models';
 import { bankedLegPct } from './plan-cell';
-import { NO_RUNNER_CELL, runnerCellInputs } from './runner-cell';
+import { NO_RUNNER_CELL, runnerCellInputs, rowPlanMoves } from './runner-cell';
 
 function row(overrides: Partial<TradeRow>): TradeRow {
   return {
@@ -116,5 +116,30 @@ describe('runnerCellInputs', () => {
       'planStop', 'planTp1', 'runnerExit', 'runnerExitPct', 'runnerExitReason',
       'trailBest', 'trailBestPct', 'trailExitPct',
     ]);
+  });
+});
+
+describe('rowPlanMoves: what the Plan cell left out, for the row detail', () => {
+  const base = { status: 'ACTIVE', direction: 'bullish', entry: 100, trigger_price: null, target: 110, stop_loss: 95,
+    target_is_banked_tp1: false, banked_exit_price: null, bar_kind: 'progress', leg_total: 1 };
+  const moves = (over: Record<string, unknown>) => rowPlanMoves({ ...base, ...over } as never);
+
+  it('reads target and stop distance from the entry, or the trigger while pending', () => {
+    expect(moves({})).toBe('10.0% - 5.0%');
+    expect(moves({ status: 'PENDING', entry: null, trigger_price: 100 })).toBe('10.0% - 5.0%');
+    expect(moves({ direction: 'bearish', target: 90, stop_loss: 105 })).toBe('10.0% - 5.0%');
+  });
+
+  it('uses the original plan levels for a trailing runner', () => {
+    expect(moves({ status: 'PARTIAL', bar_kind: 'trailing', tp1: 108, risk_stop: 96, stop_loss: 104 })).toBe('8.0% - 4.0%');
+  });
+
+  it('signs a closed runner exit', () => {
+    expect(moves({ status: 'CLOSED', runner_exit_price: 112 })).toBe('+12.0% - 5.0%');
+  });
+
+  it('uses the banked fill for a runner with no live target, and is null with no levels', () => {
+    expect(moves({ target: null, target_is_banked_tp1: true, banked_exit_price: 106 })).toBe('6.0% - 5.0%');
+    expect(moves({ entry: null })).toBeNull();
   });
 });

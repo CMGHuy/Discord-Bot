@@ -75,7 +75,7 @@ function tradeRow(overrides: Partial<TradeRow> = {}): TradeRow {
 describe('tradeDrawerFields (v179 §3.2)', () => {
   it('lists the summary in reading order', () => {
     expect(tradeDrawerFields(tradeRow(), '€', NOW).map((f) => f.key)).toEqual([
-      'direction', 'status', 'pnl', 'entry', 'stop', 'tp1', 'tp2', 'rr', 'opened', 'held', 'strategy', 'horizon',
+      'direction', 'status', 'pnl', 'entry', 'stop', 'tp1', 'tp2', 'moves', 'rr', 'opened', 'held', 'strategy', 'horizon',
     ]);
   });
 
@@ -502,5 +502,13 @@ describe('tradeDrawerFields — the open share (v277 §2.4)', () => {
 
   it('has no such field for any other status', () => {
     expect(value(tradeRow({ status: 'ACTIVE' }))).toBeUndefined();
+  });
+});
+
+describe('trade drawer keeps what the table cells dropped (v277 width decision)', () => {
+  it('shows the distances and the position words', () => {
+    const byKey = Object.fromEntries(tradeDrawerFields(tradeRow({ current_price: 94 }), '€', NOW).map((f) => [f.key, f.value]));
+    expect(byKey['moves']).toBe('10.0% - 5.0%');
+    expect(byKey['position']).toBe('Past stop');
   });
 });

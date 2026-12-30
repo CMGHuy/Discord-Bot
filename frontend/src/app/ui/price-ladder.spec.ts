@@ -157,3 +157,18 @@ describe('sb-price-ladder in a browser (V277-35b fix round)', () => {
     expect(css.match(/\.r \{[^}]*\}/)![0]).toMatch(/white-space:\s*nowrap/);
   });
 });
+
+describe('sb-price-ladder without its words (a table row)', () => {
+  it('draws no words and still says them to a screen reader', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const f = TestBed.createComponent(PriceLadder);
+    const geometry = ladderGeometry({ status: 'ACTIVE', direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, target: 110 }, 94, 'live');
+    f.componentRef.setInput('geometry', geometry);
+    f.componentRef.setInput('words', false);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.notes')).toBeNull();
+    expect(el.querySelector('.cap-stop')).not.toBeNull();
+    expect(el.querySelector('.track')!.getAttribute('aria-label')).toContain(LADDER_NOTES.pastStop);
+  });
+});

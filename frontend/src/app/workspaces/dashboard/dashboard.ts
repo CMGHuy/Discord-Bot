@@ -446,6 +446,7 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
            closed runner's exit on row.status -- identical in trades.ts. -->
       @let rc = runnerCellInputs(row);
       <sb-plan-cell
+        [moves]="false"
         [entry]="row.entry"
         [target]="row.target"
         [stop]="row.stop_loss"

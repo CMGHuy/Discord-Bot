@@ -478,7 +478,7 @@ describe('Dashboard Plan cell for runners (v177)', () => {
   it('reads a PARTIAL trailing runner on two lines', async () => {
     const [cell] = (await loadedWithRows([runner])).querySelectorAll('sb-plan-cell');
     expect(cell.querySelector('.l1')!.textContent!.replace(/\s+/g, ' ').trim())
-      .toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%)');
+      .toBe('60.67 → 58.33 / 61.85');
     expect(cell.querySelector('.l2')!.textContent!.replace(/\s+/g, ' ').trim())
       .toBe('Trail 49.94 → 52.44 (+17.7% / +13.6%)');
   });
@@ -490,7 +490,7 @@ describe('Dashboard Plan cell for runners (v177)', () => {
 
   it('keeps a closed runner leg\'s own target and shows where it closed', async () => {
     const [cell] = (await loadedWithRows([closedRunner])).querySelectorAll('sb-plan-cell');
-    expect(cell.textContent!.replace(/\s+/g, ' ').trim()).toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%) · 52.44');
+    expect(cell.textContent!.replace(/\s+/g, ' ').trim()).toBe('60.67 → 58.33 / 61.85 · 52.44');
     expect(cell.querySelector('.closed-icon')).not.toBeNull();
     expect(cell.querySelector('[title]')!.getAttribute('title')).toContain('Target 58.33');
   });

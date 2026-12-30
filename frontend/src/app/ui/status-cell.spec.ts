@@ -6,7 +6,7 @@ import { rMultiple } from './format';
 import { NO_PRICE_REASON } from './position-format';
 import { LADDER_NOTES } from './price-ladder.geometry';
 import { PERFORMANCE_CAVEAT } from './stat-tile';
-import { STATUS_ENDS_HINT, STATUS_STALE_HINT, StatusCell, partialOpenTitle } from './status-cell';
+import { STATUS_ENDS_HINT, STATUS_STALE_HINT, StatusCell, partialOpenTitle, statusWords } from './status-cell';
 import { componentCss } from './testing/component-css';
 
 /** A long held at 103: stop 96, entry 100, target 110, so the price is half way along the ladder. */
@@ -131,12 +131,19 @@ describe('StatusCell draws the price ladder (v277 §2.4, correction 5)', () => {
     expect(markerLeft(render({ ...live, direction: 'bearish', stop_loss: 104, risk_stop: 104, target: 90, current_price: 97 }))).toBe('50%');
   });
 
-  it('says "Stop moved" after TP1 and "Past stop" beyond the stop', () => {
-    expect(render({ ...live, status: 'PARTIAL', stop_loss: 100, current_price: 105 }).querySelector('.notes')!.textContent!.trim())
-      .toBe(LADDER_NOTES.stopMoved);
+  it('prints no words beside the bar (width decision): the caps and the screen-reader sentence keep them', () => {
     const past = render({ ...live, current_price: 94 });
+    expect(past.querySelector('.notes')).toBeNull();
     expect(past.querySelector('.cap-stop')).not.toBeNull();
-    expect(past.querySelector('.notes')!.textContent!.trim()).toBe(LADDER_NOTES.pastStop);
+    expect(past.querySelector('.track')!.getAttribute('aria-label')).toContain(LADDER_NOTES.pastStop);
+  });
+
+  it('hands the same words to the row detail', () => {
+    expect(statusWords({ ...live, status: 'PARTIAL', stop_loss: 100, current_price: 105 } as never)).toBe(LADDER_NOTES.stopMoved);
+    expect(statusWords({ ...live, current_price: 94 } as never)).toBe(LADDER_NOTES.pastStop);
+    expect(statusWords(TRAILING as never)).toBe(LADDER_NOTES.trailing);
+    expect(statusWords(live as never)).toBeNull();
+    expect(statusWords({ ...live, status: 'PENDING', current_price: 94 } as never)).toBeNull();
   });
 
   it('keeps the dot still: no pulse period on it and no animation in its styles (§2.6)', () => {
@@ -161,7 +168,7 @@ describe('StatusCell draws the price ladder (v277 §2.4, correction 5)', () => {
     expect(ladder(el)!.getAttribute('data-kind')).toBe('trailing');
     expect(el.querySelector('sb-status-indicator')).toBeNull();
     expect(el.querySelector('.hint')).toBeNull();
-    expect(el.querySelector('.notes')!.textContent!.trim()).toBe(LADDER_NOTES.trailing);
+    expect(el.querySelector('.notes')).toBeNull();
     expect(el.querySelector('.end.neg')!.textContent).toBe('+1.3%');
     expect(el.querySelector('.end.pos')!.textContent).toBe('+6.0%');
     expect([...el.querySelectorAll('sb-icon')].filter((i) => !i.closest('sb-hint')).length).toBe(0);
@@ -222,10 +229,6 @@ describe('status cell in a browser (V277-35b fix round)', () => {
 
   it('wraps the ladder cell on a card so it stays within the card', () => {
     expect(css).toMatch(/@container table \(max-width: 639px\) \{\s*\.cell \{[^}]*flex-wrap:\s*wrap/);
-  });
-
-  it('keeps a trailing runner\'s two ends beside the bar on a card: the ladder shrinks between them', () => {
-    expect(css).toMatch(/\.end \+ sb-price-ladder \{[^}]*flex:\s*1 1 0/);
   });
 
   it('is one line in a row from 640, the chip and its reason included (§2.4)', () => {

@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideZonelessChangeDetection, signal, Provider } from '@angular/core';
+import { provideZonelessChangeDetection, signal, Provider, TemplateRef } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { patchState } from '@ngrx/signals';
@@ -639,14 +639,14 @@ describe('Trades — the Plan cell for runners (v177)', () => {
 
   it('reads the open runner on two lines', () => {
     const runner = renderRows(RUNNER_ROWS).querySelectorAll('sb-plan-cell')[1];
-    expect(cellText(runner.querySelector('.l1')!)).toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%)');
+    expect(cellText(runner.querySelector('.l1')!)).toBe('60.67 → 58.33 / 61.85');
     expect(cellText(runner.querySelector('.l2')!)).toBe('Trail 49.94 → 52.44 (+17.7% / +13.6%)');
   });
 
   it('keeps the closed runner leg\'s own target and shows its exit after the icon', () => {
     const closed = renderRows(RUNNER_ROWS).querySelectorAll('sb-plan-cell')[2];
     // Target 58.33 is the leg's own; 52.44 is where it actually closed.
-    expect(cellText(closed)).toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%) · 52.44');
+    expect(cellText(closed)).toBe('60.67 → 58.33 / 61.85 · 52.44');
     expect(closed.querySelector('.closed-icon')).not.toBeNull();
     expect(closed.querySelector('[title]')!.getAttribute('title')).toContain('Target 58.33');
   });
@@ -1474,5 +1474,19 @@ describe('Trades — hidden filters as removable chips (v277 §2.3)', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
     expect(navigate.mock.lastCall![1]!.queryParams).toMatchObject(Object.assign({}, ...Object.values(TRADES_FILTER_RESET)));
+  });
+});
+
+describe('Trades — what left the cells is in the row detail (v277 width decision)', () => {
+  it('says the distances and the position words in the expansion, and Held is not a default column', () => {
+    const past = { status: 'ACTIVE' as const, direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, target: 110, current_price: 94 };
+    const fixture = renderPhone([row(past)]);
+    const component = fixture.componentInstance as unknown as { visible(): string[]; expansionTemplate(): TemplateRef<unknown> };
+    expect(component.visible()).not.toContain('held');
+    const view = component.expansionTemplate().createEmbeddedView({ $implicit: row(past) });
+    view.detectChanges();
+    const text = view.rootNodes.map((n: Node) => n.textContent).join(' ').replace(/\s+/g, ' ');
+    expect(text).toContain('To target - stop10.0% - 4.0%');
+    expect(text).toContain('PositionPast stop');
   });
 });

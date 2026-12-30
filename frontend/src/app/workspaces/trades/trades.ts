@@ -64,8 +64,8 @@ import { SegmentOption, Segmented } from '../../ui/segmented';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
 import { DirectionArrow } from '../../ui/direction-arrow';
 import { PlanCell, bankedLegAmount, bankedLegPct } from '../../ui/plan-cell';
-import { runnerCellInputs } from '../../ui/runner-cell';
-import { StatusCell, partialOpenTitle } from '../../ui/status-cell';
+import { rowPlanMoves, runnerCellInputs } from '../../ui/runner-cell';
+import { StatusCell, partialOpenTitle, statusWords } from '../../ui/status-cell';
 import { Hint } from '../../ui/hint';
 import { CLOSED_WINDOW_INVALID, RawParam, closedWindowLabel, closedWindowQuery, readClosedWindow } from './closed-window';
 import { rangeSummary } from '../../ui/date-presets';
@@ -84,7 +84,7 @@ import {
   runTradeAction,
 } from './trade-actions';
 import {
-  baselineColumns,
+  tradesBaselineColumns,
   PINNED_COLUMNS,
   TRADES_TABLE_ID,
   openedAt,
@@ -572,6 +572,7 @@ const PICKABLE_KEYS = tradeColumns().map((column) => column.key);
              closed runner's exit on row.status -- identical in dashboard.ts. -->
         @let rc = runnerCellInputs(row);
         <sb-plan-cell
+          [moves]="false"
           [entry]="row.entry"
           [target]="row.target"
           [stop]="row.stop_loss"
@@ -675,6 +676,13 @@ const PICKABLE_KEYS = tradeColumns().map((column) => column.key);
             <div><dt>Badge</dt><dd>{{ fmtText(row.badge) }}</dd></div>
             <div><dt>Quality</dt><dd class="num">{{ fmtNum(row.quality_score, 0) }}</dd></div>
             <div><dt>Note</dt><dd>{{ row.has_note ? 'Yes' : 'No' }}</dd></div>
+            <!-- v277 width decision: what the Plan and Status cells no longer print. -->
+            @if (rowPlanMoves(row); as moves) {
+              <div><dt>To target - stop</dt><dd class="num">{{ moves }}</dd></div>
+            }
+            @if (statusWords(row); as words) {
+              <div><dt>Position</dt><dd>{{ words }}</dd></div>
+            }
             <!-- v277 §2.4: a phone's compact line is inert, so the ticker cell's hint cannot be tapped there. -->
             @if (partialOpenTitle(row); as openTitle) {
               <div class="open-share-detail"><dt>Open share</dt><dd>{{ openTitle }}</dd></div>
@@ -823,7 +831,7 @@ export class Trades {
 
   /** What "Reset to default" restores, for whichever density is showing. */
   protected readonly defaultColumns = computed(() =>
-    baselineColumns(this.density(), this.viewport.isPhone()),
+    tradesBaselineColumns(this.density(), this.viewport.isPhone()),
   );
   protected readonly rowKey = (row: TradeRow) => `${row.id}:${row.leg_index}`;
 
@@ -875,7 +883,7 @@ export class Trades {
       this.preferences.values(),
       TRADES_TABLE_ID,
       readTableDensity(this.preferences.values(), TRADES_TABLE_ID),
-      baselineColumns(readTableDensity(this.preferences.values(), TRADES_TABLE_ID), this.viewport.isPhone()),
+      tradesBaselineColumns(readTableDensity(this.preferences.values(), TRADES_TABLE_ID), this.viewport.isPhone()),
       PICKABLE_KEYS,
     ),
   );
@@ -902,7 +910,7 @@ export class Trades {
       this.density.set(density);
       this.visible.set(
         readTableColumns(prefs, TRADES_TABLE_ID, density,
-                         baselineColumns(density, this.viewport.isPhone()), PICKABLE_KEYS),
+                         tradesBaselineColumns(density, this.viewport.isPhone()), PICKABLE_KEYS),
       );
     });
   });
@@ -914,7 +922,7 @@ export class Trades {
     // Load the other density's saved arrangement, not this one's.
     this.visible.set(
       readTableColumns(this.preferences.values(), TRADES_TABLE_ID, next,
-                       baselineColumns(next, this.viewport.isPhone()), PICKABLE_KEYS),
+                       tradesBaselineColumns(next, this.viewport.isPhone()), PICKABLE_KEYS),
     );
   }
 
@@ -1152,6 +1160,8 @@ export class Trades {
   }
 
   protected readonly partialOpenTitle = partialOpenTitle;
+  protected readonly rowPlanMoves = rowPlanMoves;
+  protected readonly statusWords = statusWords;
 
   /** v194 B3: "Leg N of M[ · reason]" for a leg row, null otherwise. */
   protected readonly legLabel = legLabel;
