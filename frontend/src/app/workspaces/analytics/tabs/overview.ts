@@ -187,7 +187,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-chart-toolbar (fullscreen)="fullscreen.set(true)" />
           </div>
           <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()" [height]="200"
-            [label]="equityLabel()" [sync]="timeSync" [haloLast]="true" />
+            [label]="equityLabel()" [sync]="timeSync" />
           <div class="pane-head"><h4 class="pane-label">Drawdown</h4></div>
           <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r" [height]="120"
             [label]="drawdownLabel" [sync]="timeSync" />
