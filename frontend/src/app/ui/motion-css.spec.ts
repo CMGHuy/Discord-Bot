@@ -89,14 +89,10 @@ const KEYFRAMES = [
   'sb-fade-out', 'sb-ping', 'sb-draw-inset', 'sb-draw-circle', 'sb-halo-blink',
   // v253 §3: the top load bar (v277 §2.5 removed the skeleton shimmer)
   'sb-load-bar',
-  // v253 §2: the attention halo, the named box-shadow exception
-  'sb-att-halo', 'sb-att-halo-cell',
   // new (v255 §4)
   'sb-canvas-reveal',
 ];
-/** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
-const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
-const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in')).filter((name) => !GLOW_KEYFRAMES.includes(name));
+const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in'));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
 const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial', '.sb-draw-in-canvas'];
@@ -312,14 +308,14 @@ function templateKinds(source: string): string[] {
     .flatMap((tag) => [...tag.matchAll(/(?<![\w.[-])kind="([\w-]+)"|\[kind\]="'([\w-]+)'"/g)].map((m) => m[1] ?? m[2]));
 }
 
-/* Spec v253 §2.3: glow and collapse stay in _motion.scss; only the vocabulary glows. */
+/* Spec v253 §2.3, v277 §2.6: nothing animates box-shadow or grid-template-rows. */
 describe('attention cues and the named exceptions (v253 §2.3)', () => {
   const frames = Object.fromEntries(keyframeList(MOTION));
   const animating = (property: string) => Object.keys(frames).filter((name) => frames[name].includes(`${property}:`));
   const attRules = rules(MOTION).filter(({ selector }) => selector.includes('.att'));
 
-  it('animates box-shadow only in the halo keyframes and grid-template-rows in none (v277 §2.6)', () => {
-    expect(animating('box-shadow').sort()).toEqual(GLOW_KEYFRAMES);
+  it('animates box-shadow nowhere and grid-template-rows nowhere (v277 §2.6)', () => {
+    expect(animating('box-shadow')).toEqual([]);
     expect(animating('grid-template-rows')).toEqual([]);
   });
 
@@ -352,13 +348,9 @@ describe('attention cues and the named exceptions (v253 §2.3)', () => {
     for (const { selector, body } of attRules) expect(body, selector).not.toMatch(/opacity|outline|dashed/);
   });
 
-  it('runs the halo three times over --dur-glow, a static 2px ring under reduced motion', () => {
-    expect(bodiesFor(MOTION, '.att-halo:not(tr)')).toEqual(['animation: sb-att-halo var(--dur-glow) var(--ease-out) 3;']);
-    expect(bodiesFor(MOTION, 'tr.att-halo > td')).toEqual(['animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3;']);
-    const block = reducedMotionBlock(MOTION);
-    expect(bodiesFor(block, ':root .att-halo:not(tr)')).toEqual(['animation: none; box-shadow: inset 0 0 0 2px var(--att-color);']);
-    const [row] = bodiesFor(block, ':root tr.att-halo > td');
-    expect(row).toContain('animation: none; box-shadow: inset var(--att-left, 0) 0 0 var(--att-color)');
+  it('keeps no halo: no rule, keyframe, reduced-motion line or duration (v277 §2.6)', () => {
+    expect(MOTION).not.toMatch(/att-halo|--att-(?:left|right)|--dur-glow/);
+    expect(reducedMotionBlock(MOTION)).not.toContain('.att');
   });
 
   it('reads static kinds from a template, and every sbAttention kind is in the vocabulary', () => {

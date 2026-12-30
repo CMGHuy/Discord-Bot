@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -208,16 +205,5 @@ describe('cues reach the row and the announcer with motion off (v277 §2.6)', ()
     expect(svc.assertiveMessage().split('. ').sort()).toEqual(['AAPL gapped through stop, −1.4R', 'AAPL stop hit, −1.0R']);
     expect(svc.politeMessage().split('. ').sort()).toEqual(['AAPL TP1 hit', 'AAPL entry filled']);
     expect(el().querySelector('.att-halo')).toBeNull();
-  });
-});
-
-describe('attention resting styles', () => {
-  it('pulses a table row as one outline: only its end cells draw a side edge', () => {
-    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-    const frames = motion.match(/@keyframes sb-att-halo-cell \{.*\}/)![0];
-    expect(frames).not.toContain('inset 0 0 0 2px');
-    expect(frames).toContain('inset var(--att-left, 0) 0 0');
-    expect(motion).toContain('tr.att-halo > td:first-child { --att-left: 2px; }');
-    expect(motion).toContain('tr.att-halo > td:last-child { --att-right: -2px; }');
   });
 });

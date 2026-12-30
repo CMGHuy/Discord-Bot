@@ -64,7 +64,6 @@
   "doctena-sky-400": "#5aa9d6",
   "dur-base": "160ms",
   "dur-draw": "1200ms",
-  "dur-glow": "1600ms",
   "dur-instant": "90ms",
   "dur-slow": "260ms",
   "dur-ui": "120ms",

@@ -472,11 +472,10 @@ describe('G3: only the two elevation rules cast a shadow', () => {
     expect(shadows(globalCss())).toEqual(['var(--panel-shadow)', 'var(--shadow-overlay)']);
   });
 
-  it('_motion.scss casts a shadow only in the attention halo keyframes (v195 §1.2, v253 §2)', () => {
+  it('_motion.scss casts no shadow: its cue edge is inset (v195 §1.2, v277 §2.6)', () => {
     const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const halo = /@keyframes sb-att-halo(?:-cell)?\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g;
-    expect(shadows(motion).length).toBeGreaterThan(0);
-    expect(shadows(motion.replace(halo, ''))).toEqual([]);
+    expect(shadows(motion)).toEqual([]);
+    expect(motion).toContain('box-shadow: inset 3px 0 0 var(--att-color)');
   });
 });
 

@@ -113,8 +113,7 @@ const REQUIRED = [
   '--btn-fill-hover',
   '--scrim-soft',
 
-  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale and added --dur-glow
-  '--dur-glow',
+  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale; v277 §2.6 deleted --dur-glow with the halo
   '--dur-draw',
   '--flash-up-text',
   '--flash-down-text',
@@ -688,7 +687,6 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     '--dur-ui': '120ms',
     '--dur-base': '160ms',
     '--dur-slow': '260ms',
-    '--dur-glow': '1600ms',
     '--dur-draw': '1200ms',
   };
 
@@ -725,8 +723,12 @@ describe('v168 §1, v253 §1: motion tokens', () => {
 
   it('reaches jsdom as plain values, and the scale not at all', () => {
     expect(resolveToken('--dur-base')).toBe('160ms');
-    expect(resolveToken('--dur-glow')).toBe('1600ms');
     expect(() => resolveToken('--motion-scale')).toThrow(/not a token/);
+  });
+
+  it('has no --dur-glow: the halo it timed is gone (v277 §2.6)', () => {
+    expect(() => resolveToken('--dur-glow')).toThrow(/not a token/);
+    expect(readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8')).not.toContain('--dur-glow');
   });
 
   it('puts every new v168 token inside the tier-3 block', () => {
