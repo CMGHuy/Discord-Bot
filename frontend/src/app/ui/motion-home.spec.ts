@@ -42,9 +42,28 @@ function sourceFiles(): { name: string; source: string }[] {
 
 const uncomment = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '');
 const KEYFRAME_DECL = /@keyframes\s+([\w-]+)\s*\{/g;
-/** `animation: <name> …` and `animation-name: <name>`; keywords are not names. */
-const ANIMATION_REF = /\banimation(?:-name)?:\s*([a-z][\w-]*)/g;
-const NOT_A_NAME = new Set(['none', 'inherit', 'initial', 'unset', 'revert', 'var', 'calc']);
+/** The whole value of an `animation:` / `animation-name:` declaration, up to where it ends. */
+const ANIMATION_DECL = /\banimation(?:-name)?:\s*([^;{}"'`]+)/g;
+/** Functions whose arguments never name a keyframe, and the `var(--x` head (its fallback can name one). */
+const NAMELESS = /(?:cubic-bezier|steps|linear|calc)\((?:[^()]|\([^()]*\))*\)|var\(\s*--[\w-]+/g;
+const IDENTIFIER = /^[a-z_][\w-]*$/i;
+const NOT_A_NAME = new Set([
+  'none', 'inherit', 'initial', 'unset', 'revert', 'revert-layer', 'auto',
+  'infinite', 'linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'step-start', 'step-end',
+  'normal', 'reverse', 'alternate', 'alternate-reverse', 'forwards', 'backwards', 'both', 'running', 'paused',
+]);
+const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+/** Every keyframe name a source runs: each bare word of each value that is no keyword and no number. A value with
+ * `|` is a TypeScript union (`animation: Animation | null`), not CSS. */
+const animationRefs = (source: string): string[] =>
+  [...uncomment(source).replace(HTML_COMMENT, '').matchAll(ANIMATION_DECL)]
+    .filter(([, value]) => !value.includes('|'))
+    .flatMap(([, value]) =>
+      value
+        .replace(NAMELESS, ' ')
+        .split(/[\s,()]+/)
+        .filter((word) => IDENTIFIER.test(word) && !NOT_A_NAME.has(word)),
+    );
 
 describe('one keyframe home (v168 §2)', () => {
   const files = sourceFiles();
@@ -70,9 +89,8 @@ describe('one keyframe home (v168 §2)', () => {
     const home = files.find(({ name }) => name === KEYFRAME_HOME)!;
     const defined = new Set([...uncomment(home.source).matchAll(KEYFRAME_DECL)].map(([, name]) => name));
     const unknown = files.flatMap(({ name, source }) =>
-      [...uncomment(source).matchAll(ANIMATION_REF)]
-        .map(([, ref]) => ref)
-        .filter((ref) => !NOT_A_NAME.has(ref) && !defined.has(ref))
+      animationRefs(source)
+        .filter((ref) => !defined.has(ref))
         .map((ref) => `${name}: ${ref}`),
     );
     expect(unknown).toEqual([]);
@@ -131,7 +149,7 @@ const SECTION_2_6 = new Set([
   'sb-tape-slide',
 ]);
 /** Angular's `animate.enter="…"` / `animate.leave="…"` name a class that runs the keyframe of the same name. */
-const ANIMATE_CLASS = /animate\.(?:enter|leave)="([\w-]+)"/g;
+const ANIMATE_CLASS = /animate\.(?:enter|leave)="([^"]*)"/g;
 
 describe('no keyframe outside the §2.6 list (v277)', () => {
   const files = sourceFiles();
@@ -146,16 +164,19 @@ describe('no keyframe outside the §2.6 list (v277)', () => {
 
   it('runs no animation outside the list, in any stylesheet or template', () => {
     const outside = files.flatMap(({ name, source }) =>
-      [...uncomment(source).matchAll(ANIMATION_REF)]
-        .map(([, ref]) => ref)
-        .filter((ref) => !NOT_A_NAME.has(ref) && !SECTION_2_6.has(ref))
+      animationRefs(source)
+        .filter((ref) => !SECTION_2_6.has(ref))
         .map((ref) => `${name}: ${ref}`),
     );
     expect(outside).toEqual([]);
   });
 
   it('enters and leaves with §2.6 keyframes only', () => {
-    const used = files.flatMap(({ name, source }) => [...source.matchAll(ANIMATE_CLASS)].map(([, cls]) => `${name}: ${cls}`));
+    const used = files.flatMap(({ name, source }) =>
+      [...source.matchAll(ANIMATE_CLASS)].flatMap(([, value]) =>
+        value.split(/\s+/).filter(Boolean).map((cls) => `${name}: ${cls}`),
+      ),
+    );
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter((entry) => !SECTION_2_6.has(entry.split(': ')[1]))).toEqual([]);
   });
