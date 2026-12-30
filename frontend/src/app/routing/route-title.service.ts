@@ -1,4 +1,4 @@
-import { Injectable, Signal, inject, signal } from '@angular/core';
+import { Injectable, Signal, computed, effect, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import {
   ActivatedRouteSnapshot,
@@ -18,6 +18,7 @@ import {
  * after it activates the route, and every title update that moves to another
  * path clears the detail, so a page never shows the last record's name. A
  * query-only navigation (a tab switch) stays on the path and keeps it.
+ * `heading` is that detail when set, else the title (v277).
  */
 @Injectable({ providedIn: 'root' })
 export class RouteTitleService {
@@ -30,6 +31,10 @@ export class RouteTitleService {
   readonly title: Signal<string> = this._title.asReadonly();
   readonly subtitle: Signal<string | null> = this._subtitle.asReadonly();
   readonly detail: Signal<string | null> = this._detail.asReadonly();
+  /** v277 §3.1, correction 1: the page's one heading -- the record a detail
+   *  page named through setDetail ('NVDA #812', a long date, a chapter),
+   *  else the route title. The bar's h1 and document.title both read it. */
+  readonly heading: Signal<string> = computed(() => this._detail() ?? this._title());
 
   set(title: string, subtitle: string | null, path: string | null = null): void {
     this._title.set(title);
@@ -46,16 +51,32 @@ export class RouteTitleService {
 
 /** Reads `title` the way Angular already does, and `data.subtitle` from the
  *  deepest activated route that defines one. Still sets `document.title`:
- *  this replaces the default strategy rather than sitting beside it. */
+ *  this replaces the default strategy rather than sitting beside it.
+ *
+ *  v277 correction 1: `document.title` is the heading, not the bare route
+ *  title. The router updates the title after it activates the route, and a
+ *  detail page names its record later (setDetail, from its own effect), so
+ *  an effect keeps the tab on the heading from then on. */
 @Injectable({ providedIn: 'root' })
 export class SubtitleTitleStrategy extends TitleStrategy {
   private readonly document = inject(Title);
   private readonly titles = inject(RouteTitleService);
 
+  constructor() {
+    super();
+    effect(() => {
+      const heading = this.titles.heading();
+      if (heading) this.document.setTitle(heading);
+    });
+  }
+
   override updateTitle(snapshot: RouterStateSnapshot): void {
     const title = this.buildTitle(snapshot) ?? '';
     this.titles.set(title, subtitleOf(snapshot.root), pathOf(snapshot.url));
-    if (title) this.document.setTitle(title);
+    // heading(), not title: a query-only navigation keeps the detail, the
+    // heading does not change, and the effect would not run again.
+    const heading = this.titles.heading();
+    if (heading) this.document.setTitle(heading);
   }
 }
 

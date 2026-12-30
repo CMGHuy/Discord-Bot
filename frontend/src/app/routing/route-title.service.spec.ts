@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { Router, TitleStrategy, provideRouter } from '@angular/router';
 import { describe, expect, it, beforeEach } from 'vitest';
 
@@ -92,6 +93,69 @@ describe('route title service', () => {
       titles.setDetail('NVDA #812');
       titles.set('Somewhere', null);
       expect(titles.detail()).toBeNull();
+    });
+  });
+
+  describe('the heading (v277 §3.1, correction 1)', () => {
+    it('is the route title while no detail is set', async () => {
+      await router.navigateByUrl('/trades/812');
+      expect(titles.heading()).toBe('Trade detail');
+    });
+
+    it('is the detail once a page sets one, and the title again when it clears', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      expect(titles.heading()).toBe('NVDA #812');
+      titles.setDetail('');
+      expect(titles.heading()).toBe('Trade detail');
+    });
+
+    it('falls back to the route title on a move to another page', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      await router.navigateByUrl('/dashboard');
+      expect(titles.heading()).toBe('Dashboard');
+    });
+  });
+
+  describe('document.title follows the heading (v277 correction 1)', () => {
+    const tabTitle = (): string => TestBed.inject(Title).getTitle();
+
+    it('takes the route title on navigation', async () => {
+      await router.navigateByUrl('/dashboard');
+      expect(tabTitle()).toBe('Dashboard');
+    });
+
+    it('takes the detail a page sets after the router updated the title', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      TestBed.tick();
+      expect(tabTitle()).toBe('NVDA #812');
+    });
+
+    it('keeps the detail across a query-only navigation', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      TestBed.tick();
+      await router.navigateByUrl('/trades/812?tab=plan');
+      TestBed.tick();
+      expect(tabTitle()).toBe('NVDA #812');
+    });
+
+    it('goes back to the route title on a move to another record', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      TestBed.tick();
+      await router.navigateByUrl('/trades/813');
+      TestBed.tick();
+      expect(tabTitle()).toBe('Trade detail');
+    });
+
+    it('leaves the last title in place for an empty heading', async () => {
+      await router.navigateByUrl('/dashboard');
+      titles.set('', null);
+      TestBed.tick();
+      expect(tabTitle()).toBe('Dashboard');
     });
   });
 });
