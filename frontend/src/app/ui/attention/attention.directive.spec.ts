@@ -1,5 +1,6 @@
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TradeRow } from '../../api/models';
@@ -71,7 +72,11 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
     render((h) => { h.cues.set([]); h.kind.set('near'); });
     const host = el().querySelector('.kind-only')!;
     expect(host.querySelectorAll('sb-icon')).toHaveLength(1);
+    // Removing the label takes the icon out of the DOM anyway, so the component's destroy is pinned on its own.
+    const directive = fixture.debugElement.query(By.css('.kind-only')).injector.get(SbAttention);
+    const destroy = vi.spyOn(directive['glyph']!, 'destroy');
     render((h) => h.kind.set(null));
+    expect(destroy).toHaveBeenCalledTimes(1);
     expect(host.querySelectorAll('sb-icon')).toHaveLength(0);
   });
 
