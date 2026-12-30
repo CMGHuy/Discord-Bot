@@ -189,6 +189,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
                   @if (release.versions[component]; as version) {
                     @if (release.changed.includes(component)) {
                       <button sb-button variant="secondary" type="button" class="chip moved"
+                              [pressed]="isFiltered(component, version)"
                               (click)="store.toggleFilter(component, version)">
                         {{ component }} {{ previousOf(release, component) }}<strong>{{ version }}</strong>
                       </button>

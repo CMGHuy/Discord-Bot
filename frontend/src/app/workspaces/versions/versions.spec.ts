@@ -248,6 +248,13 @@ describe('Versions', () => {
     expect(chip.getAttribute('aria-pressed')).toBe('true');
     expect(chip.classList.contains('pressed')).toBe(true);
 
+    // The same filter presses the release cards' chips that carry it, and no other.
+    const moved = [...host.querySelectorAll<HTMLButtonElement>('.release-card button.chip.moved')];
+    const carries = (b: HTMLButtonElement) => b.textContent!.includes(chip.querySelector('strong')!.textContent!)
+      && b.textContent!.trim().startsWith(chip.textContent!.trim().split(' ')[0]);
+    expect(moved.filter(carries).length).toBeGreaterThan(0);
+    for (const button of moved) expect(button.getAttribute('aria-pressed')).toBe(String(carries(button)));
+
     const blocks = [...host.querySelectorAll<HTMLButtonElement>('.timeline-block')];
     expect(blocks.length).toBeGreaterThan(0);
     for (const block of blocks) {
