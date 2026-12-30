@@ -795,7 +795,6 @@ export function slug(path) {
  *  route cross-fades. `route` is where the held frame is measured (a ROUTES path, so an allow-list
  *  entry validates); `animations` are the CSS animation names held. */
 export const MID_MOTION_CASES = Object.freeze([
-  Object.freeze({ id: 'page-enter', route: '/insights/analytics', animations: Object.freeze(['sb-enter-up']) }),
   Object.freeze({ id: 'row-insert', route: '/ui', animations: Object.freeze(['sb-row-in']) }),
 ]);
 

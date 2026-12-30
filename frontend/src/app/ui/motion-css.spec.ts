@@ -91,8 +91,6 @@ const KEYFRAMES = [
   'sb-load-bar',
   // v253 §2: the attention halo, the named box-shadow exception
   'sb-att-halo', 'sb-att-halo-cell',
-  // v256 §1: a new route's sb-page sections fade up in order
-  'sb-enter-up',
   // v256 §1: list insert and remove
   'sb-row-in', 'sb-row-tint', 'sb-row-out',
   // new (v255 §4)
@@ -404,42 +402,18 @@ describe('v254 §3 (D6): the backdrop blurs on a fine pointer only', () => {
   });
 });
 
-/* Spec v256 §1 "Page enter": a new route's sb-page sections fade up 8px in
- * DOM order, --stagger apart, capped at STAGGER_STEPS steps. The attribute
- * the shell sets while RouteLoadingService.entering() is the only trigger:
- * without [data-route-enter] nothing animates, so a background refresh, a
- * same-URL reload or a tab switch (a query-param navigation) stays still. */
-const STAGGER_STEPS = 5;
-const PAGE_SECTIONS = ['.bar', '.scope', '.kpis', '.primary', '.secondary'];
-const ENTER_TARGET = `[data-route-enter] sb-page > :is(${PAGE_SECTIONS.join(', ')})`;
-
-describe('page enter (v256 §1)', () => {
-  const enterRules = rules(MOTION).filter(({ selector }) => selector.startsWith('[data-route-enter]'));
-  const delayOf = (section: string) => bodiesFor(MOTION, `[data-route-enter] sb-page > ${section}`).join(' ');
-
-  it('runs on the five sb-page sections, held at its start through the delay', () => {
-    expect(bodiesFor(MOTION, ENTER_TARGET)).toEqual(['animation: sb-enter-up var(--dur-enter) var(--ease-out) backwards;']);
+/* v277 §2.6: no staggered entrance. A new route's sections appear at once. */
+describe('no page enter (v277 §2.6)', () => {
+  it('declares no entrance keyframe, rule or stagger', () => {
+    expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-enter-up');
+    expect(MOTION).not.toMatch(/data-route-enter|--stagger|--dur-enter/);
   });
 
-  it('staggers the sections in DOM order, one --stagger apart', () => {
-    expect(PAGE_SECTIONS.map(delayOf)).toEqual(PAGE_SECTIONS.map((_, i) => `animation-delay: calc(var(--stagger) * ${i});`));
-  });
-
-  it(`caps the stagger below ${STAGGER_STEPS} steps, so no delay reaches 300ms`, () => {
-    const steps = enterRules.flatMap(({ body }) => [...body.matchAll(/calc\(var\(--stagger\) \* (\d+)\)/g)].map((m) => Number(m[1])));
-    expect(steps).toHaveLength(PAGE_SECTIONS.length);
-    expect(Math.max(...steps)).toBeLessThan(STAGGER_STEPS);
-  });
-
-  it('targets sb-page sections only: never the section tabs or a nested panel', () => {
-    const targets = enterRules.flatMap(({ selector }) => splitList(selector));
-    expect(targets.length).toBeGreaterThan(0);
-    expect(targets.filter((selector) => !selector.startsWith('[data-route-enter] sb-page > '))).toEqual([]);
-    expect(MOTION).not.toMatch(/data-route-enter[^{]*sb-section-tabs/);
-  });
-
-  it('turns the fade-up off under reduced motion: the sections appear at once', () => {
-    expect(bodiesFor(reducedMotionBlock(MOTION), `:root ${ENTER_TARGET}`)).toEqual(['animation: none;']);
+  it('leaves no reader of the entrance anywhere', () => {
+    const readers = allSources()
+      .filter(({ source }) => /data-route-enter|\bentering\(\)|ROUTE_ENTER_MS/.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(readers).toEqual([]);
   });
 });
 
@@ -470,12 +444,10 @@ const ROW_OUT = 'sb-row-out var(--dur-slow) var(--ease-out) forwards';
 describe('row motion (v256 §1)', () => {
   const frames = Object.fromEntries(keyframeList(MOTION));
 
-  // Merged (v268) from "fades up 8px from transparent, on transform and opacity only" (page
-  // enter), "slides a new row down 6px out of transparent, on transform and opacity only",
+  // Merged (v268) from "slides a new row down 6px out of transparent, on transform and opacity only",
   // "sweeps the mint tint away with background-position alone" and "collapses a leaving row
   // with grid-template-rows and fades it".
   it.each([
-    { case: 'sb-enter-up fades up 8px from transparent, on transform and opacity only', name: 'sb-enter-up', body: 'from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; }' },
     { case: 'sb-row-in slides a new row down 6px out of transparent, on transform and opacity only', name: 'sb-row-in', body: 'from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; }' },
     { case: 'sb-row-tint sweeps the mint tint away with background-position alone', name: 'sb-row-tint', body: 'from { background-position: 0 0; } to { background-position: 0 100%; }' },
     { case: 'sb-row-out collapses a leaving row with grid-template-rows and fades it', name: 'sb-row-out', body: 'from { opacity: 1; grid-template-rows: 1fr; } to { opacity: 0; grid-template-rows: 0fr; }' },
@@ -549,7 +521,7 @@ describe('row motion (v256 §1)', () => {
  * ends." v256's fills are backwards or come off at animationend, so it adds
  * no will-change at all (index Global Constraints). */
 describe('no will-change from v256 (spec v256 §1)', () => {
-  const V256_SELECTOR = /data-route-enter|sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)/;
+  const V256_SELECTOR = /sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)/;
   const TOUCHED = [
     'src/app/ui/data-table/data-table.ts',
     'src/app/ui/data-table/data-table.component.scss',

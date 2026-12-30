@@ -45,9 +45,8 @@
  * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
  * overflow and offscreen only, writes <slug>@<width>[-navy]-mid.png viewport shots, never prunes, and
  * judges only allow-list entries for its three checks.
- * Under --mid-transition the run also holds two in-page motions per width, after the routes
- * (layout-audit-lib MID_MOTION_CASES, spec v256 Tests): a page enter (in-app navigation to
- * /insights/analytics, holding sb-enter-up) and a row insert (Add row in the /ui gallery demo, holding sb-row-in).
+ * Under --mid-transition the run also holds one in-page motion per width, after the routes
+ * (layout-audit-lib MID_MOTION_CASES, spec v256 Tests): a row insert (Add row in the /ui gallery demo, holding sb-row-in).
  * Each named animation is swapped for a paused copy at MID_TRANSITION_FRACTION of its end time, so a
  * class that comes off meanwhile cannot end it; overflow and offscreen are re-measured, a viewport shot
  * <case>@<width>[-navy]-motion.png is written, and a case whose animation never started reports
@@ -1112,7 +1111,7 @@ function navigateInApp(target) {
 
 /** Mid-transition run, v256 cases: wait up to `frames` frames for the CSS animations named in `names`,
  *  then swap each for a paused script copy at `fraction` of its end time. A CSS animation is cancelled
- *  when its rule stops matching (data-route-enter after 750ms, .row-enter at animationend), paused or
+ *  when its rule stops matching (.row-enter at animationend), paused or
  *  not; a script copy is not. Returns how many were held. */
 async function holdCssAnimations({ names, fraction, frames }) {
   const named = () => document.getAnimations().filter((animation) => names.includes(animation.animationName));
@@ -1218,12 +1217,6 @@ async function gotoReady(page, url, label) {
 
 /** How each v256 case sets its motion going (spec v256 Tests, Layout; index Handoff 12). */
 const MOTION_STARTS = Object.freeze({
-  'page-enter': async (page, kase, opts, width) => {
-    const from = transitionFrom(kase.route);
-    await gotoReady(page, `${opts.base}${from}`, `${from} @${width}`);
-    const prefix = appPrefix(new URL(page.url()).pathname, from);
-    await page.evaluate(navigateInApp, `${prefix}${kase.route}`);
-  },
   'row-insert': async (page, kase, opts, width) => {
     await gotoReady(page, `${opts.base}${kase.route}`, `${kase.route} @${width}`);
     await page.waitForTimeout(opts.settle);

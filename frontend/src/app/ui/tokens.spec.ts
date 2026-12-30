@@ -113,11 +113,8 @@ const REQUIRED = [
   '--btn-fill-hover',
   '--scrim-soft',
 
-  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale and re-added
-  // --dur-enter (v195 had deleted it), with --dur-glow and --stagger
-  '--dur-enter',
+  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale and added --dur-glow
   '--dur-glow',
-  '--stagger',
   '--dur-draw',
   '--flash-up-text',
   '--flash-down-text',
@@ -691,9 +688,7 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     '--dur-ui': '120ms',
     '--dur-base': '160ms',
     '--dur-slow': '260ms',
-    '--dur-enter': '450ms',
     '--dur-glow': '1600ms',
-    '--stagger': '60ms',
     '--dur-draw': '1200ms',
   };
 
@@ -702,12 +697,6 @@ describe('v168 §1, v253 §1: motion tokens', () => {
       expect(declared(CSS, name), name).toBe(ms);
       expect([...CSS.matchAll(new RegExp(`^\\s*${name}:`, 'gm'))], name).toHaveLength(1);
     }
-  });
-
-  it('fits the 5-step stagger cap (300ms) inside the entrance (spec §1)', () => {
-    const ms = (name: string) => Number(declared(CSS, name)!.replace('ms', ''));
-    expect(5 * ms('--stagger')).toBe(300);
-    expect(5 * ms('--stagger')).toBeLessThan(ms('--dur-enter'));
   });
 
   it('deletes --motion-scale: declared nowhere, read nowhere', () => {
@@ -726,11 +715,17 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     expect([...new Set(readers)]).toEqual([]);
   });
 
+  it.each(['--dur-enter', '--stagger'])('deletes %s with the page enter: declared nowhere, read nowhere (v277 §2.6)', (name) => {
+    expect(CSS).not.toMatch(new RegExp(`^\\s*${name}:`, 'm'));
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes(name))
+      .map(({ name: file }) => file);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
   it('reaches jsdom as plain values, and the scale not at all', () => {
     expect(resolveToken('--dur-base')).toBe('160ms');
-    expect(resolveToken('--dur-enter')).toBe('450ms');
     expect(resolveToken('--dur-glow')).toBe('1600ms');
-    expect(resolveToken('--stagger')).toBe('60ms');
     expect(() => resolveToken('--motion-scale')).toThrow(/not a token/);
   });
 
@@ -859,7 +854,6 @@ describe('v186: the display-figure tokens', () => {
  */
 describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
   const MOTION_CSS = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-  // --dur-enter came back in v253 §1.
   const DELETED = ['--glow-ambient', '--glow-accent', '--panel-shadow-lift'];
 
   it.each(DELETED)('declares no %s', (name) => {

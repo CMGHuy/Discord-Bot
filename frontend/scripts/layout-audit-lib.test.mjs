@@ -644,8 +644,8 @@ test('only the dock check runs with the transient toasts hidden, and they come b
 describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
   const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
-  test('MID_MOTION_CASES: page enter, row insert, in that order, all frozen', () => {
-    assert.deepEqual(MID_MOTION_CASES.map((kase) => kase.id), ['page-enter', 'row-insert']);
+  test('MID_MOTION_CASES: row insert alone, frozen', () => {
+    assert.deepEqual(MID_MOTION_CASES.map((kase) => kase.id), ['row-insert']);
     assert.ok(Object.isFrozen(MID_MOTION_CASES));
     for (const kase of MID_MOTION_CASES) {
       assert.ok(Object.isFrozen(kase), kase.id);
@@ -655,7 +655,6 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
 
   test('each case holds the keyframe its motion runs', () => {
     assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, [...kase.animations]])), {
-      'page-enter': ['sb-enter-up'],
       'row-insert': ['sb-row-in'],
     });
   });
@@ -672,9 +671,8 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
     assert.equal(new Set(MID_MOTION_CASES.map((kase) => kase.route)).size, MID_MOTION_CASES.length);
   });
 
-  test('the page enter lands on /insights/analytics; rows insert on /ui', () => {
-    const [pageEnter, rowInsert] = MID_MOTION_CASES;
-    assert.equal(pageEnter.route, '/insights/analytics');
+  test('rows insert on /ui', () => {
+    const [rowInsert] = MID_MOTION_CASES;
     assert.equal(rowInsert.route, '/ui');
   });
 
@@ -686,7 +684,7 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
 
   test('motionCaseShot names one viewport shot per case, width and theme', () => {
     assert.equal(motionCaseShot('row-insert', 390, 'desk'), 'row-insert@390-motion.png');
-    assert.equal(motionCaseShot('page-enter', 1440, 'navy'), 'page-enter@1440-navy-motion.png');
+    assert.equal(motionCaseShot('row-insert', 1440, 'navy'), 'row-insert@1440-navy-motion.png');
   });
 
   test('motionMidFindings: nothing held is one transition finding; otherwise only the sideways checks stay', () => {
