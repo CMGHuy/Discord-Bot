@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -144,12 +147,19 @@ describe('DrawIn (spec v168 §3 #9)', () => {
     expect(starts.count('draw-in')).toBe(1);
   });
 
-  it('takes the canvas class off on its own, shorter fallback', async () => {
+  it('takes the canvas class off on its own fallback', async () => {
     configure(true);
     const { chart } = mount((host) => host.shape.set('canvas'));
     expect(DRAW_IN_CANVAS_MS).toBeLessThan(DRAW_FALLBACK_MS);
     await new Promise((resolve) => setTimeout(resolve, DRAW_IN_CANVAS_MS + 250));
     expect(chart().classList).not.toContain('sb-draw-in-canvas');
+  });
+
+  it('draws over §2.6\'s 700ms, the same number as --dur-draw, with a 900ms fallback (v277 §2.6)', () => {
+    expect(DRAW_IN_CANVAS_MS).toBe(700);
+    expect(DRAW_FALLBACK_MS).toBe(900);
+    const tokens = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
+    expect(tokens).toContain(`--dur-draw: ${DRAW_IN_CANVAS_MS}ms;`);
   });
 });
 

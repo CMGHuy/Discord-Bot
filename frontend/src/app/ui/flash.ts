@@ -28,7 +28,7 @@ export function flashFor(prior: FlashValue, next: FlashValue): FlashClass | null
  *   - never when a re-render reports the same value (a re-render is not a
  *     change, and Angular does plenty of them)
  *
- * The tint is --pos-soft / --neg-soft fading over 1.1s, with the text briefly
+ * The tint is --pos-soft / --neg-soft fading over --dur-flash (900ms), with the text briefly
  * in --flash-up-text / --flash-down-text (styles/_motion.scss). A changed
  * string (sb-stat-tile's pre-formatted figure) has no direction and takes the
  * neutral --accent-soft and --text instead (v277 §2.6). It runs

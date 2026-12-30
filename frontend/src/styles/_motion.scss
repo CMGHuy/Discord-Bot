@@ -59,14 +59,14 @@
  * Scoped to the cell whose value changed, never the card: under real-time
  * push a card flash on every event would be a permanent flicker. ui/flash.ts
  * adds and removes these classes (the class names are asserted by
- * flash.spec.ts and pnl-cell.spec.ts). The tint fades over 1.1s (was
- * --dur-base) and the text briefly takes the tier-3 flash colour. */
+ * flash.spec.ts and pnl-cell.spec.ts). The tint fades over --dur-flash
+ * (900ms, v277 §2.6) and the text briefly takes the tier-3 flash colour. */
 @keyframes sb-flash-up { from { background: var(--flash-bg); color: var(--flash-fg); } to { background: transparent; } }
 @keyframes sb-flash-down { from { background: var(--neg-soft); color: var(--flash-down-text); } to { background: transparent; } }
-.flash-up { --flash-bg: var(--pos-soft); --flash-fg: var(--flash-up-text); animation: sb-flash-up 1100ms var(--ease-out); }
-.flash-down { animation: sb-flash-down 1100ms var(--ease-out); }
+.flash-up { --flash-bg: var(--pos-soft); --flash-fg: var(--flash-up-text); animation: sb-flash-up var(--dur-flash) var(--ease-out); }
+.flash-down { animation: sb-flash-down var(--dur-flash) var(--ease-out); }
 /* v277 §2.6: a changed text (sb-stat-tile) has no direction, so it reuses sb-flash-up with neutral colours. */
-.flash-change { --flash-bg: var(--accent-soft); --flash-fg: var(--text); animation: sb-flash-up 1100ms var(--ease-out); }
+.flash-change { --flash-bg: var(--accent-soft); --flash-fg: var(--text); animation: sb-flash-up var(--dur-flash) var(--ease-out); }
 
 /* -- new keyframes (spec v168 §3) ------------------------------------------- */
 @keyframes sb-fade-in { from { opacity: 0; } }
@@ -108,31 +108,31 @@ li.att, li.att > .compact-hit { box-shadow: inset 3px 0 0 var(--att-color); }
 li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 
 /* -- #7 drawer, dialog, toast ------------------------------------------------
- * In: 450ms on the spring; out: 200ms, held at the last frame until the
- * component closes the <dialog> on animationend (MO12) or Angular removes the
- * toast (MO13). Below 640px the drawer is a bottom sheet (MO12's geometry),
+ * In and out over --dur-overlay (200ms, v277 §2.6), on --ease-out; out is held
+ * at the last frame until the component closes the <dialog> on animationend
+ * (MO12) or Angular removes the toast (MO13). Below 640px the drawer is a bottom sheet (MO12's geometry),
  * so it rises and sinks instead of sliding. */
-.sb-pop-in { animation: sb-pop-in 450ms var(--ease-spring) backwards; }
+.sb-pop-in { animation: sb-pop-in var(--dur-overlay) var(--ease-out) backwards; }
 .sb-drawer-in {
-  animation: sb-drawer-in 450ms var(--ease-spring) backwards;
+  animation: sb-drawer-in var(--dur-overlay) var(--ease-out) backwards;
   will-change: transform;
 }
 .sb-sheet-in {
-  animation: sb-sheet-in 450ms var(--ease-spring) backwards;
+  animation: sb-sheet-in var(--dur-overlay) var(--ease-out) backwards;
   will-change: transform;
 }
 .sb-drawer-out {
-  animation: sb-drawer-out 200ms var(--ease-out) forwards;
+  animation: sb-drawer-out var(--dur-overlay) var(--ease-out) forwards;
   will-change: transform;
 }
-.sb-fade-out { animation: sb-fade-out 200ms var(--ease-out) forwards; }
+.sb-fade-out { animation: sb-fade-out var(--dur-overlay) var(--ease-out) forwards; }
 @media (max-width: 639px) {
   sb-drawer dialog.sb-drawer-in { animation-name: sb-sheet-in; }
   sb-drawer dialog.sb-drawer-out { animation-name: sb-sheet-out; }
 }
 sb-drawer dialog[open]::backdrop,
 sb-confirm-dialog dialog[open]::backdrop {
-  animation: sb-fade-in 200ms var(--ease-out) backwards;
+  animation: sb-fade-in var(--dur-overlay) var(--ease-out) backwards;
 }
 /* v254 §3 (D6): blur only where it is cheap and wanted -- a fine pointer on a
  * browser that supports it. Touch keeps the plain dim (a blur costs frames on
@@ -165,9 +165,9 @@ sb-confirm-dialog dialog[open]::backdrop {
   animation: sb-draw-circle var(--dur-draw) var(--ease-out) backwards;
   will-change: clip-path;
 }
-/* v255 §4: a lightweight-charts plot; as long as DRAW_IN_CANVAS_MS. */
+/* v255 §4: a lightweight-charts plot, over --dur-draw like the SVG charts (DRAW_IN_CANVAS_MS mirrors it). */
 .sb-draw-in-canvas {
-  animation: sb-canvas-reveal 600ms var(--ease-out) backwards;
+  animation: sb-canvas-reveal var(--dur-draw) var(--ease-out) backwards;
   will-change: clip-path;
 }
 

@@ -372,7 +372,7 @@
    *                  border), read through the --transition alias
    *   --dur-base     state change, value flash, bar easing, reduced-motion fades
    *   --dur-slow     layout: sidebar, panel reflow, tab pill slide
-   *   --dur-draw (tier 3): draw-in
+   *   --dur-flash, --dur-overlay, --dur-draw, --dur-hold (tier 3): flash, overlays, draw-in, hold
    *
    * Spec v253 D1 (reverses v168 D2): there is no in-app Motion switch. The
    * OS "reduce motion" setting is honoured by one block in
@@ -391,7 +391,6 @@
   --dur-base: 160ms;
   --dur-slow: 260ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   /* Alias, so existing `transition: var(--transition)` call sites keep
    * working. v195 §1.2: every one of them is a colour, opacity or border
@@ -554,8 +553,11 @@
    * which dims behind a modal. */
   --scrim-soft: rgb(0 0 0 / 0.5);
 
-  /* -- motion (spec v168 §1, v253 §1): plain values, like tier 2's. */
-  --dur-draw: 1200ms;   /* chart draw-in */
+  /* -- motion (spec v168 §1, v253 §1, v277 §2.6): plain values, like tier 2's. */
+  --dur-flash: 900ms;    /* a changed price's tint fades */
+  --dur-overlay: 200ms;  /* drawer, sheet, popover, dialog and toast open; drawer and dialog close */
+  --dur-draw: 700ms;     /* a chart draws once, on its first load (DRAW_IN_CANVAS_MS) */
+  --dur-hold: 1200ms;    /* hold-to-confirm's fill (HOLD_MS) */
 
   /* The text colour a changed cell takes while its tint fades (#8). */
   --flash-up-text: var(--pos);

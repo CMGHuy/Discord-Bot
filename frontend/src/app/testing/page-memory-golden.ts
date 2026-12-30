@@ -153,7 +153,7 @@ export function stripAsOfMark(html: string): string {
 /** Generated id counters count up per render, and a transient flash class comes and goes: neither is the page. */
 function normalise(html: string): string {
   return stripAsOfMark(html)
-    // v277 §2.6: a figure that changed on screen during the fresh visit wears its flash class for 1.1s;
+    // v277 §2.6: a figure that changed on screen during the fresh visit wears its flash class for 900ms;
     // a replayed page paints its figures at once. Motion, not content.
     .replace(/ flash-(?:up|down|change)/g, '')
     // An emptied binding leaves an empty attribute that renders the same as none.

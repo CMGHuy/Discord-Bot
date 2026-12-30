@@ -1055,12 +1055,13 @@ describe('ConfirmDialog requireHold: pointer hold (v254 §2)', () => {
     expect(plain.defaultPrevented).toBe(false);
   });
 
-  it('runs the fill over --dur-draw, which is HOLD_MS, and adds no reduced-motion block', () => {
+  it('runs the fill over --dur-hold, which is HOLD_MS, and adds no reduced-motion block (v277 §2.6)', () => {
     const css = componentCss('app/ui/confirm-dialog.ts').replace(/\s+/g, ' ');
     expect(HOLD_MS).toBe(1200);
-    expect(compileScssFile('styles/_tokens.scss')).toMatch(/--dur-draw: 1200ms/);
+    expect(compileScssFile('styles/_tokens.scss')).toContain(`--dur-hold: ${HOLD_MS}ms`);
     expect(css).toMatch(/\.hold-fill[^{]*\{[^}]*transform: scaleX\(var\(--hold, 0\)\)/);
-    expect(css).toMatch(/\.holding[^{]*\.hold-fill[^{]*\{[^}]*transition: transform var\(--dur-draw\) linear/);
+    expect(css).toMatch(/\.holding[^{]*\.hold-fill[^{]*\{[^}]*transition: transform var\(--dur-hold\) linear/);
+    expect(css).not.toContain('--dur-draw');
     expect(css).not.toContain('prefers-reduced-motion');
   });
 });

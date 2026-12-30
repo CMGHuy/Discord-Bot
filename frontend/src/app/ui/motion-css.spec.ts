@@ -19,6 +19,7 @@ const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const uncomment = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const MOTION = uncomment(read('src/styles/_motion.scss')).replace(/^@use\s[^;]+;\s*$/gm, '');
 const STYLES = uncomment(read('src/styles.scss'));
+const TOKENS = read('src/styles/_tokens.scss');
 
 /** The body of the block whose `{` is the first one at or after `from`, braces matched. */
 function bodyAt(css: string, from: number): string {
@@ -141,16 +142,16 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
     }
   });
 
-  it('refines the cell flash: 1.1s, tint plus the tier-3 text colour (#8)', () => {
+  it('refines the cell flash: --dur-flash, tint plus the tier-3 text colour (#8, v277 §2.6)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
-    expect(bodiesFor(MOTION, '.flash-up')).toEqual(['--flash-bg: var(--pos-soft); --flash-fg: var(--flash-up-text); animation: sb-flash-up 1100ms var(--ease-out);']);
-    expect(bodiesFor(MOTION, '.flash-down')).toEqual(['animation: sb-flash-down 1100ms var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.flash-up')).toEqual(['--flash-bg: var(--pos-soft); --flash-fg: var(--flash-up-text); animation: sb-flash-up var(--dur-flash) var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.flash-down')).toEqual(['animation: sb-flash-down var(--dur-flash) var(--ease-out);']);
     expect(body['sb-flash-up']).toBe('from { background: var(--flash-bg); color: var(--flash-fg); } to { background: transparent; }');
     expect(body['sb-flash-down']).toBe('from { background: var(--neg-soft); color: var(--flash-down-text); } to { background: transparent; }');
   });
 
   it('tints a changed text neutrally through sb-flash-up: accent tint, body text, no keyframe of its own (v277 §2.6)', () => {
-    expect(bodiesFor(MOTION, '.flash-change')).toEqual(['--flash-bg: var(--accent-soft); --flash-fg: var(--text); animation: sb-flash-up 1100ms var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.flash-change')).toEqual(['--flash-bg: var(--accent-soft); --flash-fg: var(--text); animation: sb-flash-up var(--dur-flash) var(--ease-out);']);
     expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-flash-change');
   });
 });
@@ -160,7 +161,8 @@ describe('the motion classes (v168 §3)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
     expect(body['sb-canvas-reveal']).toBe('from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); }');
     expect(bodiesFor(MOTION, '.sb-draw-in-canvas')[0])
-      .toContain(`animation: sb-canvas-reveal ${DRAW_IN_CANVAS_MS}ms var(--ease-out) backwards;`);
+      .toContain('animation: sb-canvas-reveal var(--dur-draw) var(--ease-out) backwards;');
+    expect(TOKENS).toContain(`--dur-draw: ${DRAW_IN_CANVAS_MS}ms;`);
   });
 
   it('holds every entrance at its first frame with fill-mode backwards', () => {
@@ -174,6 +176,15 @@ describe('the motion classes (v168 §3)', () => {
   it('holds every exit at its last frame', () => {
     expect(bodiesFor(MOTION, '.sb-drawer-out')[0]).toMatch(/animation: sb-drawer-out [^;]*\bforwards;/);
     expect(bodiesFor(MOTION, '.sb-fade-out')[0]).toMatch(/animation: sb-fade-out [^;]*\bforwards;/);
+  });
+
+  it('opens and closes every overlay over --dur-overlay on --ease-out, no spring (v277 §2.6)', () => {
+    expect(bodiesFor(MOTION, '.sb-pop-in')).toEqual(['animation: sb-pop-in var(--dur-overlay) var(--ease-out) backwards;']);
+    expect(bodiesFor(MOTION, '.sb-drawer-in')[0]).toContain('animation: sb-drawer-in var(--dur-overlay) var(--ease-out) backwards;');
+    expect(bodiesFor(MOTION, '.sb-sheet-in')[0]).toContain('animation: sb-sheet-in var(--dur-overlay) var(--ease-out) backwards;');
+    expect(bodiesFor(MOTION, '.sb-drawer-out')[0]).toContain('animation: sb-drawer-out var(--dur-overlay) var(--ease-out) forwards;');
+    expect(bodiesFor(MOTION, '.sb-fade-out')).toEqual(['animation: sb-fade-out var(--dur-overlay) var(--ease-out) forwards;']);
+    expect(MOTION).not.toMatch(/--ease-spring|450ms|1100ms|600ms/);
   });
 
   /* v195 §1.2: the route entrance and the panel stagger are retired. */
@@ -203,7 +214,7 @@ describe('the motion classes (v168 §3)', () => {
   it('fades the dialog backdrops in and leaves the blur to the pointer rules (#7, v254 §3)', () => {
     for (const host of ['sb-drawer', 'sb-confirm-dialog']) {
       expect(bodiesFor(MOTION, `${host} dialog[open]::backdrop`)).toEqual([
-        'animation: sb-fade-in 200ms var(--ease-out) backwards;',
+        'animation: sb-fade-in var(--dur-overlay) var(--ease-out) backwards;',
         'backdrop-filter: blur(6px);',
         'backdrop-filter: none;',
       ]);

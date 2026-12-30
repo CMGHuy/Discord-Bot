@@ -82,7 +82,6 @@ const REQUIRED = [
   '--dur-base',
   '--dur-slow',
   '--ease-out',
-  '--ease-spring',
 
   '--control-h',
   // v246 §A2: the widths of an sb-field in a filter bar
@@ -115,6 +114,9 @@ const REQUIRED = [
 
   // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale; v277 §2.6 deleted --dur-glow with the halo
   '--dur-draw',
+  '--dur-flash',
+  '--dur-overlay',
+  '--dur-hold',
   '--flash-up-text',
   '--flash-down-text',
   // v195 §1.2: the one UI transition duration (tier 2)
@@ -687,7 +689,10 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     '--dur-ui': '120ms',
     '--dur-base': '160ms',
     '--dur-slow': '260ms',
-    '--dur-draw': '1200ms',
+    '--dur-draw': '700ms',
+    '--dur-flash': '900ms',
+    '--dur-overlay': '200ms',
+    '--dur-hold': '1200ms',
   };
 
   it('declares every duration once, as a plain value', () => {
@@ -739,9 +744,20 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     }
   });
 
-  it('keeps both easings exactly as they were', () => {
+  it('keeps --ease-out and deletes --ease-spring: declared nowhere, read nowhere (v277 §2.6)', () => {
     expect(declared(CSS, '--ease-out')).toBe('cubic-bezier(0.2, 0.8, 0.3, 1)');
-    expect(declared(CSS, '--ease-spring')).toBe('cubic-bezier(0.34, 1.4, 0.64, 1)');
+    expect(CSS).not.toMatch(/^\s*--ease-spring:/m);
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes('--ease-spring'))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
+  it('times §2.6 in tier 3: flash 900ms, overlays 200ms, chart draw 700ms, hold 1200ms (v277, correction 7)', () => {
+    const SECTION_2_6: Record<string, string> = {
+      '--dur-flash': '900ms', '--dur-overlay': '200ms', '--dur-draw': '700ms', '--dur-hold': '1200ms',
+    };
+    for (const [name, ms] of Object.entries(SECTION_2_6)) expect(declared(TIER3, name), name).toBe(ms);
   });
 
   it('gives the flash text its spec values', () => {
