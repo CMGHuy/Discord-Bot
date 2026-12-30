@@ -25,7 +25,6 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
-import { componentCss } from '../../ui/testing/component-css';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });

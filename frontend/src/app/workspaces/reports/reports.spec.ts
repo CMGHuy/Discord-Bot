@@ -13,7 +13,6 @@ import { ATTRIBUTION, GATES, NOT_RUN, ok } from '../../testing/report-fixtures';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { DISCLAIMER as RESEARCH_DISCLAIMER } from '../research/research';
 import { DISCLAIMER, Reports } from './reports';
-import { componentCss } from '../../ui/testing/component-css';
 
 const URLS: Record<ReportTab, string> = {
   attribution: '/api/v1/reports/expectancy-attribution',

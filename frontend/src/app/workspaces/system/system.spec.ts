@@ -19,7 +19,6 @@ import { RouteTitleService } from '../../routing/route-title.service';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { SystemStore } from '../../stores/system.store';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
-import { componentCss } from '../../ui/testing/component-css';
 import { confirmTwoStep } from '../../ui/testing/confirm';
 import { EventsTab } from './events-tab';
 import { System } from './system';
