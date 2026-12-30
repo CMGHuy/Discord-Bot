@@ -82,8 +82,8 @@
 @keyframes sb-canvas-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }  /* v255 §4: ui/motion/draw-in.ts */
 
 /* ===== Attention cues (spec v253 §2.1, v277 §2.6), drawn by [sbAttention] only =====
- * Steady: a cued row draws a 3px edge on its first cell (a list card on its left
- * side) and its worded label (.att-chip) in the ticker cell, its own line on a
+ * Steady: a cued row draws a 3px edge on its ticker cell (a list card on its left
+ * side) and its worded label (.att-chip) in the same cell, its own line on a
  * phone card. The edge is an inset box-shadow: it adds no width and stays on the
  * pinned cell's opaque background. A selected row is a background tint
  * (data-table.component.scss), so the two share no property and can coexist.
@@ -93,7 +93,9 @@
 .att-new, .att-filled, .att-tp1, .att-tp2, .att-expired { --att-color: var(--accent); }
 .att-stop, .att-gap { --att-color: var(--neg); }
 .att-near, .att-stale { --att-color: var(--warn); }
-tr.att > td:first-child { box-shadow: inset 3px 0 0 var(--att-color); }
+/* V277-53b: on the pinned symbol cell, so the edge stays while the table scrolls; a row with no symbol cell
+ * takes it on its first cell. */
+tr.att > td[data-att-chip], tr.att:not(:has(> td[data-att-chip])) > td:first-child { box-shadow: inset 3px 0 0 var(--att-color); }
 /* A card's button fills it and paints a hover background, so it draws the edge again on top. */
 li.att, li.att > .compact-hit { box-shadow: inset 3px 0 0 var(--att-color); }
 .att-chip {

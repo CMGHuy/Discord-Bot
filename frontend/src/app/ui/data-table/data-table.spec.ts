@@ -1548,7 +1548,7 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     expect([el.querySelectorAll('.att').length, el.querySelectorAll('.att-chip').length, written]).toEqual([0, 0, []]);
   });
 
-  it('tells a selected row from a cued one by element: a tint on its cells, an edge on its first cell, words in its pin cell (v277 §2.4, correction 8)', async () => {
+  it('tells a selected row from a cued one by element: a tint on its cells, an edge and words on its pin cell (v277 §2.4, correction 8)', async () => {
     const fixture = mount();
     const selection = new SelectionModel(signal(['a', 'b']));
     fixture.componentInstance.selection.set(selection);
@@ -1562,10 +1562,26 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     fixture.detectChanges();
     expect([a.classList.contains('selected'), a.classList.contains('att'), b.classList.contains('selected'), b.classList.contains('att')])
       .toEqual([false, true, true, false]);
-    const edge = ruleBody(compileScssFile('styles/_motion.scss'), 'tr.att > td:first-child');
+    const edge = ruleBody(compileScssFile('styles/_motion.scss'),
+      'tr.att > td[data-att-chip], tr.att:not(:has(> td[data-att-chip])) > td:first-child');
     expect(edge).toContain('box-shadow: inset 3px 0 0 var(--att-color)');
     expect(edge).not.toMatch(/background/);
     expect(tableRule('tbody tr.row.selected > td')).not.toMatch(/box-shadow/);
+  });
+
+  // V277-53b: on an expandable table the first cell is the chevron, which is not pinned and scrolls away.
+  it.each([
+    ['a chevron before the symbol', '<td class="expander-cell"></td><td data-att-chip id="sym"></td><td></td>', 'sym'],
+    ['a picker column before the symbol', '<td class="expander-cell"></td><td></td><td data-att-chip id="sym"></td>', 'sym'],
+    ['no symbol cell', '<td id="first"></td><td></td>', 'first'],
+  ])('draws the cue edge on one cell: %s', (_name, cells, edged) => {
+    const table = document.createElement('table');
+    table.innerHTML = `<tbody><tr class="att att-stop">${cells}</tr><tr><td></td><td data-att-chip></td></tr></tbody>`;
+    const selectors = styleRules('styles/_motion.scss', stripComments(compileScssFile('styles/_motion.scss')))
+      .filter((rule) => rule.selector.startsWith('tr.att') && /box-shadow/.test(rule.body))
+      .flatMap((rule) => rule.selector.split(/,\s*(?=tr\.)/));
+    const matched = Array.from(table.querySelectorAll('td')).filter((td) => selectors.some((s) => td.matches(s)));
+    expect(matched.map((td) => td.id)).toEqual([edged]);
   });
 });
 
