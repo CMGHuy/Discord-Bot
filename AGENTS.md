@@ -223,7 +223,7 @@ Read the `docs/claude/` file:
   exit 0, public: also `--session anonymous|viewer` (allow-list entries need reason and date; never `hint`,
   `rail-label`, `dock`). A change that adds motion also runs it with
   `--mid-transition` (routes as they land, overlays half-open). Motion: only the 17 §2.6 keyframes;
-  row cues are a 3px edge plus words; an old price reads "Old price, <age>" with the warning glyph.
+  row cues: a 3px edge plus words; an old price reads "Old price, <age>" with the warning glyph.
   UI: `shots --clip <css selector>`, one page per task.
 
 ## Skills: the same ones Claude uses
