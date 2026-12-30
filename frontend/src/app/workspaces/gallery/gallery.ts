@@ -618,12 +618,12 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       <!-- Two grids, not one: cards that open with the 11px reason tag beside cards that open with the
            14px title put two first lines 4px apart in a shared row. -->
       <sb-panel-grid track="narrow">
-        <sb-empty-state title="No results" />
-        <sb-empty-state title="No results" hint="Widen the date range." />
+        <sb-empty-state title="No results" reason="Results appear as soon as a row matches." />
+        <sb-empty-state title="No results" reason="Results appear as soon as a row matches." hint="Widen the date range." />
       </sb-panel-grid>
       <sb-panel-grid track="narrow" style="margin-top: var(--space-14)">
-        <sb-empty-state title="No trades closed in range" reason="measured-zero" />
-        <sb-empty-state title="No quotes yet" hint="The feed has not reported." reason="no-data-yet" />
+        <sb-empty-state title="No trades closed in range" kind="measured-zero" reason="A trade appears here once it closes in range." />
+        <sb-empty-state title="No quotes yet" kind="no-data-yet" reason="Quotes appear once the feed reports." hint="The feed has not reported." />
       </sb-panel-grid>
     </sb-panel>
 

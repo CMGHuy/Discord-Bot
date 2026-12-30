@@ -177,7 +177,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         } @else if (store.equityCurve() === null) {
           <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
         } @else if (!points().length) {
-          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+          <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
         } @else {
           <div class="equity-bar">
             <div class="equity-head" [class.thin]="header().smallN">
@@ -207,7 +207,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
                 <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r"
                   [height]="fsHeights().drawdown" [label]="drawdownLabel" [sync]="fsSync" />
               } @else {
-                <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+                <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
               }
             </div>
           </ng-template>
@@ -270,7 +270,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-data-table [rows]="rRows()" [columns]="rColumns" [visible]="rVisible" [rowKey]="rRowKey" clientPaging="analytics-r-buckets" />
           }
         } @else {
-          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+          <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
         }
       </sb-panel>
 
@@ -300,7 +300,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-daily-r-heatmap [days]="daily.days" [closingDays]="daily.closing_days" [label]="head.summary"
               (daySelected)="openDayPanel($event)" />
           } @else {
-            <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+            <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
           }
         } @else {
           <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
@@ -374,6 +374,7 @@ export class OverviewTab {
   });
   readonly equityFormat = computed<TimeSeriesFormat>(() => EQUITY_FORMAT[this.store.unit()]);
   protected readonly emptyScopeText = EMPTY_SCOPE_TEXT;
+  protected readonly emptyScopeReason = 'Figures appear here once a trade in this scope closes.';
   /** v255 §2.1: the line over the pair. The ledger is the payload's own, so
    *  it never names a scope whose figures have not arrived. */
   protected readonly header = computed(() => {

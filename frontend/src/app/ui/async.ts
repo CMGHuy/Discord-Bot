@@ -146,7 +146,7 @@ export function barWidth(col: number): string {
       }
     } @else if (empty()) {
       <!-- v195 Phase 2: the one empty style, reason included. -->
-      <sb-empty-state [title]="emptyTitle()" [hint]="emptyHint()" [reason]="emptyReason()" />
+      <sb-empty-state [title]="emptyTitle()" [hint]="emptyHint()" [kind]="emptyReason()" [reason]="emptyWhen()" />
     } @else {
       @if (showRefreshing() || showStale()) {
         <p class="refresh-chip" [class.stale]="showStale()">
@@ -177,6 +177,9 @@ export class Async {
   readonly emptyReason = input.required<AsyncEmptyReason>();
   readonly emptyTitle = input.required<string>();
   readonly emptyHint = input<string | undefined>(undefined);
+  /** v277 §2.5: when the data will appear, passed to sb-empty-state's `reason`. Optional only until V277-42 gives
+   *  every caller a sentence and makes it required. */
+  readonly emptyWhen = input<string>('');
   /** v253 §3: refresh in place — asyncInputs().refreshing / .stale / .asOf (price time). */
   readonly refreshing = input(false);
   readonly stale = input(false);

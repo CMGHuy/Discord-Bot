@@ -75,7 +75,7 @@ export function footerLine(p: RthCfPayload): string {
       <sb-panel-error [message]="error" (retry)="store.reload('rthCf')" />
     } @else if (data(); as p) {
       @if (p.summary.n === 0) {
-        <sb-empty-state title="No counterfactual has closed yet" reason="no-data-yet" [hint]="emptyHint()" />
+        <sb-empty-state title="No counterfactual has closed yet" kind="no-data-yet" [reason]="emptyHint()" />
       } @else {
         <p class="verdict" data-testid="rth-cf-verdict" [class.off]="p.decisive.verdict === 'off'">@if (p.decisive.verdict === 'off') {<sb-icon class="glyph" name="risk" title="" />}{{ verdict() }}</p>
         <div class="panels">

@@ -62,10 +62,7 @@ import { DrawIn } from './motion/draw-in';
         }
         @case ('error') {
           <div class="overlay">
-            <sb-empty-state
-              [title]="error()!"
-              [hint]="canRetry() ? '' : 'The chart will retry on the next update.'"
-            />
+            <sb-empty-state [title]="error()!" [reason]="canRetry() ? 'It loads again when you press Retry.' : 'The chart will retry on the next update.'" />
             @if (canRetry()) {
               <!-- Inside the overlay rather than in the empty state, because the
                    empty state is used all over the app and none of the others
@@ -76,7 +73,7 @@ import { DrawIn } from './motion/draw-in';
         }
         @case ('empty') {
           <div class="overlay">
-            <sb-empty-state title="No price history for this window" />
+            <sb-empty-state title="No price history for this window" reason="Bars appear here once prices for this window are fetched." />
           </div>
         }
       }

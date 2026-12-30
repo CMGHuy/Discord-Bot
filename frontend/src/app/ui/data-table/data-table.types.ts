@@ -87,6 +87,8 @@ export interface DetailLink {
 export interface EmptyState {
   title: string;
   hint?: string;
+  /** v277 §2.5: when rows will appear. Optional only until V277-41 gives every caller a sentence. */
+  reason?: string;
 }
 
 /** The context a cell or row-expansion template is rendered against. */

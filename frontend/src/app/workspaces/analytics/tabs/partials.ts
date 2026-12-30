@@ -139,8 +139,9 @@ export function monthTrend(rows: readonly PartialsBreakdownRow[]): LineChartSeri
       <sb-panel-error [message]="error" (retry)="store.reload('partials')" />
     } @else if (data(); as p) {
       @if (p.population.partial === 0) {
-        <sb-empty-state title="No partial trades in this scope" reason="measured-zero"
-          hint="No filled trade reached TP1 here. Widen the date range or clear a filter." />
+        <sb-empty-state title="No partial trades in this scope" kind="measured-zero"
+          reason="A trade appears here once it fills and reaches TP1 in this scope."
+          hint="Widen the date range or clear a filter." />
       } @else {
         <div class="kpis">@for (tile of tiles(); track tile.label) {
           <div class="tile" [class.hero]="tile.hero">

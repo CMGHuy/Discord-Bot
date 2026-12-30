@@ -435,13 +435,13 @@ describe('one empty, loading and error style (v195 Phase 2)', () => {
     }
   });
 
-  it('renders its empty state through sb-empty-state, reason included, and styles no second one', () => {
+  it('renders its empty state through sb-empty-state, kind included, and styles no second one', () => {
     const { el } = render({ empty: true, reason: 'measured-zero' });
-    const reasons = [...el.querySelectorAll('.reason')];
-    expect(reasons).toHaveLength(1);
-    expect(reasons[0].closest('sb-empty-state')).not.toBeNull();
-    expect(reasons[0].textContent!.trim()).toBe('Result: 0');
-    expect(ASYNC_STYLES).not.toMatch(/\.empty-wrap|\.reason\b/);
+    const kinds = [...el.querySelectorAll('.empty-kind')];
+    expect(kinds).toHaveLength(1);
+    expect(kinds[0].closest('sb-empty-state')).not.toBeNull();
+    expect(kinds[0].textContent!.trim()).toBe('Result: 0');
+    expect(ASYNC_STYLES).not.toMatch(/\.empty-wrap|\.empty-kind\b|\.reason\b/);
   });
 
   it('paints skeleton bars in the strong rule colour and mixes none', () => {

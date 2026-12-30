@@ -11,10 +11,10 @@ import { PanelHeader } from '../../../ui/panel-header';
   <div class="panels"><sb-panel><sb-panel-header title="Plan funnel" [allTime]="true" hint="Lifecycle counts from posted through closed." /><sb-histogram [bins]="funnelBins()" /></sb-panel>
   <sb-panel><sb-panel-header title="Fill rate" [allTime]="true" /><dl><div><dt>Resolved plans</dt><dd>{{plans()?.fill_rate?.resolved_n ?? 0}}</dd></div><div><dt>Fill rate</dt><dd>{{fillRateText()}}</dd></div><div><dt>Median days to fill</dt><dd>{{plans()?.fill_rate?.median_days_to_fill ?? '—'}}</dd></div></dl></sb-panel>
   <sb-panel><sb-panel-header title="Badges" [allTime]="true" />
-    @if (badgeBins().length) { <sb-histogram [bins]="badgeBins()" /> } @else { <sb-empty-state title="No badged strategies yet" reason="measured-zero" /> }
+    @if (badgeBins().length) { <sb-histogram [bins]="badgeBins()" /> } @else { <sb-empty-state title="No badged strategies yet" kind="measured-zero" reason="Counts appear here once a posted plan carries a badge." /> }
   </sb-panel>
   <sb-panel><sb-panel-header title="Tiers" [allTime]="true" />
-    @if (tierBins().length) { <sb-histogram [bins]="tierBins()" /> } @else { <sb-empty-state title="No tiered strategies yet" reason="measured-zero" /> }
+    @if (tierBins().length) { <sb-histogram [bins]="tierBins()" /> } @else { <sb-empty-state title="No tiered strategies yet" kind="measured-zero" reason="Counts appear here once a posted plan carries a tier." /> }
   </sb-panel></div>
 `, styleUrl: './pipeline.component.scss' })
 export class PipelineTab {

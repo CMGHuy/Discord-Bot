@@ -286,7 +286,7 @@ export function beatLine(p: AnalyticsBenchmark): string {
         }
       </div>
       @if (p.benchmarks_status === 'empty') {
-        <sb-empty-state [title]="emptyBars" reason="measured-zero" hint="Index bars arrive after the refresher's first cycle." />
+        <sb-empty-state [title]="emptyBars" kind="measured-zero" reason="Index bars arrive after the refresher's first cycle." />
       }
       @if (p.benchmarks_status === 'stale') {
         <p class="stale" role="status">{{ staleBars }}@if (p.benchmarks_last_session) { · last stored session {{ p.benchmarks_last_session }} }</p>

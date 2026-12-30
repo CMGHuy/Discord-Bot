@@ -168,7 +168,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
             }
           </sb-panel>
         } @else if (store.empty()) {
-          <sb-empty-state [title]="emptyTitle()" hint="Step to a neighbouring trading day, or widen the filters." />
+          <sb-empty-state [title]="emptyTitle()" reason="Trades appear here on the day they close." hint="Step to a neighbouring trading day, or widen the filters." />
         } @else if (store.loading()) {
           <p class="day-loading">Loading...</p>
         }
