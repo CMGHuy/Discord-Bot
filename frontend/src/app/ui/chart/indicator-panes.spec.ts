@@ -51,6 +51,8 @@ const PALETTE: ChartPalette = {
   negSoft: 'neg-soft-colour',
   info: 'info-colour',
   infoSoft: 'info-soft-colour',
+  chart1: 'chart-1-colour',
+  chart2: 'chart-2-colour',
   axis: 'axis-colour',
   tooltipSurface: 'tooltip-surface-colour',
   tooltipBorder: 'tooltip-border-colour',
@@ -331,8 +333,8 @@ describe('IndicatorPanes', () => {
 
     const macd = inPane(series, 1);
     expect(macd.map((s) => s.definition)).toEqual([LineSeries, LineSeries, HistogramSeries]);
-    expect(macd[0].options['color']).toBe(PALETTE.accent);
-    expect(macd[1].options['color']).toBe(PALETTE.warn);
+    expect(macd[0].options['color']).toBe(PALETTE.chart1);
+    expect(macd[1].options['color']).toBe(PALETTE.chart2);
     expect(macd[2].data).toEqual(histogramPoints(MACD.hist, BARS, PALETTE));
   });
 
@@ -353,6 +355,16 @@ describe('IndicatorPanes', () => {
     expect(rsi).toHaveLength(1);
     expect(rsi[0].data).toEqual(seriesPoints(RSI, BARS));
     expect(rsi[0].priceLines).toEqual(referenceLineSpecs(RSI_REFERENCES, PALETTE));
+  });
+
+  it('draws no oscillator line in the entry or working-stop colour (v277 §3.3)', () => {
+    const { chart, series } = fakeChart();
+    new IndicatorPanes(chart as never).render(BOTH, BARS, PALETTE);
+
+    const lines = series.filter((s) => s.definition === LineSeries).map((s) => s.options['color']);
+    expect(lines).toEqual([PALETTE.chart1, PALETTE.chart2, PALETTE.chart1]);
+    expect(lines).not.toContain(PALETTE.accent);
+    expect(lines).not.toContain(PALETTE.warn);
   });
 
   it('omits an absent pane entirely rather than drawing it empty', () => {

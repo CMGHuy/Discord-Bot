@@ -55,6 +55,16 @@ describe('the chart series namespace', () => {
       expect(oklch(resolveToken(name)).c).toBeGreaterThanOrEqual(0.1);
     });
   }
+
+  // v277 §3.3: --accent is the entry line and --warn the working stop on a price chart; the MACD and
+  // RSI lines under it use --chart-1 and --chart-2 and must not be taken for either.
+  for (const name of ['--chart-1', '--chart-2']) {
+    for (const line of ['--accent', '--warn']) {
+      it(`${name} is not confusable with the ${line} plan line`, () => {
+        expect(deltaE(resolveToken(name), resolveToken(line))).toBeGreaterThan(10);
+      });
+    }
+  }
 });
 
 /** WCAG 2.1 contrast ratio of two `#rrggbb` colours. */

@@ -55,6 +55,8 @@ describe('chartPalette', () => {
     expect(palette.posSoft).toBe(resolveToken('--pos-soft'));
     expect(palette.negSoft).toBe(resolveToken('--neg-soft'));
     expect(palette.infoSoft).toBe(resolveToken('--info-soft'));
+    expect(palette.chart1).toBe(resolveToken('--chart-1'));
+    expect(palette.chart2).toBe(resolveToken('--chart-2'));
     // v54 D5 (CHART_CHROME): axis and tooltipBorder are deliberately the same
     // token (--border-strong) under two names for two different roles --
     // asserted against tooltipSurface too so a future edit that merges them

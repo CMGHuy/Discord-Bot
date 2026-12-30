@@ -87,6 +87,10 @@ export interface ChartPalette {
   posSoft: string;
   negSoft: string;
   infoSoft: string;
+  /** The oscillators' pair (v277 §3.3): MACD's line and RSI, and MACD's signal. Series hues, so an
+   *  amber line on a price chart is always the entry. */
+  chart1: string;
+  chart2: string;
   /** v54 D5: the right price scale's and time scale's own border —
    *  `chart-frame.ts`'s `CHART_CHROME.axis`. `--border-strong`, not
    *  `--border`: an axis is a boundary a reader orients against, not a
@@ -125,6 +129,8 @@ export function chartPalette(): ChartPalette {
     posSoft: themedToken('--pos-soft'),
     negSoft: themedToken('--neg-soft'),
     infoSoft: themedToken('--info-soft'),
+    chart1: themedToken('--chart-1'),
+    chart2: themedToken('--chart-2'),
     axis: themedToken(CHART_CHROME.axis),
     tooltipSurface: themedToken(CHART_CHROME.tooltipSurface),
     tooltipBorder: themedToken(CHART_CHROME.tooltipBorder),

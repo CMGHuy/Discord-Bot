@@ -70,7 +70,7 @@ const REFETCH_FAILED = [
 
 const EXEMPT: Readonly<Record<string, string>> = {
   'styles/_tokens.scss': 'defines --warn, --warn-soft and --quality-2',
-  'app/ui/chart/chart-theme.ts': 'the chart palette: the working-stop line carries its title; release 3 owns chart colours',
+  'app/ui/chart/chart-theme.ts': 'the chart palette: only the working-stop line paints it, and that line carries its title and price',
   'app/ui/testing/theme-tokens.ts': 'test helper naming the token list; draws nothing',
   'app/workspaces/system/logs-tab.component.scss': 'a log line carries its own level word; a glyph per line inside <pre> would break copying the log',
 };
