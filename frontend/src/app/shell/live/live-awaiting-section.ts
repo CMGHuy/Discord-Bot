@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { LiveAwaiting, LiveEvent } from '../../api/models';
 import { LiveStore } from '../../stores/live.store';
-import { AttentionCue, AttentionKind, CHIP_TEXT } from '../../ui/attention/attention';
+import { AttentionCue, AttentionKind, CUE_LABEL } from '../../ui/attention/attention';
 import { SbAttention } from '../../ui/attention/attention.directive';
 import { AttentionService } from '../../ui/attention/attention.service';
 import { isStale, liveTime } from './live-state';
@@ -42,7 +42,7 @@ export function awaitingView(a: LiveAwaiting | null, loading: boolean, now: Date
 
 /** The seen-store cue of one alert: the `new:<plan id>` key a PENDING row's cue writes (Handoff 38). */
 export function alertCue(planId: string): AttentionCue {
-  return { kind: 'new', id: planId, chip: CHIP_TEXT.new, announce: null, assertive: false };
+  return { kind: 'new', id: planId, chip: CUE_LABEL.new, announce: null, assertive: false };
 }
 
 /** Plan ids alerted in the live feed that have not filled there, each once (Handoff 38). */

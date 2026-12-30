@@ -1479,7 +1479,7 @@ describe('DataTable look (v195 Phase 2)', () => {
 });
 
 interface CueRow { id: string; ticker: string }
-const STOP_A: AttentionCue = { kind: 'stop', id: 'a', chip: 'STOP', announce: null, assertive: true };
+const STOP_A: AttentionCue = { kind: 'stop', id: 'a', chip: 'Stop hit', announce: null, assertive: true };
 
 @Component({
   imports: [DataTable],
@@ -1513,7 +1513,7 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     await fixture.whenStable();
     const [a, b] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.row'));
     expect([...a.classList]).toEqual(expect.arrayContaining(['att', 'att-stop', 'att-ring']));
-    expect(a.querySelector('td.pin[data-att-chip] .att-chip')!.textContent).toBe('STOP');
+    expect(a.querySelector('td.pin[data-att-chip] .att-chip')!.textContent).toBe('Stop hit');
     expect(b.classList).not.toContain('att');
     expect(b.querySelector('.att-chip')).toBeNull();
   });
@@ -1532,7 +1532,7 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     const fixture = mount(true);
     const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('li.compact-row')!;
     expect(card.classList).toContain('att-stop');
-    expect(card.querySelector(':scope > .att-chip')!.textContent).toBe('STOP');
+    expect(card.querySelector(':scope > .att-chip')!.textContent).toBe('Stop hit');
     card.querySelector<HTMLButtonElement>('.compact-hit')!.click();
     expect(written).toEqual(['stop:a']);
   });

@@ -1312,7 +1312,7 @@ describe('Trades attention cues (V253-15)', () => {
     const el = answer(f, [active('a')]);
     const tr = el.querySelector<HTMLElement>('tbody tr.row')!;
     expect([...tr.classList]).toEqual(expect.arrayContaining(['att', 'att-filled', 'att-ring']));
-    expect(tr.querySelector('.att-chip')!.textContent).toBe('FILLED');
+    expect(tr.querySelector('.att-chip')!.textContent).toBe('Filled');
     tr.querySelector('td')!.click();
     f.detectChanges();
     expect(JSON.parse(seenRaw!)).toEqual(['filled:a']);

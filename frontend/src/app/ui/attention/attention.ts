@@ -9,9 +9,10 @@ export const PERSISTENT_KINDS: ReadonlySet<AttentionKind> = new Set<AttentionKin
 export const ATTENTION_PRIORITY: Readonly<Record<AttentionKind, number>> = {
   stop: 5, gap: 5, tp1: 4, tp2: 4, filled: 3, expired: 2, new: 1, near: 0, stale: 0,
 };
-/** D3: no cue is colour only. */
-export const CHIP_TEXT: Readonly<Record<AttentionKind, string>> = {
-  new: 'NEW', filled: 'FILLED', tp1: 'TP1', tp2: 'TP2', stop: 'STOP', gap: 'GAP', expired: 'EXPIRED', near: 'NEAR', stale: 'STALE',
+/** D3: no cue is colour only. v277 §2.6: the label is worded, never in capitals, and keeps its figure. */
+export const CUE_LABEL: Readonly<Record<AttentionKind, string>> = {
+  new: 'New', filled: 'Filled', tp1: 'Target 1 hit', tp2: 'Target 2 hit', stop: 'Stop hit',
+  gap: 'Gapped past stop', expired: 'Expired', near: 'Near stop', stale: 'Old price',
 };
 const GAP_TOLERANCE = 0.01;
 export const NEAR_STOP_R = 0.25;
@@ -25,6 +26,7 @@ export interface AttentionCue {
   kind: AttentionKind;
   /** The plan id (Handoff 11); '' for a kind-only cue. */
   id: string;
+  /** The worded label (v277 §2.6): "Stop hit", "Gapped past stop, −1.2R", "Old price, 5m". */
   chip: string;
   announce: string | null;
   assertive: boolean;
@@ -38,7 +40,7 @@ export function seenKey(cue: Pick<AttentionCue, 'kind' | 'id'>): string {
   return `${SEEN_AS[cue.kind] ?? cue.kind}:${cue.id}`;
 }
 
-function make(kind: AttentionKind, row: TradeRow, announce: string | null, chip: string = CHIP_TEXT[kind]): AttentionCue {
+function make(kind: AttentionKind, row: TradeRow, announce: string | null, chip: string = CUE_LABEL[kind]): AttentionCue {
   return { kind, id: row.id, chip, announce, assertive: kind === 'stop' || kind === 'gap' };
 }
 
@@ -79,10 +81,10 @@ function closedCue(row: TradeRow): AttentionCue | null {
   if (!STOPPED_REASONS.has(reason)) return null;
   const r = realisedR(row);
   if (!isGapStop(row)) return make('stop', row, withR(`${row.ticker} stop hit`, r));
-  return make('gap', row, withR(`${row.ticker} gapped through stop`, r), r === null ? 'GAP' : `GAP ${formatR(r)}`);
+  return make('gap', row, withR(`${row.ticker} gapped through stop`, r), withR(CUE_LABEL.gap, r));
 }
 
-/** What a cancelled plan's reason says to a screen reader; the chip stays EXPIRED (spec §2.1). */
+/** What a cancelled plan's reason says to a screen reader; the label stays Expired (spec §2.1). */
 const CANCELLED_TEXT: Readonly<Record<string, string>> = {
   expired: 'expired', invalidated: 'invalidated', gap_through_stop: 'cancelled, price gapped through its stop',
   limit_cancelled: 'limit order cancelled', risk_cap: 'cancelled by the risk cap', missed_open: 'missed the open',
@@ -152,15 +154,9 @@ export function nearStopCue(row: TradeRow, status: MarketStatus | null, nowMs: n
   return distance <= NEAR_STOP_R + EPS ? make('near', row, `${row.ticker} near stop`) : null;
 }
 
-export function staleChip(age: number | null): string {
-  if (age === null) return 'STALE';
-  if (age < 60) return `STALE ${Math.floor(age)}s`;
-  return age < 3600 ? `STALE ${Math.floor(age / 60)}m` : `STALE ${Math.floor(age / 3600)}h`;
-}
-
 export function staleCue(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): AttentionCue | null {
   if (status?.session !== 'regular' || !openPriced(row) || !stalePrice(row, status, nowMs, windowS)) return null;
-  return make('stale', row, null, staleChip(priceAgeS(row, nowMs)));
+  return make('stale', row, null, oldPriceLabel(priceAgeS(row, nowMs)));
 }
 
 export function rowCue(

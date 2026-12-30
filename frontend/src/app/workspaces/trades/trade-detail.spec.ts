@@ -362,7 +362,7 @@ describe('TradeDetail — identity line (v166 TD6)', () => {
   it('keeps the near-stop edge on the title while the condition holds (V253-15)', () => {
     const { el } = mount('ACTIVE', { leg_index: 0, current_price: 96 });   // entry 100, stop 95: 0.2R away
     expect([...titleOf(el).classList]).toEqual(expect.arrayContaining(['att', 'att-near']));
-    expect(titleOf(el).querySelector('.att-chip')!.textContent).toBe('NEAR');
+    expect(titleOf(el).querySelector('.att-chip')!.textContent).toBe('Near stop');
     expect(JSON.parse(seenOf().raw!)).toEqual([`filled:${ID}`]);
   });
 

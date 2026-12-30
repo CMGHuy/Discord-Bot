@@ -130,7 +130,7 @@ const GRID_STEP: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 
         <ul class="compact-list">
           @for (row of shownRows(); track rowKey()(row)) {
             <li class="compact-row" [class]="rowClass()(row)" [sbAttention]="cueOf(row)">
-<button type="button" class="compact-hit" [attr.aria-labelledby]="compactLabelledBy(row)" (click)="onCompactTap(row)">
+              <button type="button" class="compact-hit" [attr.aria-labelledby]="compactLabelledBy(row)" (click)="onCompactTap(row)">
                 @for (line of compactRow(); track line.name) {
                   <span [class]="line.name" [id]="compactLineId(row, line.name)" inert>
                     @for (col of line.columns; track col.key) {

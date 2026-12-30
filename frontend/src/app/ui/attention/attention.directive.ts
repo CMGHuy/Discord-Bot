@@ -1,6 +1,6 @@
 import { DestroyRef, Directive, ElementRef, Injector, afterNextRender, computed, effect, inject, input, untracked } from '@angular/core';
 
-import { AttentionCue, AttentionKind, CHIP_TEXT, PERSISTENT_KINDS, seenKey } from './attention';
+import { AttentionCue, AttentionKind, CUE_LABEL,PERSISTENT_KINDS, seenKey } from './attention';
 import { AttentionService } from './attention.service';
 
 /** 3 x --dur-glow plus slack, for a halo whose animationend never comes. */
@@ -20,7 +20,7 @@ export class SbAttention {
   private readonly injector = inject(Injector);
   private readonly cue = computed<AttentionCue | null>(() => {
     const kind = this.kind();
-    return this.sbAttention() ?? (kind ? { kind, id: '', chip: CHIP_TEXT[kind], announce: null, assertive: false } : null);
+    return this.sbAttention() ?? (kind ? { kind, id: '', chip: CUE_LABEL[kind], announce: null, assertive: false } : null);
   });
   private shown: AttentionCue | null = null;
   private chip: HTMLElement | null = null;

@@ -534,7 +534,7 @@ const COMPACT_RULES = Object.freeze([
 export const compactVerdict = (facts) => brokenRules(COMPACT_RULES, facts);
 
 /** The chip each probed pill state must read. */
-export const PILL_CHIPS = Object.freeze({ stale: 'STALE 3m', closed: 'CLOSED' });
+export const PILL_CHIPS = Object.freeze({ stale: 'Old price, 3m', closed: 'CLOSED' });
 const PILL = '.plot > sb-live-pill';
 const PILL_RULES = Object.freeze([
   ['wrong-chip', `${PILL} .chip`, (f) => f.chip !== PILL_CHIPS[f.state]],

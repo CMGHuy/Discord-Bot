@@ -5,11 +5,11 @@ import { Component, provideZonelessChangeDetection, signal } from '@angular/core
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ATTENTION_KINDS, AttentionCue, AttentionKind, CHIP_TEXT, PERSISTENT_KINDS } from './attention';
+import { ATTENTION_KINDS, AttentionCue, AttentionKind, CUE_LABEL, PERSISTENT_KINDS } from './attention';
 import { HALO_MS, SbAttention } from './attention.directive';
 import { ATTENTION_STORAGE, AttentionService } from './attention.service';
 
-const cue = (kind: AttentionKind, id: string = kind): AttentionCue => ({ kind, id, chip: CHIP_TEXT[kind], announce: null, assertive: false });
+const cue = (kind: AttentionKind, id: string = kind): AttentionCue => ({ kind, id, chip: CUE_LABEL[kind], announce: null, assertive: false });
 
 @Component({
   imports: [SbAttention],
@@ -61,7 +61,7 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
       const kind = ATTENTION_KINDS[i];
       expect(h.classList.contains('att') && h.classList.contains(`att-${kind}`), kind).toBe(true);
       expect(h.classList.contains(rest[kind] ?? 'att-ring'), kind).toBe(true);
-      expect(h.querySelector(':scope > .att-chip')?.textContent, kind).toBe(CHIP_TEXT[kind]);
+      expect(h.querySelector(':scope > .att-chip')?.textContent, kind).toBe(CUE_LABEL[kind]);
     });
   });
 
@@ -98,14 +98,14 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
   it('rings a table row and puts the chip in its first cell (Handoff 18)', () => {
     render((h) => h.row.set(cue('stop', 'p1')));
     const tr = el().querySelector('tr')!;
-    expect([tr.classList.contains('att-ring'), tr.querySelector('td:first-child > .att-chip')?.textContent]).toEqual([true, 'STOP']);
+    expect([tr.classList.contains('att-ring'), tr.querySelector('td:first-child > .att-chip')?.textContent]).toEqual([true, 'Stop hit']);
     expect(tr.querySelector(':scope > .att-chip')).toBeNull();
   });
 
   it('draws a kind-only cue with its chip and no halo, and clears it', () => {
     render((h) => h.kind.set('gap'));
     const span = el().querySelector('.kind-only')!;
-    expect([span.className, span.textContent]).toEqual(['kind-only att att-gap att-ring', 'GAP']);
+    expect([span.className, span.textContent]).toEqual(['kind-only att att-gap att-ring', 'Gapped past stop']);
     render((h) => h.kind.set(null));
     expect([span.className, span.querySelector('.att-chip')]).toEqual(['kind-only', null]);
   });
@@ -177,7 +177,7 @@ class ChipCellHost {
 describe('SbAttention chip cell (V253-14)', () => {
   it('puts a row chip in its [data-att-chip] cell, also when the cells render after the cue', async () => {
     const fixture = TestBed.createComponent(ChipCellHost);
-    fixture.componentInstance.cue.set({ kind: 'stop', id: 'p1', chip: 'STOP', announce: null, assertive: true });
+    fixture.componentInstance.cue.set({ kind: 'stop', id: 'p1', chip: 'Stop hit', announce: null, assertive: true });
     fixture.detectChanges();
     fixture.componentInstance.cells.set(true);
     fixture.detectChanges();
@@ -189,7 +189,7 @@ describe('SbAttention chip cell (V253-14)', () => {
   it('a cue cleared while the row has no cells leaves no chip when the cells arrive, and drops its observer', async () => {
     const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
     const fixture = TestBed.createComponent(ChipCellHost);
-    fixture.componentInstance.cue.set({ kind: 'stop', id: 'p1', chip: 'STOP', announce: null, assertive: true });
+    fixture.componentInstance.cue.set({ kind: 'stop', id: 'p1', chip: 'Stop hit', announce: null, assertive: true });
     fixture.detectChanges();
     fixture.componentInstance.cue.set(null);
     fixture.detectChanges();

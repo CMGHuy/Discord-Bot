@@ -770,7 +770,7 @@ test('compactVerdict: a detail without the trade drawer (the table\'s own phone 
 });
 
 const pill = (over = {}) => ({
-  width: 390, state: 'stale', chip: 'STALE 3m', pill: ltrb(220, 290, 330, 310), chipBox: ltrb(285, 292, 324, 308),
+  width: 390, state: 'stale', chip: 'Old price, 3m', pill: ltrb(220, 290, 330, 310), chipBox: ltrb(285, 292, 324, 308),
   plot: ltrb(4, 200, 386, 700), axis: ltrb(332, 200, 386, 600), strip: 'E 100.00 0R · SL 95.00 −1R', pointerEvents: 'none', ...over,
 });
 
@@ -778,7 +778,7 @@ test('pillVerdict on a phone: left of the axis numbers, chip whole, plan in the 
   assert.deepEqual(pillVerdict(pill()), []);
   assert.deepEqual(pillVerdict(pill({ state: 'closed', chip: 'CLOSED' })), []);
   assert.deepEqual(reasons(pillVerdict(pill({ pill: null }))), ['pill-missing']);
-  assert.deepEqual(reasons(pillVerdict(pill({ chip: 'STALE 2m' }))), ['wrong-chip']);
+  assert.deepEqual(reasons(pillVerdict(pill({ chip: 'Old price, 2m' }))), ['wrong-chip']);
   assert.deepEqual(reasons(pillVerdict(pill({ chip: null, chipBox: null }))), ['wrong-chip']);
   assert.deepEqual(reasons(pillVerdict(pill({ pill: ltrb(270, 290, 386, 310), chipBox: ltrb(330, 292, 380, 308) }))), ['covers-price-tags']);
   assert.deepEqual(reasons(pillVerdict(pill({ axis: null }))), ['no-axis']);
@@ -808,13 +808,13 @@ test('chartFixture: 120 bars ending today around the entry, both levels, a layer
   assert.equal(chartFixture('BE', { entry: 50, stop_loss: 50 }, now).levels.stop, 47.5);
 });
 
-test('quoteFixture: a 210s-old quote in session reads STALE 3m, the closed one is out of session', () => {
+test('quoteFixture: a 210s-old quote in session reads Old price, 3m, the closed one is out of session', () => {
   const now = Date.UTC(2026, 10, 30, 15);
   const stale = quoteFixture('AAPL', 100, 'stale', now);
   assert.equal(now - Date.parse(stale.quotes[0].as_of), 210_000);
   assert.deepEqual([stale.quotes[0].symbol, stale.quotes[0].price, stale.status.session], ['AAPL', 100, 'regular']);
   assert.equal(quoteFixture('AAPL', 100, 'closed', now).status.session, 'closed');
-  assert.deepEqual(PILL_CHIPS, { stale: 'STALE 3m', closed: 'CLOSED' });
+  assert.deepEqual(PILL_CHIPS, { stale: 'Old price, 3m', closed: 'CLOSED' });
 });
 
 test('the compact chart probe answers the chart request itself, never the live market feed (V255-15c)', () => {

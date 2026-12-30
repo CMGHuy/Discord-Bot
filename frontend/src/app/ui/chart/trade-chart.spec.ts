@@ -551,7 +551,7 @@ describe('TradeChart live price pill (v255 §4)', () => {
     expect(el()?.dataset['state']).toBe('live');
     clock.set(NOW + 180_000);
     settle();
-    expect(el()?.querySelector('.chip')?.textContent).toBe('STALE 3m');
+    expect(el()?.querySelector('.chip')?.textContent).toBe('Old price, 3m');
     fake.status.set({ ...STATUS, session: 'closed' });
     settle();
     expect(el()?.querySelector('.chip')?.textContent).toBe('CLOSED');

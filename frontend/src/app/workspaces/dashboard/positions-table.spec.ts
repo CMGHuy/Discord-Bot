@@ -94,12 +94,12 @@ describe('positions table', () => {
   }
   const cued = { columns: [{ key: 'ticker', header: 'Ticker' }], visibleFor: () => ['ticker'] };
 
-  it('rings an unseen fill and drops it once the fill is seen (V253-14)', () => {
+  it('cues an unseen fill with its label and drops it once the fill is seen (V253-14)', () => {
     const f = mount(cued);
     const el = answer(f, [trade()]);
     expect(el.querySelector('tbody tr.row')!.classList).toContain('att-filled');
-    expect(el.querySelector('tbody .att-chip')!.textContent).toBe('FILLED');
-    TestBed.inject(AttentionService).markSeen({ kind: 'filled', id: 'p1', chip: 'FILLED', announce: null, assertive: false });
+    expect(el.querySelector('tbody .att-chip')!.textContent).toBe('Filled');
+    TestBed.inject(AttentionService).markSeen({ kind: 'filled', id: 'p1', chip: 'Filled', announce: null, assertive: false });
     f.detectChanges();
     expect(el.querySelector('tbody tr.row')!.classList).not.toContain('att');
   });
