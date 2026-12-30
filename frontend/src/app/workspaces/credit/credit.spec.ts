@@ -16,7 +16,7 @@ import { Viewport, ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { viewportStub } from '../../ui/testing/viewport-stub';
 import { date } from '../../ui/format';
-import { CREDIT_DESCRIPTION, CREDIT_SAVED, CV_UPLOADED, CreditPage, EMPTY_TITLE } from './credit';
+import { CREDIT_SAVED, CV_UPLOADED, CreditPage, EMPTY_TITLE } from './credit';
 
 const URL = '/api/v1/credit';
 const UPLOADED = '2026-12-15T10:00:00+00:00';
@@ -88,7 +88,7 @@ describe('CreditPage: states (spec v274 B2)', () => {
     const req = start();
     await settle();
     expect(text('h1')).toBe('Credit');
-    expect(el().textContent).toContain(CREDIT_DESCRIPTION);
+    expect(q('sb-page header.bar .heading > p')).toBeNull();
     expect(q('sb-async')!.getAttribute('aria-busy')).toBe('true');
     expect(q('[data-testid="credit-identity"]')).toBeNull();
     req.flush(FILLED);

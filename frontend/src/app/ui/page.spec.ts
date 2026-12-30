@@ -33,7 +33,7 @@ class EverySlot {}
 @Component({
   imports: [Page],
   template: `
-    <sb-page heading="Risk" description="Open exposure against the cap">
+    <sb-page heading="Risk">
       <div page-primary class="probe-primary">Heat</div>
     </sb-page>
   `,
@@ -103,12 +103,13 @@ describe('sb-page (v195 Phase 4)', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  it("renders the page's one h1 from the route title, and the route subtitle as its description", async () => {
-    TestBed.inject(RouteTitleService).set('Risk', 'Open exposure against the cap');
+  it("renders the page's one h1 from the route title, and no description line (v277 correction 19)", async () => {
+    TestBed.inject(RouteTitleService).set('Risk');
     const { el } = await render(RouteTitled);
     expect(el.querySelectorAll('h1')).toHaveLength(1);
     expect(el.querySelector('header.bar .heading h1.title')!.textContent!.trim()).toBe('Risk');
-    expect(el.querySelector('.description')!.textContent!.trim()).toBe('Open exposure against the cap');
+    expect(el.querySelector('header.bar .heading > p')).toBeNull();
+    expect(pageCss).not.toContain('.description');
   });
 
   it('aligns the h1 and the actions on one baseline, not their top edges', async () => {
@@ -118,31 +119,23 @@ describe('sb-page (v195 Phase 4)', () => {
   });
 
   it('keeps the baseline header when there are no actions', async () => {
-    TestBed.inject(RouteTitleService).set('Versions', null);
+    TestBed.inject(RouteTitleService).set('Versions');
     const { el } = await render(RouteTitled);
     expect(getComputedStyle(el.querySelector<HTMLElement>('header.bar')!).alignItems).toBe('baseline');
     expect(el.querySelector('header.bar .actions')!.children).toHaveLength(0);
   });
 
-  it('lets the heading and description inputs win over the route', async () => {
-    TestBed.inject(RouteTitleService).set('Something else', 'Another line');
+  it('lets the heading input win over the route', async () => {
+    TestBed.inject(RouteTitleService).set('Something else');
     const { el } = await render(PrimaryOnly);
     expect(el.querySelector('h1')!.textContent!.trim()).toBe('Risk');
-    expect(el.querySelector('.description')!.textContent!.trim()).toBe('Open exposure against the cap');
-  });
-
-  it('renders no description element when there is none', async () => {
-    TestBed.inject(RouteTitleService).set('Versions', null);
-    const { el } = await render(RouteTitled);
-    expect(el.querySelector('h1')!.textContent!.trim()).toBe('Versions');
-    expect(el.querySelector('.description')).toBeNull();
   });
 
   it('follows the route title when it changes', async () => {
     const titles = TestBed.inject(RouteTitleService);
-    titles.set('Trades', null);
+    titles.set('Trades');
     const { fixture, el } = await render(RouteTitled);
-    titles.set('Calendar', 'Every trading day');
+    titles.set('Calendar');
     fixture.detectChanges();
     expect(el.querySelector('h1')!.textContent!.trim()).toBe('Calendar');
   });
@@ -206,7 +199,7 @@ describe('sb-page (v195 Phase 4)', () => {
   });
 
   it('is the heading route focus lands on inside the workspace', async () => {
-    TestBed.inject(RouteTitleService).set('Trades', null);
+    TestBed.inject(RouteTitleService).set('Trades');
     const { el } = await render(InWorkspace);
     focusWorkspaceHeading(document);
     const heading = el.querySelector('sb-page h1')!;
@@ -220,16 +213,16 @@ describe('sb-page (v195 Phase 4)', () => {
   });
 
   it('reserves the "as of" line directly under the h1, inside the heading (v249)', async () => {
-    TestBed.inject(RouteTitleService).set('Risk', 'Open exposure against the cap');
+    TestBed.inject(RouteTitleService).set('Risk');
     const { el } = await render(RouteTitled);
     const heading = el.querySelector('header.bar .heading')!;
-    expect([...heading.children].map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'sb-as-of-mark', 'p']);
+    expect([...heading.children].map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'sb-as-of-mark']);
     expect(heading.querySelector('sb-as-of-mark .as-of .as-of-live')!.getAttribute('aria-live')).toBe('polite');
     expect(el.querySelectorAll('sb-as-of-mark')).toHaveLength(1);
   });
 
   it('shows the mark of a page served from memory in the heading (v249)', async () => {
-    TestBed.inject(RouteTitleService).set('Risk', null);
+    TestBed.inject(RouteTitleService).set('Risk');
     const { el, fixture } = await render(RouteTitled);
     TestBed.inject(PageMemoryService).showServed('/risk', Date.parse('2026-11-26T14:07:00Z'));
     fixture.detectChanges();
@@ -252,7 +245,7 @@ describe('sb-page (v195 Phase 4)', () => {
     let focusedAtRetry: Element | null = null;
     const retry = vi.fn(() => { focusedAtRetry = document.activeElement; });
     TestBed.overrideProvider(PageLoader, { useValue: { retry } });
-    TestBed.inject(RouteTitleService).set('Trades', null);
+    TestBed.inject(RouteTitleService).set('Trades');
     const { el, fixture } = await render(InWorkspace);
     await failMark(fixture);
     el.querySelector<HTMLButtonElement>('sb-as-of-mark button.retry')!.click();

@@ -215,7 +215,7 @@ describe('calendar-day helpers', () => {
 describe('CalendarDayPage', () => {
   it('shows the paper caption, the long date and the seven tiles, R explained', async () => {
     const fixture = await open('2026-08-05');
-    expect(text(el(fixture), 'sb-page p.description')).toBe(PAPER_CAPTION);
+    expect(text(el(fixture), 'sb-page [page-kpis] > p.day-caption')).toBe(PAPER_CAPTION);
     expect(text(el(fixture), 'sb-page h1.title')).toBe('Wednesday, August 5, 2026');
     expect(el(fixture).querySelectorAll('.tiles sb-stat-tile')).toHaveLength(7);
     const explained = [...el(fixture).querySelectorAll('.tiles sb-stat-tile')]
@@ -333,7 +333,7 @@ describe('CalendarDayPage', () => {
     expect(root.querySelector('a.prev')?.getAttribute('href')).toBe('/calendar/2026-08-03?strategy=EMA20');
     expect(root.querySelector('a.next')?.getAttribute('href')).toBe('/calendar/2026-08-05?strategy=EMA20');
     expect(root.querySelector('.tiles')).toBeNull();
-    expect(text(root, 'sb-page p.description')).toBe(PAPER_CAPTION);
+    expect(text(root, 'sb-page [page-kpis] > p.day-caption')).toBe(PAPER_CAPTION);
   });
 
   it('steps to the next month at the month edge, skipping its empty days', async () => {
@@ -455,6 +455,14 @@ describe('CalendarDayPage on sb-page (v195 Phase 4, §5.2)', () => {
   it('names the day as the breadcrumb detail segment', async () => {
     await open('2026-08-05');
     expect(TestBed.inject(RouteTitleService).detail()).toBe('Wednesday, August 5, 2026');
+  });
+
+  it('opens its content with the paper caption, and draws no description line (v277 correction 19)', async () => {
+    const root = el(await open('2026-08-05'));
+    const kpis = root.querySelector('sb-page [page-kpis]')!;
+    expect(kpis.firstElementChild!.matches('p.day-caption')).toBe(true);
+    expect(kpis.firstElementChild!.textContent!.trim()).toBe(PAPER_CAPTION);
+    expect(root.querySelector('sb-page header.bar .heading > p')).toBeNull();
   });
 
   describeRouteCrumbContract('CalendarDayPage', async () => ({

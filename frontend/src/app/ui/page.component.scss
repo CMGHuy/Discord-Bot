@@ -32,12 +32,6 @@
   letter-spacing: -0.02em;
   line-height: 1.25;
 }
-.description {
-  margin: var(--space-4) 0 0;
-  max-width: min(65ch, 100%);
-  color: var(--text-muted);
-  font-size: var(--text-body);
-}
 .actions {
   display: flex;
   flex-wrap: wrap;
