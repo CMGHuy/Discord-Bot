@@ -359,10 +359,11 @@ describe('TradeDetail — identity line (v166 TD6)', () => {
     expect(titleOf(el).querySelector('.att-chip')).toBeNull();
   });
 
-  it('keeps the near-stop edge on the title while the condition holds (V253-15)', () => {
+  it('keeps the near-stop label, with its warning glyph, on the title while the condition holds (V253-15)', () => {
     const { el } = mount('ACTIVE', { leg_index: 0, current_price: 96 });   // entry 100, stop 95: 0.2R away
     expect([...titleOf(el).classList]).toEqual(expect.arrayContaining(['att', 'att-near']));
     expect(titleOf(el).querySelector('.att-chip')!.textContent).toBe('Near stop');
+    expect(titleOf(el).querySelector('.att-chip > sb-icon.glyph')).not.toBeNull();
     expect(JSON.parse(seenOf().raw!)).toEqual([`filled:${ID}`]);
   });
 

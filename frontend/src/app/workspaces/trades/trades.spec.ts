@@ -1306,12 +1306,12 @@ describe('Trades attention cues (V253-15)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('rings an unseen fill with its chip; a row click marks it seen and the ring drops', () => {
+  it('cues an unseen fill with its label; a row click marks it seen and the cue drops', () => {
     seenRaw = '[]';
     const f = mounted();
     const el = answer(f, [active('a')]);
     const tr = el.querySelector<HTMLElement>('tbody tr.row')!;
-    expect([...tr.classList]).toEqual(expect.arrayContaining(['att', 'att-filled', 'att-ring']));
+    expect([...tr.classList]).toEqual(expect.arrayContaining(['att', 'att-filled']));
     expect(tr.querySelector('.att-chip')!.textContent).toBe('Filled');
     tr.querySelector('td')!.click();
     f.detectChanges();

@@ -132,7 +132,7 @@ describe('LiveAwaitingSection attention (V253-15, Handoff 38)', () => {
 
   it('puts the New label on the count while an alerted plan is unopened; opening the plan clears it', () => {
     const f = mount([alerted('p1')]);
-    expect([...figure(f).classList]).toEqual(expect.arrayContaining(['att', 'att-new', 'att-dot']));
+    expect([...figure(f).classList]).toEqual(expect.arrayContaining(['att', 'att-new']));
     expect(figure(f).querySelector('.att-chip')!.textContent).toBe('New');
     expect((f.nativeElement as HTMLElement).querySelector('.att-halo')).toBeNull();
     TestBed.inject(AttentionService).markSeen(alertCue('p1'));

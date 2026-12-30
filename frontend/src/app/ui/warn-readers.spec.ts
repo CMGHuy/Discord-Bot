@@ -54,6 +54,7 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/workspaces/system/system.component.scss': ['app/workspaces/system/system.ts', WARNING_ICON],
   'app/workspaces/trades/strategy-record-card.component.scss': ['app/workspaces/trades/strategy-record-card.ts', WARNING_ICON],
   'app/workspaces/watchlist/ticker-detail.component.scss': ['app/workspaces/watchlist/ticker-detail.ts', WARNING_ICON],
+  'styles/_motion.scss': ['app/ui/attention/attention.directive.ts', "setInput('name', 'risk')"],
 };
 
 /** Views whose failed refetch has no other error surface: they use the global
@@ -69,7 +70,6 @@ const REFETCH_FAILED = [
 
 const EXEMPT: Readonly<Record<string, string>> = {
   'styles/_tokens.scss': 'defines --warn, --warn-soft and --quality-2',
-  'styles/_motion.scss': 'the attention cues and the row blink: release 2 (spec §2.6) owns them',
   'app/ui/chart/chart-theme.ts': 'the chart palette: the working-stop line carries its title; release 3 owns chart colours',
   'app/ui/testing/theme-tokens.ts': 'test helper naming the token list; draws nothing',
   'app/workspaces/system/logs-tab.component.scss': 'a log line carries its own level word; a glyph per line inside <pre> would break copying the log',

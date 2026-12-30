@@ -16,6 +16,7 @@ import { Router, provideRouter } from '@angular/router';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer } from './testing/reachability';
 import { componentCss, ruleBody } from '../testing/component-css';
+import { compileScssFile } from '../testing/compile-scss';
 import { allSources, stripComments } from '../testing/all-sources';
 import { styleRules } from '../testing/style-rules';
 import type { Browser, Page } from 'playwright';
@@ -1484,13 +1485,14 @@ const STOP_A: AttentionCue = { kind: 'stop', id: 'a', chip: 'Stop hit', announce
 @Component({
   imports: [DataTable],
   template: `<sb-data-table [rows]="rows" [columns]="columns" [visible]="['id', 'ticker']" [rowKey]="key"
-    [rowAttention]="cueFn()" [cardsAt]="cards()" (rowActivate)="activated.push($event)" />`,
+    [rowAttention]="cueFn()" [cardsAt]="cards()" [selection]="selection()" (rowActivate)="activated.push($event)" />`,
 })
 class AttentionHost {
   readonly rows: CueRow[] = [{ id: 'a', ticker: 'AAPL' }, { id: 'b', ticker: 'MSFT' }];
   readonly columns: ColumnDef<CueRow>[] = [{ key: 'id', header: 'Id', compact: { line: 2, order: 1 } }, { key: 'ticker', header: 'Ticker', compact: { line: 1, order: 1 } }];
   readonly key = (row: CueRow) => row.id;
   readonly cards = signal<boolean | null>(false);
+  readonly selection = signal<SelectionModel | null>(null);
   readonly activated: CueRow[] = [];
   readonly cueFn = signal<((row: CueRow) => AttentionCue | null) | null>((row) => (row.id === 'a' ? STOP_A : null));
 }
@@ -1508,11 +1510,11 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     return fixture;
   }
 
-  it('rings a cued row and puts its chip in the identity (pinned) cell, not the first', async () => {
+  it('cues a row and puts its label in the identity (pinned) cell, not the first', async () => {
     const fixture = mount();
     await fixture.whenStable();
     const [a, b] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.row'));
-    expect([...a.classList]).toEqual(expect.arrayContaining(['att', 'att-stop', 'att-ring']));
+    expect([...a.classList]).toEqual(expect.arrayContaining(['att', 'att-stop']));
     expect(a.querySelector('td.pin[data-att-chip] .att-chip')!.textContent).toBe('Stop hit');
     expect(b.classList).not.toContain('att');
     expect(b.querySelector('.att-chip')).toBeNull();
@@ -1537,13 +1539,33 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     expect(written).toEqual(['stop:a']);
   });
 
-  it('no rowAttention: no ring, no chip, nothing written on a click', () => {
+  it('no rowAttention: no cue, no label, nothing written on a click', () => {
     const fixture = mount();
     fixture.componentInstance.cueFn.set(null);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     el.querySelector<HTMLElement>('tbody tr.row td')!.click();
     expect([el.querySelectorAll('.att').length, el.querySelectorAll('.att-chip').length, written]).toEqual([0, 0, []]);
+  });
+
+  it('tells a selected row from a cued one by element: a tint on its cells, an edge on its first cell, words in its pin cell (v277 §2.4, correction 8)', async () => {
+    const fixture = mount();
+    const selection = new SelectionModel(signal(['a', 'b']));
+    fixture.componentInstance.selection.set(selection);
+    selection.select('a');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const [a, b] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('tbody tr.row'));
+    expect([a.classList.contains('selected'), a.classList.contains('att-stop'), a.querySelector('td.pin .att-chip')?.textContent])
+      .toEqual([true, true, 'Stop hit']);
+    selection.select('b');
+    fixture.detectChanges();
+    expect([a.classList.contains('selected'), a.classList.contains('att'), b.classList.contains('selected'), b.classList.contains('att')])
+      .toEqual([false, true, true, false]);
+    const edge = ruleBody(compileScssFile('styles/_motion.scss'), 'tr.att > td:first-child');
+    expect(edge).toContain('box-shadow: inset 3px 0 0 var(--att-color)');
+    expect(edge).not.toMatch(/background/);
+    expect(tableRule('tbody tr.row.selected > td')).not.toMatch(/box-shadow/);
   });
 });
 

@@ -333,20 +333,23 @@ describe('attention cues and the named exceptions (v253 §2.3)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('colours the rings with the four existing tokens, never --glow-accent', () => {
-    const colour = (cls: string) => bodiesFor(MOTION, cls).filter((body) => body.includes('--att-color:')).map((body) => body.split(' opacity')[0]).join(' ');
-    expect(['.att-new', '.att-filled'].map(colour)).toEqual(Array(2).fill('--att-color: var(--accent);'));
-    expect(['.att-tp1', '.att-tp2'].map(colour)).toEqual(Array(2).fill('--att-color: var(--pos);'));
-    expect(['.att-stop', '.att-gap', '.att-near'].map(colour)).toEqual(Array(3).fill('--att-color: var(--neg);'));
-    expect(['.att-expired', '.att-stale'].map(colour)).toEqual(Array(2).fill('--att-color: var(--warn);'));
+  it('colours the cue --neg for stop and gap, --warn for near and stale, --accent for the rest (v277 §2.6)', () => {
+    const colour = (cls: string) => bodiesFor(MOTION, cls).filter((body) => body.includes('--att-color:')).join(' ');
+    expect(['.att-stop', '.att-gap'].map(colour)).toEqual(Array(2).fill('--att-color: var(--neg);'));
+    expect(['.att-near', '.att-stale'].map(colour)).toEqual(Array(2).fill('--att-color: var(--warn);'));
+    expect(['.att-new', '.att-filled', '.att-tp1', '.att-tp2', '.att-expired'].map(colour)).toEqual(Array(5).fill('--att-color: var(--accent);'));
     expect(attRules.some(({ body }) => body.includes('--glow-accent'))).toBe(false);
   });
 
-  it('draws steady rings 2px and inset, and never glows on hover', () => {
-    const shadows = attRules.flatMap(({ body }) => [...body.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1]));
-    expect(shadows.length).toBeGreaterThan(0);
-    for (const value of shadows) expect(value.split(/,\s*(?=inset)/).every((layer) => /^inset .*(2px|var\(--att-(left|right), 0\))/.test(layer)), value).toBe(true);
+  it("draws a 3px inset edge on a row's first cell and a card's side, and never glows on hover (v277 §2.6)", () => {
+    expect(bodiesFor(MOTION, 'tr.att > td:first-child')).toEqual(['box-shadow: inset 3px 0 0 var(--att-color);']);
+    expect(bodiesFor(MOTION, 'li.att')).toEqual(['box-shadow: inset 3px 0 0 var(--att-color);']);
+    expect(MOTION).not.toMatch(/\.att-(?:ring|edge|dot)\b/);
     expect(attRules.filter(({ selector }) => selector.includes(':hover'))).toEqual([]);
+  });
+
+  it('never dims or dashes a cue, an old price included (v277 correction 8)', () => {
+    for (const { selector, body } of attRules) expect(body, selector).not.toMatch(/opacity|outline|dashed/);
   });
 
   it('runs the halo three times over --dur-glow, a static 2px ring under reduced motion', () => {

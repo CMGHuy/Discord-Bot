@@ -55,15 +55,23 @@ afterEach(() => {
 });
 
 describe('sbAttention (spec v253 §2.1-2.2)', () => {
-  it('gives each kind its class, its resting look and its chip', () => {
+  it('gives each kind its class and its label, and no resting ring, edge or dot class (v277 §2.6)', () => {
     render((h) => h.cues.set(ATTENTION_KINDS.map((kind) => cue(kind))));
-    const rest: Record<string, string> = { new: 'att-dot', near: 'att-edge', stale: 'att-stale' };
     hosts().forEach((h, i) => {
       const kind = ATTENTION_KINDS[i];
-      expect(h.classList.contains('att') && h.classList.contains(`att-${kind}`), kind).toBe(true);
-      expect(h.classList.contains(rest[kind] ?? 'att-ring'), kind).toBe(true);
+      expect(h.className, kind).toBe(`host att att-${kind}`);
       expect(h.querySelector(':scope > .att-chip')?.textContent, kind).toBe(CUE_LABEL[kind]);
     });
+  });
+
+  it('leads a near-stop or old-price label with the warning glyph, and no other (v277 §2.6, warn gate)', () => {
+    render((h) => h.cues.set(ATTENTION_KINDS.map((kind) => cue(kind))));
+    const glyphs = hosts().map((h) => h.querySelector(':scope > .att-chip > sb-icon.glyph svg') !== null);
+    expect(glyphs).toEqual(ATTENTION_KINDS.map((kind) => kind === 'near' || kind === 'stale'));
+    const near = hosts()[ATTENTION_KINDS.indexOf('near')].querySelector('.att-chip')!;
+    expect([near.firstElementChild!.tagName, near.textContent]).toEqual(['SB-ICON', 'Near stop']);
+    render((h) => h.cues.set([]));
+    expect(el().querySelectorAll('sb-icon')).toHaveLength(0);
   });
 
   it('never haloes: no kind, no id and no host carries att-halo, now or later (v277 §2.6)', () => {
@@ -113,17 +121,17 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
     expect([svc.offscreen().size, svc.hasNoticed(cue('filled', 'f1'))]).toEqual([0, true]);
   });
 
-  it('rings a table row and puts the chip in its first cell (Handoff 18)', () => {
+  it("puts a table row's label in its first cell (Handoff 18)", () => {
     render((h) => h.row.set(cue('stop', 'p1')));
     const tr = el().querySelector('tr')!;
-    expect([tr.classList.contains('att-ring'), tr.querySelector('td:first-child > .att-chip')?.textContent]).toEqual([true, 'Stop hit']);
+    expect([tr.className, tr.querySelector('td:first-child > .att-chip')?.textContent]).toEqual(['att att-stop', 'Stop hit']);
     expect(tr.querySelector(':scope > .att-chip')).toBeNull();
   });
 
   it('draws a kind-only cue with its label, and clears it', () => {
     render((h) => h.kind.set('gap'));
     const span = el().querySelector('.kind-only')!;
-    expect([span.className, span.textContent]).toEqual(['kind-only att att-gap att-ring', 'Gapped past stop']);
+    expect([span.className, span.textContent]).toEqual(['kind-only att att-gap', 'Gapped past stop']);
     render((h) => h.kind.set(null));
     expect([span.className, span.querySelector('.att-chip')]).toEqual(['kind-only', null]);
   });
@@ -203,12 +211,6 @@ describe('cues reach the row and the announcer with motion off (v277 §2.6)', ()
 });
 
 describe('attention resting styles', () => {
-  it('never boxes a trade row or card at rest: the chip carries the cue there', () => {
-    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-    expect(motion).not.toMatch(/tr\.att-ring/);
-    expect(motion).toContain('.att-ring:not(tr, .compact-row) {');
-  });
-
   it('pulses a table row as one outline: only its end cells draw a side edge', () => {
     const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
     const frames = motion.match(/@keyframes sb-att-halo-cell \{.*\}/)![0];
