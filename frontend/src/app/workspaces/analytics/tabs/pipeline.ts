@@ -14,7 +14,7 @@ import { PanelHeader } from '../../../ui/panel-header';
     @if (badgeBins().length) { <sb-histogram [bins]="badgeBins()" /> } @else { <sb-empty-state title="No badged strategies yet" kind="measured-zero" reason="Counts appear here once a posted plan carries a badge." /> }
   </sb-panel>
   <sb-panel><sb-panel-header title="Tiers" [allTime]="true" />
-    @if (tierBins().length) { <sb-histogram [bins]="tierBins()" /> } @else { <sb-empty-state title="No tiered strategies yet" kind="measured-zero" reason="Counts appear here once a posted plan carries a tier." /> }
+    @if (tierBins().length) { <sb-histogram [bins]="tierBins()" /> } @else { <sb-empty-state title="No tiered strategies yet" kind="measured-zero" reason="Tier counts are not reported by the server yet." /> }
   </sb-panel></div>
 `, styleUrl: './pipeline.component.scss' })
 export class PipelineTab {

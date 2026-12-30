@@ -107,6 +107,15 @@ describe('PlanChart', () => {
   const chartRequest = () =>
     backend.expectOne((req) => req.url === '/api/v1/market/chart/AAPL');
 
+  it('hands a not_found to the container, so no retry is promised (v277 §2.5)', () => {
+    const fixture = mount('AAPL', ID);
+    chartRequest().flush({ error: { code: 'not_found', message: 'none' } }, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.empty-reason')?.textContent?.trim())
+      .toBe('The server found nothing to chart for this request.');
+  });
+
   it('loads the chart for its ticker and plan id', () => {
     mount('AAPL', ID);
     const request = chartRequest();

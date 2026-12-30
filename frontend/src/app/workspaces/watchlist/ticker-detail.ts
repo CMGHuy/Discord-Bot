@@ -85,6 +85,7 @@ export const TICKER_TRADES_CAP = 25;
         <sb-chart-container
           [loading]="chart.loading()"
           [error]="chart.error()"
+          [notFound]="chart.notFound()"
           [hasData]="!chart.isEmpty()"
           [height]="380"
           [caption]="symbol() + ' — daily'"

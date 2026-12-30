@@ -71,6 +71,29 @@ describe('ChartContainer', () => {
     expect(element.querySelector('.surface')).not.toBeNull();
   });
 
+  /* v277 §2.5: each sentence is only true for its own condition. */
+  const reason = (inputs: Record<string, unknown>) =>
+    (render(inputs).nativeElement as HTMLElement).querySelector('.empty-reason')?.textContent?.trim();
+
+  it('says pressing Retry asks again, without promising the chart', () => {
+    expect(reason({ error: 'The admin is not responding.', canRetry: true })).toBe('Press Retry to request it again.');
+  });
+
+  it('says it retries on the next update when there is no button', () => {
+    expect(reason({ error: 'The admin is not responding.' })).toBe('The chart will retry on the next update.');
+  });
+
+  it('promises no retry for a chart the server could not find, button or not', () => {
+    for (const canRetry of [true, false]) {
+      expect(reason({ error: 'No chart data for trade t1.', notFound: true, canRetry }))
+        .toBe('The server found nothing to chart for this request.');
+    }
+  });
+
+  it('says when bars appear for an empty window', () => {
+    expect(reason({ hasData: false })).toBe('Bars appear here once prices for this window are fetched.');
+  });
+
   it('says an error beats a spinner when both are true', () => {
     // A refetch that failed should say so rather than spin forever.
     const element = render({ error: 'boom', loading: true }).nativeElement as HTMLElement;

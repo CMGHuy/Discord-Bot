@@ -235,6 +235,7 @@ describe('ChartStore', () => {
     expect(store.loading()).toBe(false);
     expect(store.data()).toBeNull();
     expect(store.error()).toContain('t1');
+    expect(store.notFound()).toBe(true);
   });
 
   it('reports an unreachable admin distinctly from a missing trade', () => {
@@ -244,6 +245,7 @@ describe('ChartStore', () => {
     );
 
     expect(store.error()).toBe('The admin is not responding.');
+    expect(store.notFound()).toBe(false);
   });
 
   it('retry re-issues the request that failed', () => {
