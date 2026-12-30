@@ -8,9 +8,10 @@ import {
   provideEnvironmentInitializer,
 } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { filter } from 'rxjs';
+import { distinctUntilChanged, filter, map } from 'rxjs';
 
 import { focusHeading } from '../ui/focus-heading';
+import { pathOf } from '../ui/popover-panel';
 
 /**
  * Move focus to the new workspace's heading after a route change.
@@ -47,6 +48,10 @@ export function createHeadingFocuser(doc: Document): () => void {
 /**
  * Wires `focusWorkspaceHeading` to every route change after the first.
  *
+ * A route change is a change of path (V277-53). A filter, tab or page written
+ * to the ?query or #fragment keeps the user on the same page, so focus stays
+ * on the control they are using.
+ *
  * The heading does not exist yet at `NavigationEnd` itself -- the new
  * workspace has not rendered. `afterNextRender` waits for that render before
  * looking for it, one call at a time via an explicit `injector` since the
@@ -60,7 +65,11 @@ export function provideRouteFocus(): EnvironmentProviders {
       const injector = inject(Injector);
       const focusAfterRender = createHeadingFocuser(doc);
       router.events
-        .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+        .pipe(
+          filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+          map((event) => pathOf(event.urlAfterRedirects)),
+          distinctUntilChanged(),
+        )
         .subscribe(() => {
           afterNextRender(focusAfterRender, { injector });
         });

@@ -15,7 +15,7 @@ const MARGIN = 8;
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(value, max));
 
 /** A URL without its ?query and #fragment. */
-const pathOf = (url: string): string => url.split(/[?#]/, 1)[0];
+export const pathOf = (url: string): string => url.split(/[?#]/, 1)[0];
 
 /**
  * Where an open panel goes (spec v277 §2.2, "popovers stay inside the

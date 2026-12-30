@@ -1,9 +1,9 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideZonelessChangeDetection, signal, Provider, TemplateRef } from '@angular/core';
+import { ApplicationRef, Component, provideZonelessChangeDetection, signal, Provider, TemplateRef } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, RouterOutlet, withComponentInputBinding } from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { readFileSync } from 'node:fs';
@@ -18,6 +18,7 @@ import {
 import { TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { provideRouteFocus } from '../../shell/route-focus';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
@@ -290,6 +291,53 @@ describe('Trades — the opened-at range', () => {
       queryParams: { opened_from: null, opened_to: '2026-04-28', page: null },
       queryParamsHandling: 'merge',
     });
+  });
+});
+
+/* -- v277 V277-53 -- picking a date must not move focus off the panel ------- */
+
+@Component({ imports: [RouterOutlet], template: '<main class="workspace"><router-outlet /></main>' })
+class RoutedHost {}
+
+describe('Trades — the range panel with the router wired (V277-53)', () => {
+  it('stays open when From changes the query', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([{ path: 'trades', component: Trades }], withComponentInputBinding()),
+        provideRouteFocus(),
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        TradesStore,
+        { provide: ATTENTION_STORAGE, useValue: seenStore },
+        { provide: ConnectionStore, useValue: connectionStub },
+        { provide: PreferencesStore, useValue: preferencesStub },
+        NATIVE_SELECT,
+      ],
+    });
+    signInAs(role);
+    const fixture = TestBed.createComponent(RoutedHost);
+    const router = TestBed.inject(Router);
+    const settle = async () => {
+      TestBed.inject(ApplicationRef).tick();
+      await fixture.whenStable();
+    };
+    await router.navigateByUrl('/trades');
+    await settle();
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('sb-toolbar [slot=dates] button.date-trigger')!;
+    trigger.click();
+    await settle();
+    const from = el.querySelector<HTMLInputElement>('sb-toolbar [slot=dates] input.from')!;
+    from.focus();
+    from.value = '2026-04-01';
+    from.dispatchEvent(new Event('change'));
+    await settle();
+    await settle();
+    expect(router.url).toContain('opened_from=2026-04-01');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(from);
   });
 });
 

@@ -1,6 +1,12 @@
+import { ApplicationRef, Component, provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 
-import { createHeadingFocuser, focusWorkspaceHeading } from './route-focus';
+import { createHeadingFocuser, focusWorkspaceHeading, provideRouteFocus } from './route-focus';
+
+@Component({ template: '' })
+class Blank {}
 
 describe('createHeadingFocuser', () => {
   it('leaves focus alone when the page opens, then focuses the heading on later route changes', () => {
@@ -38,5 +44,41 @@ describe('focusWorkspaceHeading', () => {
       + '<h1>Stray</h1></header><main class="workspace"><h1>Trades</h1></main>';
     focusWorkspaceHeading(document);
     expect(document.activeElement?.textContent).toBe('Trades');
+  });
+});
+
+describe('provideRouteFocus', () => {
+  /** A router wired to the focuser, opened on /trades, with focus parked on a control. */
+  async function open() {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([{ path: 'trades', component: Blank }, { path: 'risk', component: Blank }]),
+        provideRouteFocus(),
+      ],
+    });
+    document.body.innerHTML = '<main class="workspace"><h1>Trades</h1><input></main>';
+    const router = TestBed.inject(Router);
+    const go = async (url: string) => {
+      await router.navigateByUrl(url);
+      TestBed.inject(ApplicationRef).tick();
+    };
+    await go('/trades');
+    document.querySelector('input')!.focus();
+    return go;
+  }
+
+  it('leaves focus alone on a navigation that changes only the query or the fragment', async () => {
+    const go = await open();
+    await go('/trades?opened_from=2026-01-01');
+    expect(document.activeElement?.tagName).toBe('INPUT');
+    await go('/trades?opened_from=2026-01-01#rows');
+    expect(document.activeElement?.tagName).toBe('INPUT');
+  });
+
+  it('moves focus to the heading when the path changes', async () => {
+    const go = await open();
+    await go('/risk?tab=heat');
+    expect(document.activeElement?.tagName).toBe('H1');
   });
 });
