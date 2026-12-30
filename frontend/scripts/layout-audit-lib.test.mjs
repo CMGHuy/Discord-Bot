@@ -644,19 +644,13 @@ test('only the dock check runs with the transient toasts hidden, and they come b
 describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
   const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
-  test('MID_MOTION_CASES: row insert alone, frozen', () => {
-    assert.deepEqual(MID_MOTION_CASES.map((kase) => kase.id), ['row-insert']);
+  test('MID_MOTION_CASES: empty and frozen until the surviving motions are re-pointed (v277 §2.6)', () => {
+    assert.deepEqual([...MID_MOTION_CASES], []);
     assert.ok(Object.isFrozen(MID_MOTION_CASES));
-    for (const kase of MID_MOTION_CASES) {
-      assert.ok(Object.isFrozen(kase), kase.id);
-      assert.ok(Object.isFrozen(kase.animations), kase.id);
-    }
   });
 
   test('each case holds the keyframe its motion runs', () => {
-    assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, [...kase.animations]])), {
-      'row-insert': ['sb-row-in'],
-    });
+    assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, [...kase.animations]])), {});
   });
 
   test('every held animation is a keyframe defined in styles/_motion.scss', () => {
@@ -669,17 +663,6 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
   test('every case is measured on a distinct ROUTES path, so allow-list entries validate', () => {
     for (const kase of MID_MOTION_CASES) assert.ok(ROUTES.includes(kase.route), kase.route);
     assert.equal(new Set(MID_MOTION_CASES.map((kase) => kase.route)).size, MID_MOTION_CASES.length);
-  });
-
-  test('rows insert on /ui', () => {
-    const [rowInsert] = MID_MOTION_CASES;
-    assert.equal(rowInsert.route, '/ui');
-  });
-
-  test('the hook the driver clicks exists: the gallery demo button', () => {
-    const gallery = readFileSync(join(appDir, 'app', 'workspaces', 'gallery', 'gallery.ts'), 'utf8');
-    assert.match(gallery, /id="motion-demo"/);
-    assert.match(gallery, /data-demo="add-row"/);
   });
 
   test('motionCaseShot names one viewport shot per case, width and theme', () => {

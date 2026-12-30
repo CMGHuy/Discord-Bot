@@ -91,16 +91,12 @@ const KEYFRAMES = [
   'sb-load-bar',
   // v253 §2: the attention halo, the named box-shadow exception
   'sb-att-halo', 'sb-att-halo-cell',
-  // v256 §1: list insert and remove
-  'sb-row-in', 'sb-row-tint', 'sb-row-out',
   // new (v255 §4)
   'sb-canvas-reveal',
 ];
 /** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
 const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
-/** v256: sb-row-out folds a leaving sb-data-table row (index Handoff 1, 7). */
-const COLLAPSE_KEYFRAMES = ['sb-row-out'];
-const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in')).filter((name) => ![...GLOW_KEYFRAMES, ...COLLAPSE_KEYFRAMES].includes(name));
+const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in')).filter((name) => !GLOW_KEYFRAMES.includes(name));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
 const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial', '.sb-draw-in-canvas'];
@@ -322,9 +318,9 @@ describe('attention cues and the named exceptions (v253 §2.3)', () => {
   const animating = (property: string) => Object.keys(frames).filter((name) => frames[name].includes(`${property}:`));
   const attRules = rules(MOTION).filter(({ selector }) => selector.includes('.att'));
 
-  it('animates box-shadow only in the halo keyframes and grid-template-rows only in the collapse ones', () => {
+  it('animates box-shadow only in the halo keyframes and grid-template-rows in none (v277 §2.6)', () => {
     expect(animating('box-shadow').sort()).toEqual(GLOW_KEYFRAMES);
-    expect(animating('grid-template-rows').sort()).toEqual(COLLAPSE_KEYFRAMES);
+    expect(animating('grid-template-rows')).toEqual([]);
   });
 
   it('no other stylesheet transitions box-shadow or grid-template-rows', () => {
@@ -433,87 +429,19 @@ describe('no tab indicator, no tab slide (v277 §2.5, §2.6)', () => {
   });
 });
 
-/* Spec v256 §1 "List insert" and "List remove", §2; index Handoff 1 and 7.
- * A new row slides down 6px under a mint tint that a background-position
- * sweep removes; a leaving row fades while a grid wrapper in each cell
- * closes its height. Nothing animates a td, so v253's cell halo survives. */
-const ROW_IN = 'sb-row-in var(--dur-slow) var(--ease-out)';
-const ROW_TINT = 'sb-row-tint 600ms var(--ease-out)';
-const ROW_OUT = 'sb-row-out var(--dur-slow) var(--ease-out) forwards';
-
-describe('row motion (v256 §1)', () => {
-  const frames = Object.fromEntries(keyframeList(MOTION));
-
-  // Merged (v268) from "slides a new row down 6px out of transparent, on transform and opacity only",
-  // "sweeps the mint tint away with background-position alone" and "collapses a leaving row
-  // with grid-template-rows and fades it".
-  it.each([
-    { case: 'sb-row-in slides a new row down 6px out of transparent, on transform and opacity only', name: 'sb-row-in', body: 'from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; }' },
-    { case: 'sb-row-tint sweeps the mint tint away with background-position alone', name: 'sb-row-tint', body: 'from { background-position: 0 0; } to { background-position: 0 100%; }' },
-    { case: 'sb-row-out collapses a leaving row with grid-template-rows and fades it', name: 'sb-row-out', body: 'from { opacity: 1; grid-template-rows: 1fr; } to { opacity: 0; grid-template-rows: 0fr; }' },
-  ])('keyframes: $case', ({ name, body }) => {
-    expect(frames[name]).toBe(body);
+/* v277 §2.6: rows appear and leave at once; no slide, tint sweep or fold. */
+describe('no row motion (v277 §2.6)', () => {
+  it('declares no row keyframe and no row-motion class', () => {
+    const names = keyframeList(MOTION).map(([name]) => name);
+    expect(names.filter((name) => /^sb-row-(?:in|tint|out)$/.test(name))).toEqual([]);
+    expect(MOTION).not.toMatch(/row-(?:enter|leave|fold)/);
   });
 
-  it('paints the tint on the row itself and rests on the transparent half', () => {
-    expect(bodiesFor(MOTION, '.row-enter')).toEqual([
-      `animation: ${ROW_IN}, ${ROW_TINT}; `
-      + 'background-image: linear-gradient(to bottom, color-mix(in srgb, var(--pos) 18%, transparent) 50%, transparent 50%); '
-      + 'background-size: 100% 200%; background-repeat: no-repeat; background-position: 0 100%;',
-    ]);
-  });
-
-  it("keeps a new compact card's attention halo running beside the slide and the tint", () => {
-    const halo = /animation: ([^;]+);/.exec(bodiesFor(MOTION, '.att-halo:not(tr)')[0])?.[1];
-    expect(halo).toMatch(/^sb-att-halo /);
-    expect(bodiesFor(MOTION, 'li.row-enter.att-halo')).toEqual([`animation: ${ROW_IN}, ${ROW_TINT}, ${halo};`]);
-  });
-
-  it('fades a leaving compact card even while its attention halo runs', () => {
-    expect(bodiesFor(MOTION, 'li.row-leave.att-halo')).toEqual([`animation: ${ROW_OUT};`]);
-  });
-
-  it('keeps the slide, tint and fade on an earnings-week (.blink) row beside its pulse', () => {
-    const pulse = 'sb-row-blink 1.6s ease-in-out infinite';
-    expect(bodiesFor(MOTION, ':root .row-enter.blink')[0]).toBe(`animation: ${ROW_IN}, ${ROW_TINT}, ${pulse};`);
-    expect(bodiesFor(MOTION, ':root .row-leave.blink')).toEqual([`animation: ${ROW_OUT};`]);
-    expect(bodiesFor(reducedMotionBlock(MOTION), ':root .row-enter.blink')).toEqual([`animation: ${ROW_TINT}, ${pulse};`]);
-  });
-
-  it('pulses a blink row by colour only, so the tint image survives', () => {
-    expect(Object.fromEntries(keyframeList(MOTION))['sb-row-blink']).toBe(
-      '0%, 100% { background-color: transparent; } 50% { background-color: color-mix(in srgb, var(--warn) 16%, transparent); }');
-  });
-
-  it('folds a leaving row: no pointer, unpadded cells, content in a collapsing grid', () => {
-    expect(bodiesFor(MOTION, '.row-leave')).toEqual([`animation: ${ROW_OUT}; pointer-events: none;`]);
-    expect(bodiesFor(MOTION, ':root sb-data-table tr.row-leave > td')).toEqual(['padding: 0 !important; height: auto !important;']);
-    expect(bodiesFor(MOTION, ':root sb-data-table li.row-leave')).toEqual(['padding: 0 !important; height: auto !important;']);
-    expect(bodiesFor(MOTION, '.row-fold')).toEqual(['display: grid; grid-template-rows: 1fr;']);
-    expect(bodiesFor(MOTION, '.row-leave .row-fold')).toEqual([`animation: ${ROW_OUT};`]);
-    expect(bodiesFor(MOTION, '.row-fold-inner')).toEqual(['min-height: 0; overflow: hidden;']);
-    expect(bodiesFor(MOTION, '.row-fold-pad')).toEqual(['box-sizing: border-box;']);
-  });
-
-  it("keeps a compact card's chip margin while it folds", () => {
-    const margin = /margin: [^;]+;/.exec(bodiesFor(MOTION, 'li.att > .att-chip')[0])?.[0];
-    expect(margin).toBeTruthy();
-    expect(bodiesFor(MOTION, 'li.att .row-fold-pad > .att-chip')).toEqual([margin]);
-  });
-
-  it("sets no animation on any td, so v253's tr.att-halo > td keeps running", () => {
-    const cellAnimations = rules(MOTION).filter(
-      ({ selector, body }) => /row-(?:enter|leave|fold)/.test(selector) && /\btd\b/.test(selector) && body.includes('animation'),
-    );
-    expect(cellAnimations).toEqual([]);
-  });
-
-  it('under reduced motion drops the slide and keeps the tint, halo card included', () => {
-    const block = reducedMotionBlock(MOTION);
-    expect(bodiesFor(block, ':root .row-enter')).toEqual([`animation: ${ROW_TINT};`]);
-    expect(bodiesFor(block, ':root li.row-enter.att-halo')).toEqual([`animation: ${ROW_TINT};`]);
-    expect(block).not.toContain('sb-row-in');
-    expect(block).not.toContain('row-leave');
+  it('leaves no reader of the row motion anywhere', () => {
+    const readers = allSources()
+      .filter(({ source }) => /rowMotion|row-motion|playRow(?:Enter|Leave)|describeRowMotionContract|row-(?:enter|leave|fold)\b/.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(readers).toEqual([]);
   });
 });
 
@@ -521,7 +449,7 @@ describe('row motion (v256 §1)', () => {
  * ends." v256's fills are backwards or come off at animationend, so it adds
  * no will-change at all (index Global Constraints). */
 describe('no will-change from v256 (spec v256 §1)', () => {
-  const V256_SELECTOR = /sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)/;
+  const V256_SELECTOR = /sb-tab-slide|slide-(?:left|right)/;
   const TOUCHED = [
     'src/app/ui/data-table/data-table.ts',
     'src/app/ui/data-table/data-table.component.scss',

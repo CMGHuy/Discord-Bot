@@ -45,8 +45,8 @@
  * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
  * overflow and offscreen only, writes <slug>@<width>[-navy]-mid.png viewport shots, never prunes, and
  * judges only allow-list entries for its three checks.
- * Under --mid-transition the run also holds one in-page motion per width, after the routes
- * (layout-audit-lib MID_MOTION_CASES, spec v256 Tests): a row insert (Add row in the /ui gallery demo, holding sb-row-in).
+ * Under --mid-transition the run also holds every in-page motion MID_MOTION_CASES lists, per width, after the routes
+ * (none from v277 §2.6 until V277-51 re-points the list).
  * Each named animation is swapped for a paused copy at MID_TRANSITION_FRACTION of its end time, so a
  * class that comes off meanwhile cannot end it; overflow and offscreen are re-measured, a viewport shot
  * <case>@<width>[-navy]-motion.png is written, and a case whose animation never started reports
@@ -1111,8 +1111,8 @@ function navigateInApp(target) {
 
 /** Mid-transition run, v256 cases: wait up to `frames` frames for the CSS animations named in `names`,
  *  then swap each for a paused script copy at `fraction` of its end time. A CSS animation is cancelled
- *  when its rule stops matching (.row-enter at animationend), paused or
- *  not; a script copy is not. Returns how many were held. */
+ *  when its rule stops matching (a transient class removed at animationend),
+ *  paused or not; a script copy is not. Returns how many were held. */
 async function holdCssAnimations({ names, fraction, frames }) {
   const named = () => document.getAnimations().filter((animation) => names.includes(animation.animationName));
   let found = named();
@@ -1215,14 +1215,8 @@ async function gotoReady(page, url, label) {
     .catch(() => console.error(`still loading after 30s: ${label}`));
 }
 
-/** How each v256 case sets its motion going (spec v256 Tests, Layout; index Handoff 12). */
-const MOTION_STARTS = Object.freeze({
-  'row-insert': async (page, kase, opts, width) => {
-    await gotoReady(page, `${opts.base}${kase.route}`, `${kase.route} @${width}`);
-    await page.waitForTimeout(opts.settle);
-    await page.locator('#motion-demo button[data-demo=add-row]').click();
-  },
-});
+/** How each in-page case sets its motion going: none until V277-51 (v277 §2.6). */
+const MOTION_STARTS = Object.freeze({});
 
 /** One v256 case at one width: start it, hold it half-way, measure sideways overflow, shoot, release. */
 async function auditMotionMid(page, kase, width, opts, limits) {

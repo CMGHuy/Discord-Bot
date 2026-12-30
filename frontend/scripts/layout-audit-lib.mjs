@@ -793,10 +793,9 @@ export function slug(path) {
 
 /** Spec v256 Tests (Layout): the in-page motions `--mid-transition` also holds half-way, after the
  *  route cross-fades. `route` is where the held frame is measured (a ROUTES path, so an allow-list
- *  entry validates); `animations` are the CSS animation names held. */
-export const MID_MOTION_CASES = Object.freeze([
-  Object.freeze({ id: 'row-insert', route: '/ui', animations: Object.freeze(['sb-row-in']) }),
-]);
+ *  entry validates); `animations` are the CSS animation names held. Empty from v277 §2.6 (V277-46b)
+ *  until V277-51 re-points it at the motions that survive. */
+export const MID_MOTION_CASES = Object.freeze([]);
 
 /** A motion case's viewport shot: `<case>@<width>[-navy]-motion.png`. */
 export const motionCaseShot = (caseId, width, theme) => `${caseId}@${width}${themeSuffix(theme)}-motion.png`;
