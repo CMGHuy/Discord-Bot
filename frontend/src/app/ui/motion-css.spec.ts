@@ -92,7 +92,7 @@ const KEYFRAMES = [
   // v253 §2: the attention halo, the named box-shadow exception
   'sb-att-halo', 'sb-att-halo-cell',
   // v256 §1: a new route's sb-page sections fade up in order
-  'sb-enter-up', 'sb-slide-from-left', 'sb-slide-from-right',
+  'sb-enter-up',
   // v256 §1: list insert and remove
   'sb-row-in', 'sb-row-tint', 'sb-row-out',
   // new (v255 §4)
@@ -460,40 +460,19 @@ describe('page enter (v256 §1)', () => {
   });
 });
 
-/* Spec v256 §1 "Tab and segment switch": a clipping tab body whose children
- * slide --slide-dx (16px, 12px on a phone) from the side of travel. v277 §2.5
- * deleted the sliding tab and segment indicator. */
-describe('tab slide (v256 §1); no tab indicator (v277 §2.5)', () => {
-  const frames = Object.fromEntries(keyframeList(MOTION));
-  const COMPILED = uncomment(compileScssFile('styles/_motion.scss'));
-
+/* v277 §2.5, §2.6: the selected tab draws its own underline, and a new tab's content swaps in place. */
+describe('no tab indicator, no tab slide (v277 §2.5, §2.6)', () => {
   it('declares no tab or segment indicator: the selected element draws its own state (v277 §2.5)', () => {
     expect(MOTION).not.toContain('sb-indicator');
   });
 
-  it('clips the tab body so a slide never widens the page, keeping halos and focus rings visible', () => {
-    // Second body: the phone override (raw source; the compiled check below proves it sits in the phone query).
-    expect(bodiesFor(MOTION, '.sb-tab-slide')).toEqual([
-      '--slide-dx: 16px; overflow: clip; overflow-clip-margin: var(--space-10);',
-      '--slide-dx: 12px;',
-    ]);
-  });
-
-  it('slides 12px on a phone', () => {
-    expect(bodiesFor(blocksOf(COMPILED, '@media (max-width: 639px)'), '.sb-tab-slide')).toEqual(['--slide-dx: 12px;']);
-  });
-
-  it('slides in from the side of travel by --slide-dx, on transform and opacity only', () => {
-    expect(frames['sb-slide-from-right']).toBe('from { opacity: 0; transform: translateX(var(--slide-dx)); } to { opacity: 1; transform: none; }');
-    expect(frames['sb-slide-from-left']).toBe('from { opacity: 0; transform: translateX(calc(-1 * var(--slide-dx))); } to { opacity: 1; transform: none; }');
-    expect(bodiesFor(MOTION, '.sb-tab-slide > .slide-right')).toEqual(['animation: sb-slide-from-right var(--dur-slow) var(--ease-out);']);
-    expect(bodiesFor(MOTION, '.sb-tab-slide > .slide-left')).toEqual(['animation: sb-slide-from-left var(--dur-slow) var(--ease-out);']);
-  });
-
-  it('under reduced motion swaps the tab content in place', () => {
-    const block = reducedMotionBlock(MOTION);
-    expect(bodiesFor(block, ':root .sb-tab-slide > .slide-right')).toEqual(['animation: none;']);
-    expect(bodiesFor(block, ':root .sb-tab-slide > .slide-left')).toEqual(['animation: none;']);
+  it('declares no tab slide: no clipping host, no slide keyframe, no directive, no reader', () => {
+    expect(existsSync(join(process.cwd(), 'src/app/ui/motion/tab-slide.ts'))).toBe(false);
+    expect(MOTION).not.toMatch(/sb-tab-slide|sb-slide-from-|slide-(?:left|right)/);
+    const readers = allSources()
+      .filter(({ source }) => /sbTabSlide|\bTabSlide\b|slideOrder|data-travel/.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(readers).toEqual([]);
   });
 });
 
@@ -591,7 +570,6 @@ describe('no will-change from v256 (spec v256 §1)', () => {
   const TOUCHED = [
     'src/app/ui/data-table/data-table.ts',
     'src/app/ui/data-table/data-table.component.scss',
-    'src/app/ui/motion/tab-slide.ts',
     'src/app/ui/layout.tab-bar.component.scss',
     'src/app/ui/segmented.component.scss',
     'src/app/shell/section-tabs.component.scss',

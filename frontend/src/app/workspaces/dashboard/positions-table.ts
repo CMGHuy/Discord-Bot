@@ -13,7 +13,6 @@ import { DataTable } from '../../ui/data-table/data-table';
 import { ColumnDef, EmptyState, PhoneTap } from '../../ui/data-table/data-table.types';
 import { STATUS_ICON } from '../../ui/icon';
 import { Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { Async, asyncInputs } from '../../ui/async';
 import { SelectionModel } from '../../ui/selection';
 import { tablePerPage } from '../../ui/table-per-page';
@@ -35,10 +34,6 @@ export const POSITION_TABS: (Tab & { status: string; scoped: boolean })[] = [
   { id: 'CLOSED',    label: 'Closed',    icon: STATUS_ICON['CLOSED'],    status: 'CLOSED',    scoped: true  },
   { id: 'CANCELLED', label: 'Cancelled', icon: STATUS_ICON['CANCELLED'], status: 'CANCELLED', scoped: true  },
 ];
-
-/** The strip's keys in lifecycle order, for the body's slide direction
- *  (spec v256 §1). Ids only: the labels carry live counts. */
-const POSITION_TAB_ORDER: readonly string[] = POSITION_TABS.map((tab) => tab.id);
 
 const EMPTY_STATES: Record<string, EmptyState> = {
   ACTIVE: { title: 'No active positions', reason: 'They appear here once a plan’s entry fills.' },
@@ -66,13 +61,12 @@ const EMPTY_STATES: Record<string, EmptyState> = {
 @Component({
   selector: 'sb-positions-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Async, TabBar, TabSlide, DataTable, RouterLink],
+  imports: [Async, TabBar, DataTable, RouterLink],
   providers: [TradesStore],
   template: `
     <sb-tab-bar [tabs]="tabs()" [active]="active()" (activeChange)="choose($event)" />
 
-    <!-- v256 §1: the table body slides from the side of travel; the strip stays put. -->
-    <div class="positions-pane" [sbTabSlide]="active()" [slideOrder]="tabOrder">
+    <div class="positions-pane">
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="false"
               [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
               emptyReason="measured-zero" emptyTitle="Open positions"
@@ -147,7 +141,6 @@ export class PositionsTable {
   readonly tabChange = output<string>();
 
   protected readonly active = signal<string>('ACTIVE');
-  protected readonly tabOrder = POSITION_TAB_ORDER;
   private readonly page = signal(1);
   /** Equivalent bounds keep the same page; only a different result set resets it. */
   private readonly pageScope = computed(() => {

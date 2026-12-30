@@ -494,15 +494,16 @@ describe('the gallery motion demo (v256 §1)', () => {
     expect(button('remove-row').disabled).toBe(true);
   });
 
-  it('slides the tab body in from the side of travel', () => {
+  it('swaps the tab body in place: no slide host, no travel, no slide class (v277 §2.6)', () => {
     const tabs = demo().querySelectorAll<HTMLButtonElement>('sb-tab-bar button[role=tab]');
     expect(tabs).toHaveLength(3);
     tabs[1].click();
     settle();
     const body = demo().querySelector<HTMLElement>('[data-demo-body]')!;
-    expect(body.classList.contains('sb-tab-slide')).toBe(true);
-    expect(body.getAttribute('data-travel')).toBe('right');
-    expect(body.querySelector(':scope > [data-demo-panel=two]')!.classList.contains('slide-right')).toBe(true);
+    expect(body.classList.contains('sb-tab-slide')).toBe(false);
+    expect(body.hasAttribute('data-travel')).toBe(false);
+    const panel = body.querySelector(':scope > [data-demo-panel=two]')!;
+    expect(panel.className).not.toMatch(/slide-/);
   });
 });
 

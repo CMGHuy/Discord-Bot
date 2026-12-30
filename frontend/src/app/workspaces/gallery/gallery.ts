@@ -57,7 +57,6 @@ import { Histogram, HistogramBin } from '../../ui/histogram';
 import { ICON_NAMES, Icon, IconName, IconSize } from '../../ui/icon';
 import { InlineMd } from '../../ui/inline-md';
 import { ControlRow, Drawer, Panel, Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { SelectionModel } from '../../ui/selection';
 import { SPLIT_DEFAULT, SplitDivider } from '../../ui/split-divider';
 import { SplitDetail, SplitHost } from '../../ui/split-host';
@@ -296,7 +295,6 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     RowLink,
     SectionHead,
     Segmented,
-    TabSlide,
     Select,
     ScatterComponent,
     ShareBar,
@@ -955,16 +953,16 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
         [fillPage]="false"
       />
       <sb-tab-bar [tabs]="demoTabs" [active]="demoTab()" (activeChange)="demoTab.set($event)" />
-      <div data-demo-body [sbTabSlide]="demoTab()" [slideOrder]="demoTabOrder">
+      <div data-demo-body>
         @switch (demoTab()) {
           @case ('history') {
-            <p class="section-help" data-demo-panel="two">History: the body slid in from the right, the side you moved towards.</p>
+            <p class="section-help" data-demo-panel="two">History: the body swaps in place; only the underline moved.</p>
           }
           @case ('notes') {
-            <p class="section-help" data-demo-panel="three">Notes: one indicator slid under the tab; the page never scrolls sideways.</p>
+            <p class="section-help" data-demo-panel="three">Notes: nothing slides; the selected tab carries the state.</p>
           }
           @default {
-            <p class="section-help" data-demo-panel="one">Positions: pick a tab to the right or the left and watch the direction.</p>
+            <p class="section-help" data-demo-panel="one">Positions: pick another tab and its content replaces this one at once.</p>
           }
         }
       </div>
@@ -1553,7 +1551,6 @@ export class Gallery {
     { id: 'history', label: 'History' },
     { id: 'notes', label: 'Notes' },
   ];
-  protected readonly demoTabOrder: readonly string[] = this.demoTabs.map((tab) => tab.id);
   protected readonly demoTab = signal('positions');
 
   /** v95: same rows as tableColumns, with a declared floor so the row

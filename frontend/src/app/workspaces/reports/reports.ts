@@ -5,7 +5,6 @@ import { ReportTab, ReportsStore } from '../../stores/reports.store';
 import { Async, asyncInputs } from '../../ui/async';
 import { Freshness } from '../../ui/freshness';
 import { Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { Page } from '../../ui/page';
 import { AttributionTab } from './attribution-tab';
 import { GatesTab } from './gates-tab';
@@ -34,7 +33,7 @@ const RUN_COMMAND: Record<ReportTab, string> = {
 @Component({
   selector: 'sb-reports',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Async, AttributionTab, Freshness, GatesTab, Page, TabBar, TabSlide],
+  imports: [Async, AttributionTab, Freshness, GatesTab, Page, TabBar],
   host: { class: 'register-instrument' },
   template: `
     <!-- v195 Phase 4: the route title is the page's one h1. -->
@@ -46,8 +45,7 @@ const RUN_COMMAND: Record<ReportTab, string> = {
 
       <sb-tab-bar page-scope [tabs]="tabs" [active]="store.tab()" (activeChange)="goToTab($event)" />
 
-      <!-- v256 §1: the report and its footer slide; the strip stays put. -->
-      <div page-primary class="report-body" [sbTabSlide]="store.tab()" [slideOrder]="tabOrder">
+      <div page-primary class="report-body">
         <sb-async
           [loading]="async().loading"
           [error]="async().error"
@@ -81,8 +79,6 @@ export class Reports {
     { id: 'attribution', label: 'Expectancy attribution' },
     { id: 'gates', label: 'Gate counterfactual' },
   ];
-  /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
-  protected readonly tabOrder = this.tabs.map((tab) => tab.id);
 
   protected readonly async = computed(() =>
     asyncInputs(this.store, { isEmpty: (envelope) => envelope.status === 'not_run' }),

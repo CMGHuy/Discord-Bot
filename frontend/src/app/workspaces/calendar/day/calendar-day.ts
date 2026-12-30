@@ -15,7 +15,6 @@ import { ConnectionStore } from '../../../stores/connection.store';
 import { EmptyStateComponent } from '../../../ui/empty-state';
 import { ABSENT, money, rMultiple } from '../../../ui/format';
 import { Panel, Tab, TabBar } from '../../../ui/layout';
-import { TabSlide } from '../../../ui/motion/tab-slide';
 import { Page } from '../../../ui/page';
 import { SegmentOption, Segmented } from '../../../ui/segmented';
 import { Hint } from '../../../ui/hint';
@@ -109,7 +108,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
 @Component({
   selector: 'sb-calendar-day',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, DayTradeCard, EmptyStateComponent, Hint, Page, Panel, RouterLink, Segmented, StatStrip, StatTile, TabBar, TabSlide],
+  imports: [Icon, DayTradeCard, EmptyStateComponent, Hint, Page, Panel, RouterLink, Segmented, StatStrip, StatTile, TabBar],
   host: { class: 'register-presentation' },
   template: `
     <!-- v195 Phase 4, §5.2: the long date is the page's one h1 and the paper
@@ -209,9 +208,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
       </sb-panel>
       <sb-panel page-secondary heading="What drove it" class="drove-panel" [divided]="true" [description]="rTooltip" [style.display]="store.day() ? null : 'none'">
         <sb-tab-bar [tabs]="tabs" [active]="dimension()" (activeChange)="setDimension($event)" />
-        <!-- v256 §1: wrap the scroller, never sit on it: .table-wrap scrolls
-             sideways, so the clip and the slide belong to its parent. -->
-        <div class="breakdown-slide" [sbTabSlide]="dimension()" [slideOrder]="tabOrder"><div class="table-wrap"><table class="breakdown">
+        <div class="table-wrap"><table class="breakdown">
           <thead>
             <tr>
               <th>{{ dimensionLabel() }}</th>
@@ -234,7 +231,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
               </tr>
             }
           </tbody>
-        </table></div></div>
+        </table></div>
         <p class="win-note">{{ winNote }}</p>
       </sb-panel>
     </sb-page>
@@ -267,8 +264,6 @@ export class CalendarDayPage {
   protected readonly absent = ABSENT;
   protected readonly winNote = '— : win % withheld, fewer than 5 rows';
   protected readonly tabs = TABS;
-  /** The strip's keys in order, for the breakdown's slide direction (spec v256 §1). */
-  protected readonly tabOrder = TABS.map((tab) => tab.id);
   protected readonly sorts = SORTS;
   protected readonly breakdownWinRate = breakdownWinRate;
   protected readonly legsNote = legsSampleNote;

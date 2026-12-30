@@ -136,28 +136,6 @@ li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 [data-route-enter] sb-page > .primary { animation-delay: calc(var(--stagger) * 3); }
 [data-route-enter] sb-page > .secondary { animation-delay: calc(var(--stagger) * 4); }
 
-/* The tab body ([sbTabSlide]) clips its sliding children: overflow: clip
- * adds no scroll width and is not a scroll container, so thead th sticky
- * still works; the 10px margin keeps v253's halo and focus rings visible. */
-.sb-tab-slide {
-  --slide-dx: 16px;
-  overflow: clip;
-  overflow-clip-margin: var(--space-10);
-}
-@include phone {
-  .sb-tab-slide { --slide-dx: 12px; }
-}
-@keyframes sb-slide-from-right {
-  from { opacity: 0; transform: translateX(var(--slide-dx)); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes sb-slide-from-left {
-  from { opacity: 0; transform: translateX(calc(-1 * var(--slide-dx))); }
-  to { opacity: 1; transform: none; }
-}
-.sb-tab-slide > .slide-right { animation: sb-slide-from-right var(--dur-slow) var(--ease-out); }
-.sb-tab-slide > .slide-left { animation: sb-slide-from-left var(--dur-slow) var(--ease-out); }
-
 /* v256 §1 list insert and remove, for sb-data-table [rowMotion] (V256-13).
  * Insert: .row-enter on the tr / li (never a td, so v253's cell halo keeps
  * its animation) slides it down 6px and sweeps a mint tint away by
@@ -307,7 +285,6 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   route cross-fade         none, the page swaps at once
  *   attention halo           a static 2px ring
  *   page enter (v256)        none: the sections appear at once
- *   tab body slide (v256)    none: the new tab's content swaps in place
  *   new table row (v256)     no slide; the mint tint stays (colour only)
  *   new card with a halo     the tint stays; v253's static ring replaces the halo
  *   leaving table row        no CSS line: V256-13 removes it at once, no fold
@@ -345,7 +322,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root .att-halo:not(tr) { animation: none; box-shadow: inset 0 0 0 2px var(--att-color); }
   :root tr.att-halo > td { animation: none; box-shadow: inset var(--att-left, 0) 0 0 var(--att-color), inset var(--att-right, 0) 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
   :root [data-route-enter] sb-page > :is(.bar, .scope, .kpis, .primary, .secondary) { animation: none; }
-  :root .sb-tab-slide > .slide-right, :root .sb-tab-slide > .slide-left { animation: none; }
   :root .row-enter { animation: sb-row-tint 600ms var(--ease-out); }
   :root li.row-enter.att-halo { animation: sb-row-tint 600ms var(--ease-out); }
   :root .row-enter.blink { animation: sb-row-tint 600ms var(--ease-out), sb-row-blink 1.6s ease-in-out infinite; }
