@@ -463,6 +463,19 @@ guess; where one changes §2, **this section wins**.
     The plan searches `.claude/` and `AGENTS.md` for `sbCountUp`, `att-halo` and `MID_MOTION_CASES`, and
     `docs/guide/07-trade-plan.md:181` is updated in release 2.
 
+**Implementation-time corrections (partner, 2026-12-30).** At 1440 the default columns were clipped, which §2.4
+forbids. Two decisions fix it; both are implemented, and they win over §1.4, §2.4 and the items above.
+
+12. **Shorten cells, drop Held** (V277-35b, `920f7c68c`). On Trades and the Dashboard the Plan cell prints prices
+    only, without its two percentages, and the Status cell no longer prints the ladder words ("Past stop", "Past
+    target", "Stop moved", "Trailing, no target"). The words stay in the bar's screen-reader text; words and
+    percentages both stay in Trades' row expansion and the Dashboard's trade drawer. Held leaves Trades' default
+    columns in the compact view, but stays in the picker, in saved arrangements that have it, in Full, and in the
+    Dashboard's defaults.
+13. **Tighten cell padding** (V277-37, `41502bf79`). Dense `--cell-pad-x` goes from `--space-10` to `--space-8`,
+    so cells are 6/8, not 6/10, and §1.4's "Cell padding does not change" no longer holds for dense. The pager and
+    Guide tables read the same token and tighten too. Touch (10/10) and comfortable (12/16) are unchanged.
+
 ## Brief-time corrections, release 3 (2026-12-21)
 
 The release-3 code brief (`.superpowers/briefs/2026-12-16-v277-trading-desk-3-bar-charts.md` §6) found 20 places
