@@ -101,8 +101,11 @@ import { StripGroup, StripPlot } from '../../ui/strip-plot';
 import { Timeline, TimelineItem } from '../../ui/timeline';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
 import { Waterfall, WaterfallStep } from '../../ui/waterfall';
+import { ToastService } from '../../shell/toast.service';
 
 const SNAPSHOT_DEMO_AT = '2026-10-30T21:10:00Z';
+/** v277 §2.6: the gallery's toast, raised by its demo button (the layout audit's `toast` case presses it). */
+export const GALLERY_TOAST = 'A demo toast: it opens, counts down and leaves.';
 
 @Directive({
   selector: '[sbGallerySnapshotSession]',
@@ -494,12 +497,17 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       <p class="sb-help"><sb-inline-md text="Cut losers **faster** on choppy days; the plan's stop is not a suggestion." /></p>
     </sb-panel>
     <sb-panel heading="sb-drawer">
-      <button sb-button variant="secondary" type="button" (click)="drawerOpen.set(true)">
+      <button sb-button variant="secondary" type="button" data-demo="drawer" (click)="drawerOpen.set(true)">
         Open drawer
       </button>
       <sb-drawer [open]="drawerOpen()" heading="Drawer" (closed)="drawerOpen.set(false)">
         <p>Drawer content.</p>
       </sb-drawer>
+    </sb-panel>
+    <sb-panel heading="sb-toast">
+      <button sb-button variant="secondary" type="button" data-demo="toast" (click)="showDemoToast()">
+        Show a toast
+      </button>
     </sb-panel>
     <sb-panel heading="sb-split-host: a pane beside the list from 1440, a drawer below">
       <sb-split-host [selection]="splitSelection" heading="Demo detail" pageKey="gallery">
@@ -1253,6 +1261,13 @@ export class Gallery {
    *  the KPI strip, built from the same rules the workspaces follow. */
   protected readonly headerConfirmOpen = signal(false);
   protected readonly haltConfirmOpen = signal(false);
+  private readonly toasts = inject(ToastService);
+
+  /** One info toast, nothing written: the layout audit holds its opening half-way (v277 §2.6). */
+  protected showDemoToast(): void {
+    this.toasts.show(GALLERY_TOAST, 'info');
+  }
+
   protected readonly quietConfirmOpen = signal(false);
   protected readonly scopeOptions: SegmentOption[] = [
     { value: 'all', label: 'All' },

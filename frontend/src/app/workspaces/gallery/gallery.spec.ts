@@ -15,7 +15,8 @@ import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer } from '../../ui/data-table/testing/reachability';
 import { componentCss } from '../../ui/testing/component-css';
-import { Gallery } from './gallery';
+import { GALLERY_TOAST, Gallery } from './gallery';
+import { ToastService } from '../../shell/toast.service';
 import { ViewportService } from '../../ui/breakpoints';
 import { viewportStub } from '../../ui/testing/viewport-stub';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
@@ -405,6 +406,23 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
     const dialog = el.querySelector('dialog[open]')!;
     expect(dialog.textContent).toContain('Halt trading?');
     expect(dialog.querySelector('button.danger')).not.toBeNull();
+  });
+
+  it('raises one info toast from its demo button, the layout audit\'s toast case (v277 §2.6)', () => {
+    const { fixture, el } = mount();
+    const toasts = TestBed.inject(ToastService);
+    const before = toasts.toasts().length;
+    el.querySelector<HTMLButtonElement>('button[data-demo="toast"]')!.click();
+    fixture.detectChanges();
+    expect(toasts.toasts()).toHaveLength(before + 1);
+    expect(toasts.toasts().at(-1)).toMatchObject({ kind: 'info', message: GALLERY_TOAST });
+  });
+
+  it('opens the drawer demo from a stable hook (v277 §2.6)', () => {
+    const { fixture, el } = mount();
+    el.querySelector<HTMLButtonElement>('button[data-demo="drawer"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('sb-drawer dialog[open]')).not.toBeNull();
   });
 
   it('leads the demo KPI strip with ExpR, with N and the basis, and risk in two units', () => {

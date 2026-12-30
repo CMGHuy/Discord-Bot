@@ -730,6 +730,19 @@ describe('mid-motion cases: the overlays that open (spec v277 §2.6, correction 
       assert.ok(MID_TRANSITION_CHECKS.includes(f.check), f.check);
     }
   });
+
+  test('every opener and opening class the cases rely on exists in the app', () => {
+    const read = (...parts) => readFileSync(join(appDir, 'app', ...parts), 'utf8');
+    const gallery = read('workspaces', 'gallery', 'gallery.ts');
+    for (const hook of ['drawer', 'killswitch', 'toast']) assert.match(gallery, new RegExp(`data-demo="${hook}"`), hook);
+    assert.match(read('shell', 'phone-tab-bar.ts'), /class="tab more"/);
+    assert.match(read('shell', 'more-sheet.ts'), /sb-sheet-in/);
+    assert.match(read('ui', 'layout.ts'), /\[class\.sb-drawer-in\]/);
+    assert.match(read('ui', 'confirm-dialog.ts'), /\[class\.sb-pop-in\]/);
+    assert.match(read('shell', 'toast-host.ts'), /animate\.enter="sb-pop-in"/);
+    assert.match(read('ui', 'popover-panel.ts'), /class: 'elev-overlay sb-pop-in'/);
+    assert.match(read('ui', 'form-controls.ts'), /class="select-trigger"/);
+  });
 });
 
 describe('mid-transition: the new route is measured, never the page it was entered from', () => {
