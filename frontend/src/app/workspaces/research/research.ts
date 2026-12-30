@@ -267,7 +267,7 @@ export class Research {
 
   protected readonly noMatch: EmptyState = {
     title: 'No pre-registration matches these filters',
-    reason: 'Pre-registrations appear here as they are recorded; none so far matches these filters.',
+    reason: 'A pre-registration appears here in the first deploy after it is recorded; none in this build matches these filters.',
     hint: 'Clear a verdict, the instrument or the search.',
   };
 
