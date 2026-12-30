@@ -105,8 +105,8 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   (`motion-home.spec.ts` "no keyframe outside the §2.6 list", `KEYFRAMES` in `motion-css.spec.ts`): a changed
   price's tint (`--dur-flash`, 900ms); something the user opened, drawer, sheet, popover, dialog or toast
   (`--dur-overlay`, 200ms, `--ease-out`, no spring); a chart drawing once on its first load (`--dur-draw`, 700ms);
-  hover and press colour (`--dur-ui`, 120ms); work in progress (spinner, route load bar, scan bar); the Dashboard
-  tape. Nothing counts up, slides, staggers, shimmers, pulses, blinks or scales on press, and a route change swaps
+  hover and press colour (`--dur-ui`, 120ms); work in progress (spinner, route load bar, scan bar); the shell's
+  price tape. Nothing counts up, slides, staggers, shimmers, pulses, blinks or scales on press, and a route change swaps
   the page at once. A live state is told by colour and words, never by a blink. Hold-to-confirm reads `--dur-hold`
   (1200ms). A new motion changes the spec first, then both lists. The default audit run freezes every animation at
   its end state before it measures. A change that adds or changes motion also runs
@@ -125,8 +125,10 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
 - **An old price says so in words (v277 §2.4, correction 4).** One rule, `isOldPrice(ageS, staleS)` (`>=`, in
   `ui/attention/attention.ts`), serves the price cell and the stale cue: an old price in any session shows the
   warning glyph and "Old price, <age>"; a fresh price outside the regular session shows a muted age; a closed market
-  or pause keeps "… · last trade <age>"; only a `prev_close` price reads "prev close". A new `--warn` reader joins
-  `warn-readers.spec.ts` `KEEP` with its glyph and words in the same commit.
+  or pause keeps "… · last trade <age>", and a stalled refresher shows the plain age in the price cell (`priceLabel`
+  in `ui/age-hint.ts`); only a `prev_close` price reads "prev close". The row cue (`staleCue`) fires only in the
+  regular session. A new `--warn` reader joins `warn-readers.spec.ts` `KEEP` with its glyph and words in the same
+  commit.
 
 ## UI tasks (v199)
 
