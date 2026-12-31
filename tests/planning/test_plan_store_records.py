@@ -13,6 +13,10 @@ class FakePlansRepo:
     def list_all(self, **_kw):
         return [dict(r) for r in self.records.values()]
 
+    def get(self, plan_id, **_kw):
+        record = self.records.get(plan_id)
+        return None if record is None else dict(record)
+
     def version(self, **_kw):
         return (len(self.records), max((r.get("_v", 0) for r in self.records.values()), default=0))
 

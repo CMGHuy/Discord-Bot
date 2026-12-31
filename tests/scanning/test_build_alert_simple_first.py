@@ -203,20 +203,24 @@ def test_the_sink_counts_the_alert_from_the_simple_fill_and_keeps_the_full_one(a
 
 def test_nothing_only_the_full_alert_needs_runs_before_the_simple_fill(alert_env, seen, submits,
                                                                      monkeypatch):
-    # 2026-12-22: two full trade-table reads and the intraday fetch sat in
+    # 2026-12-22: two trade-table reads and the intraday fetch sat in
     # front of the simple alert, and only the full embed reads their results.
     ap, _sink, _finisher = _simple_pass(alert_env)
     real = ap.trade_log.get_stats
     monkeypatch.setattr(ap.trade_log, "get_stats",
                         lambda *a, **k: alert_env.trace.append("stats") or real(*a, **k))
+    count = ap.trade_log.open_count
+    monkeypatch.setattr(ap.trade_log, "open_count",
+                        lambda: alert_env.trace.append("open_count") or count())
     monkeypatch.setattr(scan_run, "_intraday_annotation",
                         lambda item: alert_env.trace.append("intraday"))
     scan_run._build_alert(make_item(), ap, None)
     trace = alert_env.trace
     after = trace[trace.index("fill_simple") + 1:]
-    assert "stats" not in trace[:trace.index("fill_simple")]
+    assert not {"stats", "open_count"} & set(trace[:trace.index("fill_simple")])
     assert "intraday" not in trace[:trace.index("fill_simple")]
-    assert after.count("stats") == 2 and after.index("intraday") < after.index("finisher")
+    assert after.count("stats") == 1 and after.count("open_count") == 1
+    assert after.index("intraday") < after.index("finisher")
 
 
 @pytest.mark.parametrize("finisher", ["simple-first", "switch-off"])

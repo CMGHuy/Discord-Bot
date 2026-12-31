@@ -274,7 +274,7 @@ def _should_post(item, require_confirmation) -> bool:
 
 def _open_positions_warning(account_cfg) -> str | None:
     """The base lane's "N paper trades already open" warning, same wording and limit."""
-    open_count = trade_log.get_stats()["open"]
+    open_count = trade_log.open_count()
     max_open = account_cfg.get("max_open_positions", 5)
     if open_count >= max_open:
         return f"{open_count} paper trades already open (limit {max_open}) — consider skipping new size here."

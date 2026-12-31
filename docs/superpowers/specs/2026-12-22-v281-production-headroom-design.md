@@ -291,4 +291,18 @@ Reviewed at `982858c2b`; no BLOCKING findings.
 
 ## Results
 
-Filled at close-out.
+### `owed_notices` on the replica
+
+Measured 2026-12-31 on the local replica (development machine, not the VM), `EXPLAIN (ANALYZE, BUFFERS)`:
+1606 plans, 5030 kB of JSON text, 0 rows returned.
+
+| Reading | Value |
+|---|---|
+| Execution, first run | 92.6 ms |
+| Execution, slowest of four warm runs | 137.7 ms (limit 50 ms) |
+| Buffers, last run | 7048 hit, 0 read |
+| Decision | partner accepted release 1 without an index; re-time after the v259 backtest ends; index is a follow-up |
+
+The replica's last sync verdict was `MISMATCH` (it holds extra local rows, so the timing errs high).
+A backtest was running on the machine, so this was measured under load. Warm runs 2 to 5 took
+75.0, 93.5, 137.7 and 86.6 ms.

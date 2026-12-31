@@ -1129,7 +1129,7 @@ def _try_reversal(item, ap: _AlertPass, existing_trade: dict) -> bool:
         existing_trade, result.trend, conf.score,
         now=datetime.now(timezone.utc),
         recent_flips=reversals_for_ticker(
-            ap.trade_log.get_trades(status=None, limit=None), result.ticker),
+            ap.trade_log.ticker_trades(result.ticker), result.ticker),
         enabled=config.REVERSAL_ENABLED,
         min_hold_hours=config.REVERSAL_MIN_HOLD_HOURS,
         cooldown_hours=config.REVERSAL_COOLDOWN_HOURS,
@@ -1328,7 +1328,7 @@ def _log_paper_trade(item, ap: _AlertPass, requote, plan_v2, explanation, nums,
 
 def _open_count_warning(ap: _AlertPass) -> str | None:
     """The embed's open-position warning, or None under the limit."""
-    open_count = ap.trade_log.get_stats()["open"]
+    open_count = ap.trade_log.open_count()
     max_open = ap.account_cfg.get("max_open_positions", 5)
     warning = None
     if open_count >= max_open:

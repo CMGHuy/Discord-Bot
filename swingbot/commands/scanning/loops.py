@@ -375,7 +375,7 @@ async def _post_quiet_tick(channel, now_str: str, f: dict | None) -> None:
     # dot next to the bot's name. Kept to one compact line (no embed, no
     # chart) specifically so it doesn't turn into the same noise problem
     # that got this removed the first time.
-    open_count = (await asyncio.to_thread(trade_log.get_stats))["open"]
+    open_count = await asyncio.to_thread(trade_log.open_count)
     healthcheck = notices.healthcheck_text(now_str, f, open_count,
                                            config.SIGNAL_CONFIRMATION_SCANS)
     await presence._post_healthcheck(channel, healthcheck)
@@ -469,7 +469,7 @@ async def heartbeat():
     not in a channel message; this log-only heartbeat is a slower (15 min),
     log-file-only companion to that, unrelated to anything posted in Discord.
     """
-    open_count = trade_log.get_stats()["open"]
+    open_count = trade_log.open_count()
     watchlist_size = len(load_watchlist())
     latency_ms = round(bot.latency * 1000) if bot.latency else None
     log.info(
@@ -1688,7 +1688,7 @@ async def _post_bot_online(wl_size: int) -> None:
         now_text=dt.datetime.now(SESSION_TZ).strftime("%Y-%m-%d %H:%M %Z"),
         session_start=config.SESSION_START_HOUR, session_end=config.SESSION_END_HOUR,
         interval=config.SCAN_INTERVAL_MINUTES, watchlist_size=wl_size,
-        open_count=trade_log.get_stats()["open"],
+        open_count=trade_log.open_count(),
         min_level=config.MIN_ALERT_CONFIDENCE_LEVEL)
     await notices.send_guarded(channel, embed, what="bot-online notice")
 

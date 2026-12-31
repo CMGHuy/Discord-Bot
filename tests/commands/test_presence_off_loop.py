@@ -23,9 +23,9 @@ class _TradeLog:
     def __init__(self):
         self.on_loop = []
 
-    def get_stats(self):
+    def open_count(self):
         self.on_loop.append(_on_loop())
-        return {"open": 2}
+        return 2
 
 
 @pytest.fixture

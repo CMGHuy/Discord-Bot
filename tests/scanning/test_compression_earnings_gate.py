@@ -137,7 +137,7 @@ def test_adapter_never_substitutes_an_etf_answer_silently(monkeypatch):
 
 
 def _deps(snapshot, now=SIGNAL):
-    return sp._PassDeps(SimpleNamespace(all=lambda: []), None, "shadow", set(), None,
+    return sp._PassDeps(SimpleNamespace(for_ticker=lambda ticker: []), None, "shadow", set(), None,
                         compression_of=lambda t, f: ("broad", None),
                         earnings_of=(lambda t: snapshot) if snapshot is not False else None, now=now)
 

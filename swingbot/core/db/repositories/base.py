@@ -62,7 +62,8 @@ class Repository:
         if where is not None:
             statement = statement.where(where)
         if order_by is not None:
-            statement = statement.order_by(order_by)
+            keys = order_by if isinstance(order_by, tuple) else (order_by,)
+            statement = statement.order_by(*keys)
         if limit is not None:
             statement = statement.limit(limit)
         with self._tx(conn) as connection:
