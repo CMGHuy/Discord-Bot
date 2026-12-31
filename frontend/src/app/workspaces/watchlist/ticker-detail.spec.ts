@@ -187,11 +187,11 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(secondary[0].querySelector('a.all-link')!.getAttribute('href')).toBe('/trades?ticker=NVDA');
   });
 
-  it('puts the chart toolbar above the chart; a range pill sets the window (v255 §4)', () => {
+  it('puts the chart toolbar above the chart; a range sets the window (v255 §4)', () => {
     const fixture = mountDetail();
     const primary = [...el(fixture).querySelector('[page-primary]')!.children].map((n) => n.tagName.toLowerCase());
     expect(primary.slice(0, 2)).toEqual(['sb-chart-toolbar', 'sb-chart-container']);
-    el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .pill')[0].click();
+    el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .range .segment')[0].click();
     expect(TestBed.inject(ChartStore).window()).toBe(63);
   });
 

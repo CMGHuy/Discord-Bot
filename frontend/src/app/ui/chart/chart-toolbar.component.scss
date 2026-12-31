@@ -2,38 +2,25 @@
 
 :host { display: block; min-width: 0; }
 
+/* v277 §3.3: layout only. The look, the height and the 44px touch target of
+   every control are sb-button's and sb-segmented's. flex-start keeps the
+   range level with the first row when the layer toggles wrap. */
 .bar {
   display: flex;
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-6);
   min-width: 0;
   padding: var(--space-4) 0;
 }
 
-.ranges, .toggles { display: flex; gap: var(--space-4); min-width: 0; }
-.toggles { flex-wrap: wrap; }
+/* Whole from 640px, where the layer toggles are what wraps; on a phone it
+   takes the room Layers and Fullscreen leave. */
+.range { flex: none; }
 
-.pill, .btn, .item {
-  min-height: 32px;
-  min-width: 32px;
-  padding: 0 var(--space-8);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--text-micro);
-  cursor: pointer;
-}
+.layers { display: flex; flex-wrap: wrap; gap: var(--space-4); min-width: 0; }
 
-.pill.active, .toggle[aria-pressed='true'], .item[aria-checked='true'] {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.fullscreen { margin-left: auto; }
-
-.layers-menu { position: relative; }
+.layers-menu { position: relative; flex: none; }
 
 .menu {
   position: absolute;
@@ -41,6 +28,7 @@
   top: calc(100% + var(--space-4));
   right: 0;
   display: grid;
+  gap: var(--space-4);
   min-width: 160px;
   padding: var(--space-4);
   border: 1px solid var(--border);
@@ -48,11 +36,13 @@
   background: var(--surface-raised);
 }
 
-/* Fullscreen has no range pills: the button is at the left edge. */
+/* Fullscreen has no range: the button is at the left edge. */
 .layers-menu:first-child .menu { right: auto; left: 0; }
 
-.item { text-align: left; border-color: transparent; }
+.menu .layer-toggle { justify-content: flex-start; }
 
-@include touch {
-  .pill, .btn, .item { min-height: 44px; min-width: 44px; }
+.fullscreen { flex: none; min-width: var(--control-h); margin-left: auto; }
+
+@include phone {
+  .range { flex: 1 1 0; }
 }

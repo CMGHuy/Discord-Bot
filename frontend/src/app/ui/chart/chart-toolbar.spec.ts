@@ -29,8 +29,8 @@ const FULL = { chartKey: 'trade', layers: ['plan', 'mfeMae', 'rsi'], ranges: CHA
 describe('sb-chart-toolbar (v255 §4)', () => {
   it('toggles this chart\'s layers only, as pressed buttons in spec order', () => {
     const { fixture, el, texts } = mount('lg', FULL);
-    expect(texts('.toggle')).toEqual(['Plan', 'MFE/MAE', 'RSI']);
-    const rsi = el.querySelectorAll<HTMLButtonElement>('.toggle')[2];
+    expect(texts('.layers > .layer-toggle')).toEqual(['Plan', 'MFE/MAE', 'RSI']);
+    const rsi = el.querySelectorAll<HTMLButtonElement>('.layer-toggle')[2];
     expect(rsi.getAttribute('aria-pressed')).toBe('true');
     rsi.click();
     fixture.detectChanges();
@@ -41,18 +41,51 @@ describe('sb-chart-toolbar (v255 §4)', () => {
 
   it('marks the active range and emits the picked one', () => {
     const { fixture, el, texts } = mount('lg', FULL);
-    expect(texts('.pill')).toEqual(['3M', '6M', '1Y', '2Y']);
-    expect(el.querySelector('.pill.active')!.textContent!.trim()).toBe('6M');
+    expect(texts('.range .segment')).toEqual(['3M', '6M', '1Y', '2Y']);
+    expect(el.querySelector('.range [role="group"]')!.getAttribute('aria-label')).toBe('Range');
+    expect(texts('.range [aria-pressed="true"]')).toEqual(['6M']);
     const picked: string[] = [];
     fixture.componentInstance.rangeChange.subscribe((k) => picked.push(k));
-    el.querySelectorAll<HTMLButtonElement>('.pill')[2].click();
+    el.querySelectorAll<HTMLButtonElement>('.range .segment')[2].click();
     expect(picked).toEqual(['1Y']);
+  });
+
+  it('marks no range when the window matches none', () => {
+    expect(mount('lg', { ...FULL, range: null }).texts('.range [aria-pressed="true"]')).toEqual([]);
+  });
+
+  it.each(['xs', 'lg'] as const)('is built from sb-button and sb-segmented only at %s (v277 §3.3)', (viewport) => {
+    const { fixture, el } = mount(viewport, FULL);
+    el.querySelector<HTMLButtonElement>('.layers-trigger')?.click();
+    fixture.detectChanges();
+    for (const button of el.querySelectorAll('button')) {
+      expect(button.matches('[sb-button], .segment'), button.outerHTML).toBe(true);
+    }
+    expect(el.querySelector('.layer-toggle')!.classList).toContain('secondary');
+    expect(el.querySelector('.fullscreen')!.classList).toContain('icon');
+    if (viewport === 'xs') expect(el.querySelector('.layers-trigger')!.classList).toContain('ghost');
+  });
+
+  it('draws a shown layer pressed; a menu item says aria-checked and never aria-pressed', () => {
+    const bar = mount('lg', FULL);
+    const wide = bar.el.querySelector('.layer-toggle')!;
+    expect([wide.classList.contains('pressed'), wide.getAttribute('aria-pressed')]).toEqual([true, 'true']);
+    TestBed.resetTestingModule();
+    const { fixture, el } = mount('xs', FULL);
+    el.querySelector<HTMLButtonElement>('.layers-trigger')!.click();
+    fixture.detectChanges();
+    const item = el.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
+    const state = () => [item.classList.contains('pressed'), item.getAttribute('aria-checked'), item.getAttribute('aria-pressed')];
+    expect(state()).toEqual([true, 'true', null]);
+    item.click();
+    fixture.detectChanges();
+    expect(state()).toEqual([false, 'false', null]);
   });
 
   it('collapses the toggles into a Layers menu below 640px; Escape closes it', () => {
     const { fixture, el, texts } = mount('xs', FULL);
-    expect(el.querySelector('.toggles')).toBeNull();
-    expect(texts('.pill')).toHaveLength(4);
+    expect(el.querySelector('.layers')).toBeNull();
+    expect(texts('.range .segment')).toHaveLength(4);
     el.querySelector<HTMLButtonElement>('.layers-menu > button')!.click();
     fixture.detectChanges();
     expect(texts('[role="menu"] [role="menuitemcheckbox"]')).toEqual(['Plan', 'MFE/MAE', 'RSI']);
@@ -87,7 +120,13 @@ describe('sb-chart-toolbar (v255 §4)', () => {
   it('keeps one row with 44px targets on a phone', () => {
     const css = componentCss('app/ui/chart/chart-toolbar.ts');
     expect(css).toMatch(/\.bar\s*\{[^}]*flex-wrap:\s*nowrap/);
-    expect(css).toMatch(/min-height:\s*44px/);
+    // The heights are sb-button's and sb-segmented's --control-h (44px on touch); a rule here would be a second style.
+    expect(css).not.toMatch(/min-height|font-size|border-color|cursor/);
+    expect(css).toMatch(/\.fullscreen\s*\{[^}]*min-width:\s*var\(--control-h\)/);
+    expect(css).not.toMatch(/\.(pill|btn|item|toggles?)\b/);
+    // From 640px the toggles wrap and the range stays whole; on a phone the range shares the row.
+    expect(css).toMatch(/^\.range\s*\{\s*flex:\s*none/m);
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{\s*\.range\s*\{\s*flex:\s*1 1 0/);
   });
 
   it('opens Layers rightwards when the button is the first control (fullscreen has no pills)', () => {

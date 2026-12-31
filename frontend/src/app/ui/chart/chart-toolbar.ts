@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 
 import { ViewportService } from '../breakpoints';
+import { Button } from '../button';
+import { SegmentOption, Segmented } from '../segmented';
 import { ChartKey, ChartLayer, ChartPrefs } from './chart-prefs';
 
-/** v255 §4 -- one toolbar for every full-size chart: range pills, overlay
+/** v255 §4 -- one toolbar for every full-size chart: the range, overlay
  *  toggles remembered per chart (Handoff 7), fullscreen. Below 640 the
- *  toggles fold into a Layers menu so the bar stays one row. */
+ *  toggles fold into a Layers menu so the bar stays one row. v277 §3.3: its
+ *  controls are sb-segmented and sb-button; it has no button style of its own. */
 export interface ChartRange { key: string; label: string; window: number; }
 
 export const CHART_RANGES: readonly ChartRange[] = [
@@ -14,7 +17,7 @@ export const CHART_RANGES: readonly ChartRange[] = [
   { key: '1Y', label: '1Y', window: 252 },
   { key: '2Y', label: '2Y', window: 500 },
 ];
-/** The server's DEFAULT_WINDOW (120 bars) is the 6M pill. */
+/** The server's DEFAULT_WINDOW (120 bars) is the 6M range. */
 export const DEFAULT_RANGE_KEY = '6M';
 
 export const LAYER_LABELS: Record<ChartLayer, string> = {
@@ -34,40 +37,41 @@ export function windowFor(key: string): number | null {
   selector: 'sb-chart-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './chart-toolbar.component.scss',
+  imports: [Button, Segmented],
   template: `
     <div class="bar" role="toolbar" aria-label="Chart controls">
       @if (ranges().length) {
-        <div class="ranges" role="group" aria-label="Range">
-          @for (r of ranges(); track r.key) {
-            <button type="button" class="pill" [class.active]="r.key === range()"
-                    [attr.aria-pressed]="r.key === range()" (click)="rangeChange.emit(r.key)">{{ r.label }}</button>
-          }
-        </div>
+        <sb-segmented class="range" label="Range" [options]="rangeOptions()" [value]="range() ?? ''"
+                      (valueChange)="rangeChange.emit($event)" />
       }
       @if (layers().length) {
         @if (phone()) {
           <div class="layers-menu">
-            <button type="button" class="btn" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
-                    (click)="menuOpen.set(!menuOpen())" (keydown.escape)="menuOpen.set(false)">Layers</button>
+            <button sb-button type="button" variant="ghost" class="layers-trigger" aria-haspopup="menu"
+                    [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"
+                    (keydown.escape)="menuOpen.set(false)">Layers</button>
             @if (menuOpen()) {
               <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
               <div class="menu" role="menu" aria-label="Layers" (keydown.escape)="menuOpen.set(false)">
                 @for (l of layers(); track l) {
-                  <button type="button" role="menuitemcheckbox" class="item" [attr.aria-checked]="on()[l]"
-                          (click)="toggle(l)">{{ labels[l] }}</button>
+                  <!-- A menu item says aria-checked, not aria-pressed, so only the pressed look is borrowed. -->
+                  <button sb-button type="button" variant="secondary" class="layer-toggle" role="menuitemcheckbox"
+                          [class.pressed]="on()[l]" [attr.aria-checked]="on()[l]" (click)="toggle(l)">{{ labels[l] }}</button>
                 }
               </div>
             }
           </div>
         } @else {
-          <div class="toggles" role="group" aria-label="Overlays">
+          <div class="layers" role="group" aria-label="Overlays">
             @for (l of layers(); track l) {
-              <button type="button" class="btn toggle" [attr.aria-pressed]="on()[l]" (click)="toggle(l)">{{ labels[l] }}</button>
+              <button sb-button type="button" variant="secondary" class="layer-toggle" [pressed]="on()[l] ?? false"
+                      (click)="toggle(l)">{{ labels[l] }}</button>
             }
           </div>
         }
       }
-      <button type="button" class="btn fullscreen" aria-label="Fullscreen" (click)="fullscreen.emit()">⤢</button>
+      <button sb-button type="button" variant="icon" class="fullscreen" aria-label="Fullscreen"
+              (click)="fullscreen.emit()">⤢</button>
     </div>
   `,
 })
@@ -84,6 +88,8 @@ export class ChartToolbar {
   protected readonly phone = inject(ViewportService).isPhone;
   protected readonly menuOpen = signal(false);
   protected readonly labels = LAYER_LABELS;
+  protected readonly rangeOptions = computed<SegmentOption[]>(() =>
+    this.ranges().map(({ key, label }) => ({ value: key, label })));
   protected readonly on = computed<Partial<Record<ChartLayer, boolean>>>(() => {
     const key = this.chartKey();
     return key ? this.prefs.visibleFor(key)() : {};
