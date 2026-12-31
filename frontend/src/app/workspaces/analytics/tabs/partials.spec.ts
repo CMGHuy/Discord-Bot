@@ -120,6 +120,8 @@ describe('PartialsTab', () => {
     for (const selector of ['sb-runner-endings', 'sb-waterfall', 'sb-histogram', 'sb-strip-plot', 'sb-segmented']) {
       expect(el.querySelector(selector)).not.toBeNull();
     }
+    expect(el.querySelector('sb-waterfall text.unit')?.textContent).toBe('ExpR (R)');
+    expect(el.querySelector('sb-strip-plot text.unit')?.textContent).toBe('sessions held');
     expect(el.querySelector('sb-share-bar')).toBeNull();
     expect(el.textContent).not.toContain('Runner outcome mix');
     expect(el.querySelector('.footer')?.textContent).toContain('1 closed runners without a price path');

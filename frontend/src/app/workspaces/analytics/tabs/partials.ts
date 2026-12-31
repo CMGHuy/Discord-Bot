@@ -152,7 +152,7 @@ export function monthTrend(rows: readonly PartialsBreakdownRow[]): LineChartSeri
           <sb-panel><sb-panel-header [titleTip]="true" title="Funnel" [n]="p.n" hint="Share of filled trades reaching each stage." />
             <sb-bar-list [rows]="funnel()" mode="rate" [format]="pctFmt" /></sb-panel>
           <sb-panel><sb-panel-header [titleTip]="true" title="Does the runner pay?" [n]="p.kpis.beat_all_out_n" [hint]="runnerPayHint" />
-            <sb-waterfall [steps]="waterfall()" [format]="rFmt" totalLabel="Actual ExpR" /></sb-panel>
+            <sb-waterfall unit="ExpR (R)" [steps]="waterfall()" [format]="rFmt" totalLabel="Actual ExpR" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Runner endings" [n]="p.runner_endings.n" [hint]="runnerEndingsHint" />
             <sb-runner-endings [block]="p.runner_endings" [thinN]="p.thin_n" /></sb-panel>
           <sb-panel><sb-panel-header [titleTip]="true" title="TP2 ladder" [n]="ladderN()" [hint]="ladderHint" />
@@ -161,9 +161,9 @@ export function monthTrend(rows: readonly PartialsBreakdownRow[]): LineChartSeri
           <sb-panel><sb-panel-header [titleTip]="true" title="Split what-if" [n]="p.kpis.beat_all_out_n" [hint]="splitHint" />
             <sb-bar-list [rows]="split()" [format]="rFmt" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Giveback" [n]="p.counterfactuals.giveback.length" [hint]="givebackHint()" />
-            <sb-histogram [bins]="giveback()" /></sb-panel>
+            <sb-histogram [bins]="giveback()" unit="trades" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Hold times" [n]="p.population.partial" hint="Trading sessions per stage; open runners count only before TP1." />
-            <sb-strip-plot [groups]="holds()" unit=" sessions" /></sb-panel>
+            <sb-strip-plot [groups]="holds()" unit="sessions held" suffix=" sessions" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Breakdown" [n]="p.population.partial" [hint]="thinHint()" />
             <sb-segmented label="Group by" [options]="dimensions" [value]="dimension()" (valueChange)="dimension.set($any($event))" />
             @if (dimension() === 'month') { <sb-line-chart unit="Runner beat all-out (%)" [series]="trend()" [valueFormat]="pctFmt" /> }

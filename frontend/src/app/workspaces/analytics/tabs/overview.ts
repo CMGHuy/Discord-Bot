@@ -255,7 +255,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             @if (dist.exTop; as exTop) { <span class="ex-top num">{{ exTop }}</span> }
           </p>
           <div class="r-chart" role="group" [attr.aria-label]="dist.summary">
-            <sb-histogram [bins]="dist.bins" [isNegative]="isLossBin" [markers]="dist.markers" [showCounts]="true" />
+            <sb-histogram unit="trades" [bins]="dist.bins" [isNegative]="isLossBin" [markers]="dist.markers" [showCounts]="true" />
             <table class="sr-only">
               <caption>{{ dist.summary }}</caption>
               <thead><tr><th scope="col">R range</th><th scope="col">Trades</th></tr></thead>

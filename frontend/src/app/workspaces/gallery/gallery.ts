@@ -708,7 +708,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
         <sb-metric-chip label="Win rate" [value]="54.2" unit="%" [decimals]="1" />
       </sb-control-row>
       <sb-sparkline [points]="sparklinePoints" label="Trend" />
-      <sb-histogram [bins]="histogramBins" />
+      <sb-histogram [bins]="histogramBins" unit="trades" />
       <sb-bar-list [rows]="barListRows" mode="signed" [format]="barListFormat" />
       <sb-donut [slices]="[{label: 'A', count: 3}, {label: 'B', count: 1}, {label: 'Absent', count: 0}]" />
       <sb-scatter [points]="[{x: .2, y: 2, tone: 'pos'}, {x: 1, y: .4, tone: 'neg'}]" xLabel="MAE (R)" yLabel="MFE (R)" />
@@ -808,7 +808,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       <sb-sparkline [points]="chartComparisonSeries" label="Comparison series" />
     </sb-panel>
     <sb-panel heading="Histogram (bin labels as axis text; counts stay body text)">
-      <sb-histogram [bins]="chartComparisonBins" />
+      <sb-histogram [bins]="chartComparisonBins" unit="trades" />
     </sb-panel>
     <sb-panel heading="Line chart (axes, unit and tooltip)">
       <sb-line-chart unit="Sample value" [series]="chartComparisonLineSeries" />
@@ -871,10 +871,10 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       <sb-small-multiples unit="Cumulative R" [panes]="smallMultiplesPanes" />
     </sb-panel>
     <sb-panel heading="Strip plot -- hold time by outcome">
-      <sb-strip-plot [groups]="stripPlotGroups" />
+      <sb-strip-plot [groups]="stripPlotGroups" unit="days held" />
     </sb-panel>
     <sb-panel heading="Waterfall -- contribution to total ExpR">
-      <sb-waterfall [steps]="waterfallSteps" />
+      <sb-waterfall [steps]="waterfallSteps" unit="ExpR (R)" />
     </sb-panel>
 
     <!-- -- icons -------------------------------------------------------------- -->

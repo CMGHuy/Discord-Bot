@@ -76,7 +76,7 @@ export const rateLabel = (v: number): string => `${fixed(v, 1)}%`;
         } @else if (store.strategies() === null) {
           <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
-          <sb-waterfall [steps]="waterfallSteps()" [format]="rFormat" />
+          <sb-waterfall unit="Total R" [steps]="waterfallSteps()" [format]="rFormat" />
         }
       </sb-panel>
 

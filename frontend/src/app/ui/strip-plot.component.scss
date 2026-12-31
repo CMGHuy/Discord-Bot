@@ -33,3 +33,12 @@ svg {
   stroke: var(--text);
   stroke-width: 2;
 }
+.unit,
+.axis-tick {
+  fill: var(--text-secondary);
+  font-size: var(--text-micro);
+}
+.axis-tick {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}

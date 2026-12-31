@@ -51,7 +51,7 @@ export interface HistogramMarker {
           <div class="reference-line" [style.left.%]="referenceLeft()"></div>
         </div>
       }
-      <ul>
+      <ul [attr.aria-label]="unit()">
         @for (bin of bins(); track bin.label) {
           <li class="sb-hit" tabindex="0" (pointermove)="show($event, bin, host)" (focus)="show($event, bin, host)" (pointerleave)="hover.set(null)" (blur)="hover.set(null)">
             <span class="label num">{{ bin.label }}</span>
@@ -66,6 +66,9 @@ export interface HistogramMarker {
           </li>
         }
       </ul>
+      @if (bins().length) {
+        <div class="axis"><span class="ticks"><span class="num">0</span><span>{{ unit() }}</span><span class="num">{{ scaleMax() }}</span></span></div>
+      }
       @if (placed().length) {
         <div class="markers" aria-hidden="true">
           @for (m of placed(); track m.label) {
@@ -82,6 +85,8 @@ export class Histogram {
   protected readonly chartStrokeThin = SVG_CHART_TOKENS.strokeWidthThin;
   protected readonly chartBarGap = SVG_CHART_TOKENS.barGap;
   readonly bins = input.required<readonly HistogramBin[]>();
+  /** What a bar counts, in words: "trades", "trades won (%)". */
+  readonly unit = input.required<string>();
 
   /** Defaults to "a label starting with a minus sign", which covers every
    *  signed-scale histogram here. A caller whose bins are not signed passes
@@ -113,19 +118,19 @@ export class Histogram {
   });
   protected readonly hover = signal<HoverState | null>(null);
 
-  private readonly tallest = computed(
+  protected readonly scaleMax = computed(
     () => this.max() ?? Math.max(...this.bins().map((bin) => bin.count), 1),
   );
 
   protected width(count: number): number {
-    return (count / this.tallest()) * 100;
+    return (count / this.scaleMax()) * 100;
   }
 
   protected referenceLeft(): number {
     const ref = this.referenceLine();
-    return ref === null ? 0 : (ref / this.tallest()) * 100;
+    return ref === null ? 0 : (ref / this.scaleMax()) * 100;
   }
   protected show(event: PointerEvent | FocusEvent, bin: HistogramBin, host: HTMLElement): void {
-    this.hover.set({ ...hoverPosition(event, host), title: bin.label, rows: [{ label: 'observations', value: String(bin.count) }] });
+    this.hover.set({ ...hoverPosition(event, host), title: bin.label, rows: [{ label: this.unit(), value: String(bin.count) }] });
   }
 }
