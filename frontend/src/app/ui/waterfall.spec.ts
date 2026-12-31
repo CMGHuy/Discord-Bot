@@ -71,6 +71,25 @@ describe('Waterfall draws at its own width (v179 layout audit: 11px text stays 1
     }
   });
 
+  it('keeps tick labels distinct over a span of a few hundredths, however wide (v277 §3.3)', async () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!;
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('host') ? 900 : 0; },
+    });
+    try {
+      const fixture = TestBed.createComponent(Waterfall);
+      fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 0.02 }, { label: 'RSI', value: 0.01 }]);
+      fixture.componentRef.setInput('unit', 'Total R');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect([...el.querySelectorAll('text.tick')].map((t) => t.textContent!.trim())).toEqual(['0.00', '0.01', '0.02', '0.03']);
+    } finally {
+      Object.defineProperty(Element.prototype, 'clientWidth', original);
+    }
+  });
+
   it('sizes its labels and values from the 11px token, not a literal', () => {
     const css = componentCss('app/ui/waterfall.ts');
     expect(css).not.toMatch(/font-size:\s*11px/);
