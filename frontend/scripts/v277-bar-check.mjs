@@ -2,8 +2,8 @@
 /**
  * v277 V277-66c: the top bar with everything it can hold at once (the longest heading on a detail
  * page, a viewer, voice waiting for its tap, two raised states, three wide index figures) at 390,
- * 768, 1023, 1024 and 1440: nothing outside the bar, overlapping, or truncated but the title, and
- * every control 44px on touch. Reads only; the states are raised by editing GET answers in the browser.
+ * 640, 768, 1023, 1024 and 1440: nothing outside the bar, overlapping, or truncated but the title,
+ * the title never under 96px, and every control 44px on touch. Reads only; the states are raised by editing GET answers in the browser.
  *   node frontend/scripts/v277-bar-check.mjs [--base http://localhost:1234] [--out DIR] [--session viewer|admin]
  * The viewer is the layout audit's (AUDIT_VIEWER_USERNAME / AUDIT_VIEWER_PASSWORD); `--session admin`
  * uses ADMIN_USERNAME / ADMIN_PASSWORD. Both from the environment or .env, never printed.

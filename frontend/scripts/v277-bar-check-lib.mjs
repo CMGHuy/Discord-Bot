@@ -2,12 +2,12 @@
  * Pure helpers for v277-bar-check.mjs (v277 V277-66b): what the bar must hold per width, the API
  * answers that raise two states, and the verdict on what the browser measured. `node --test` covers it.
  */
-import { MIN_TAP_PX, TOUCH_MAX_WIDTH } from './layout-audit-lib.mjs';
+import { MIN_TAP_PX, TITLE_MIN_PX, TOUCH_MAX_WIDTH } from './layout-audit-lib.mjs';
 import { parseArgs } from './shell-nav-check-lib.mjs';
 
 export { exitCode, formatResult } from './shell-nav-check-lib.mjs';
 
-export const BAR_WIDTHS = Object.freeze([390, 768, 1023, 1024, 1440]);
+export const BAR_WIDTHS = Object.freeze([390, 640, 768, 1023, 1024, 1440]);
 const EDGE_PX = 0.5;
 const PHONE_BELOW = 640;
 const FULL_FROM = 1024;
@@ -40,6 +40,9 @@ const outside = (i, bar) => i.left < bar.left - EDGE_PX || i.right > bar.right +
 const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > EDGE_PX && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > EDGE_PX;
 const small = (i, width) => width <= TOUCH_MAX_WIDTH && i.tap !== null && Math.min(i.tap.w, i.tap.h) < MIN_TAP_PX - EDGE_PX;
 
+/** The audit's title floor: the title may ellipsise, never below it. */
+const squeezed = (i) => i.name === 'title' && i.right - i.left < TITLE_MIN_PX - EDGE_PX;
+
 /** Every defect on `{ width, bar, items }`; items `{ name, left, right, top, bottom, cut, tap }`, where `cut` is a
  *  truncated text inside the item or null and `tap` its hit box (null: not a control). Only the title may be cut. */
 export function barVerdict({ width, bar, items }) {
@@ -47,6 +50,7 @@ export function barVerdict({ width, bar, items }) {
     ...items.filter((i) => outside(i, bar)).map((i) => `${i.name} is outside the bar`),
     ...items.flatMap((a, n) => items.slice(n + 1).filter((b) => overlap(a, b)).map((b) => `${a.name} overlaps ${b.name}`)),
     ...items.filter((i) => i.cut !== null && i.name !== 'title').map((i) => `${i.name} is truncated ("${i.cut}")`),
+    ...items.filter(squeezed).map((i) => `title is ${Math.round(i.right - i.left)}px, under the ${TITLE_MIN_PX}px floor`),
     ...items.filter((i) => small(i, width)).map((i) => `${i.name} is a ${Math.round(i.tap.w)}x${Math.round(i.tap.h)}px target`),
   ];
 }

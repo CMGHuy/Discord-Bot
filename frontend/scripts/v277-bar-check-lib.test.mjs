@@ -30,7 +30,7 @@ const facts = (over = {}) => ({
 const swap = (name, over) => facts({ items: facts().items.map((i) => (i.name === name ? { ...i, ...over } : i)) });
 
 test('the widths are the audit widths, and every item has one selector', () => {
-  assert.deepEqual([...BAR_WIDTHS], [390, 768, 1023, 1024, 1440]);
+  assert.deepEqual([...BAR_WIDTHS], [390, 640, 768, 1023, 1024, 1440]);
   assert.deepEqual(BAR_ITEMS.map((i) => i.name), ['parent link', 'title', 'index', 'status', 'voice', 'search', 'read-only badge', 'profile']);
   assert.ok(BAR_ITEMS.every((i) => i.selector.startsWith('header.topbar ')));
 });
@@ -38,6 +38,11 @@ test('the widths are the audit widths, and every item has one selector', () => {
 test('barVerdict: a full bar passes, its truncated title included', () => {
   assert.deepEqual(barVerdict(facts()), []);
   assert.deepEqual(barVerdict(swap('title', { cut: 'Wednesday, September 30, 2026' })), []);
+});
+
+test('barVerdict: the title is squeezed below the audit\'s floor', () => {
+  assert.deepEqual(barVerdict(swap('title', { left: 10, right: 90 })), ['title is 80px, under the 96px floor']);
+  assert.deepEqual(barVerdict(swap('title', { left: 24, right: 119.6 })), []);
 });
 
 test('barVerdict: an item past any edge of the bar', () => {

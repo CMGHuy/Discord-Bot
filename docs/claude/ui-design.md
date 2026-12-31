@@ -124,8 +124,8 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   is not in CI (spec v179 §6a.6).
 - **A change to the top bar also runs the stressed bar (v277):**
   `node frontend/scripts/v277-bar-check.mjs --base http://localhost:1234` fills the bar with the longest title, a
-  viewer, voice waiting for its tap and two raised states at five widths, and fails on anything clipped but the
-  title. It signs in as the viewer (`AUDIT_VIEWER_USERNAME` / `AUDIT_VIEWER_PASSWORD`); `--session admin` runs without one.
+  viewer, voice waiting for its tap and two raised states at six widths, and fails on anything clipped but the
+  title, or a title under 96px. It signs in as the viewer (`AUDIT_VIEWER_USERNAME` / `AUDIT_VIEWER_PASSWORD`); `--session admin` runs without one.
 - **Motion is the §2.6 list, audited while it moves (v253, v277).** Seventeen keyframes exist and no others
   (`motion-home.spec.ts` "no keyframe outside the §2.6 list", `KEYFRAMES` in `motion-css.spec.ts`): a changed
   price's tint (`--dur-flash`, 900ms); something the user opened, drawer, sheet, popover, dialog or toast
