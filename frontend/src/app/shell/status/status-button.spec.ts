@@ -1,8 +1,10 @@
 import { Component, input, output, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, RouterLink, provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TapeShock } from '../../api/models';
+import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
 import { RegimeBanner } from '../../stores/regime.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { POPOVER_OPEN_ATTR } from '../../testing/popover-polyfill';
@@ -17,13 +19,20 @@ import { StatusMenu } from './status-menu';
 /** The menu body has its own spec (V277-60/60c); here it only has to be there and ask for activity. */
 @Component({
   selector: 'sb-status-menu',
-  template: `<button type="button" class="stub-activity" (click)="activityRequested.emit()">Open activity</button>`,
+  imports: [RouterLink],
+  template: `
+    <a class="status-row" data-row="risk" routerLink="/risk"><span>Risk</span></a>
+    <a class="status-row" data-row="awaiting" routerLink="/trades" [queryParams]="{ status: 'PENDING' }">Awaiting</a>
+    <button type="button" class="stub-activity" (click)="activityRequested.emit()">Open activity</button>`,
 })
 class StubMenu {
   readonly entries = input.required<readonly StatusEntry[]>();
   readonly killswitch = input.required<KillswitchState>();
   readonly activityRequested = output<void>();
 }
+
+@Component({ template: '' })
+class BlankPage {}
 
 const NOW = Date.parse('2026-10-29T13:00:00Z');
 const calm: StatusInput = {
@@ -42,7 +51,10 @@ const entriesAt = (change: Partial<StatusInput> = {}) => statusEntries({ ...calm
 function mount(viewport: Viewport, change: Partial<StatusInput> = {}): ComponentFixture<StatusButton> {
   installDialogPolyfill();
   TestBed.configureTestingModule({
-    providers: [provideZonelessChangeDetection(), provideMotion(false), { provide: ViewportService, useValue: viewportStub(viewport) }],
+    providers: [
+      provideZonelessChangeDetection(), provideMotion(false), provideRouter([{ path: '**', component: BlankPage }]),
+      { provide: ViewportService, useValue: viewportStub(viewport) },
+    ],
   });
   TestBed.overrideComponent(StatusButton, { remove: { imports: [StatusMenu] }, add: { imports: [StubMenu] } });
   const fixture = TestBed.createComponent(StatusButton);
@@ -240,5 +252,49 @@ describe('StatusButton: the menu opens as a popover from 1024px, a drawer below 
     const body = ruleBody(componentCss('app/shell/status/status-button.ts'), '.status-popover');
     expect(body).toContain('padding: var(--space-12)');
     expect(body).not.toMatch(/background|box-shadow|border:/);
+  });
+});
+
+describe('StatusButton: the menu gives way to the page it opens (v277 §3.2)', () => {
+  const expanded = (fixture: ComponentFixture<StatusButton>) => trigger(fixture).getAttribute('aria-expanded');
+  const go = async (fixture: ComponentFixture<StatusButton>, url: string, info?: unknown) => {
+    await TestBed.inject(Router).navigateByUrl(url, { info });
+    fixture.detectChanges();
+  };
+
+  it.each<[Viewport, string, string]>([
+    ['xs', '/dashboard', 'risk'], ['sm', '/dashboard', 'awaiting'], ['sm', '/risk', 'risk'], ['xs', '/trades', 'awaiting'],
+    ['md', '/trades', 'awaiting'], ['md', '/risk', 'risk'],
+  ])('shuts when a row is followed (%s, from %s, %s row)', async (viewport, from, row) => {
+    const fixture = mount(viewport);
+    await go(fixture, from);
+    press(fixture);
+    const link = el(fixture).querySelector<HTMLElement>(`a[data-row="${row}"]`)!;
+    (link.firstElementChild as HTMLElement | null ?? link).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(expanded(fixture)).toBe('false');
+    expect(el(fixture).querySelector('sb-status-menu')).toBeNull();
+    expect(el(fixture).querySelector<HTMLDialogElement>('sb-drawer dialog')?.open ?? false).toBe(false);
+    expect(TestBed.inject(Router).url.startsWith(row === 'risk' ? '/risk' : '/trades?status=PENDING')).toBe(true);
+  });
+
+  it.each<Viewport>(['xs', 'sm'])('shuts the drawer when the route path changes (%s)', async (viewport) => {
+    const fixture = mount(viewport);
+    await go(fixture, '/dashboard');
+    press(fixture);
+    await go(fixture, '/system');
+    expect(expanded(fixture)).toBe('false');
+    expect(el(fixture).querySelector<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(false);
+  });
+
+  it('keeps the drawer open over a query refresh of the same path', async () => {
+    const fixture = mount('sm');
+    await go(fixture, '/trades');
+    press(fixture);
+    await go(fixture, '/trades?page=2');
+    await go(fixture, '/trades?page=2&at=1', BACKGROUND_REFRESH_INFO);
+    expect(expanded(fixture)).toBe('true');
+    expect(el(fixture).querySelector<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(true);
   });
 });

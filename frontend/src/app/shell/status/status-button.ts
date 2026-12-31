@@ -1,11 +1,15 @@
 import {
   ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { filter } from 'rxjs';
 
+import { isBackgroundRefresh } from '../../routing/route-loading.service';
 import { ViewportService } from '../../ui/breakpoints';
 import { Icon } from '../../ui/icon';
 import { Drawer } from '../../ui/layout';
-import { PopoverDismiss, PopoverPanel } from '../../ui/popover-panel';
+import { PopoverDismiss, PopoverPanel, pathOf } from '../../ui/popover-panel';
 import { KillswitchState, StatusEntry, StatusRank, StatusSummary, statusSummary } from '../live/live-state';
 import { StatusMenu } from './status-menu';
 
@@ -34,6 +38,7 @@ const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
  * the accessible name always carries every full label. The words are
  * live-state.ts's; this only draws them and announces a change.
  * From 1024px it opens the status menu in the shared popover, below it in an sb-drawer.
+ * Following a link in the menu, or leaving the page, closes either one.
  */
 @Component({
   selector: 'sb-status-button',
@@ -43,6 +48,7 @@ const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
     '[class.tone-neg]': "tone() === 'neg'",
     '[class.tone-warn]': "tone() === 'warn'",
     '[class.tone-neutral]': "tone() === 'neutral'",
+    '(click)': 'onClick($event)',
   },
   template: `
     <button #trigger type="button" class="status-trigger sb-hit" aria-haspopup="dialog"
@@ -91,6 +97,24 @@ export class StatusButton {
       const now = this.summary();
       untracked(() => this.announce(now));
     });
+    this.closeOnLeaving();
+  }
+
+  /** A menu row is a link: close even when it leads to the page already open. */
+  protected onClick(event: Event): void {
+    if ((event.target as Element).closest('a[href]')) this.open.set(false);
+  }
+
+  /** The popover reports a route change itself; the drawer does not, so the button watches the path. */
+  private closeOnLeaving(): void {
+    const router = inject(Router, { optional: true });
+    router?.events
+      .pipe(filter((event) => event instanceof NavigationStart), takeUntilDestroyed())
+      .subscribe((event) => {
+        if (isBackgroundRefresh(router.currentNavigation()?.extras.info)) return;
+        // `router.url` is still the page being left when NavigationStart fires.
+        if (pathOf(event.url) !== pathOf(router.url)) this.open.set(false);
+      });
   }
 
   /** The popover asks; the button closes it, refocusing itself after Escape (release 2, V277-22). */
