@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
   BAR_TITLE, HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, exitCode, formatResult, isHeld,
-  markProblems, parseArgs, reflowVerdict, withoutDockChoice,
+  markProblems, parseArgs, reflowVerdict, ACTIVITY_SELECTORS,
 } from './v249-as-of-mark-check-lib.mjs';
 
 const ENV_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.env');
@@ -135,17 +135,14 @@ async function checkMark(page, day, viewport, base, out, label = 'calendar-day')
   return check(`reflow-${at}`, reflowVerdict(Object.fromEntries(Object.entries(states).map(([s, m]) => [s, m.heading.height]))));
 }
 
+/** The degraded indicator in the Live panel, opened through "Open activity" (v277 §3.2) at every width. */
 async function checkDegraded(page, viewport, base, out) {
-  const docked = viewport.width >= 1024;
-  const panel = docked ? 'aside.live-column' : 'sb-live-sheet [role=dialog]';
+  const { trigger, activity, panel } = ACTIVITY_SELECTORS;
   await page.route((url) => url.pathname === '/api/v1/events', (route) => route.abort());
-  await page.route((url) => url.pathname === '/api/v1/system/preferences', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: withoutDockChoice(await response.json()) });
-  });
   await page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded' });
   await settled(page);
-  if (!docked) await page.locator('sb-live-strip').first().click();
+  await page.locator(trigger).click();
+  await page.locator(activity).click();
   await page.waitForFunction((sel) => document.querySelector(sel)?.textContent?.includes('Live updates paused'),
     panel, { timeout: 90000 }).catch(() => undefined);
   check(`degraded@${viewport.width}`, degradedVerdict(await page.locator(panel).first().innerText().catch(() => '')));

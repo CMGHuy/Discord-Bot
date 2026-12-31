@@ -71,14 +71,12 @@ export function reflowVerdict(heights) {
   return `heading height moves by ${spread.toFixed(1)}px (${Object.entries(heights).map(([s, h]) => `${s}=${h}`).join(', ')})`;
 }
 
-/**
- * The preferences read minus the stored Live dock choice: /dashboard then docks open (its
- * default) whatever this database holds, so the panel can be read without writing a preference.
- */
-export function withoutDockChoice(body) {
-  const { 'shell.dock': _stored, ...preferences } = body.preferences ?? {};
-  return { ...body, preferences };
-}
+/** v277 §3.2: the Live panel opens from the status menu's "Open activity" at every width. */
+export const ACTIVITY_SELECTORS = Object.freeze({
+  trigger: 'header.topbar button.status-trigger',
+  activity: 'button.status-activity',
+  panel: 'sb-drawer.activity-drawer dialog',
+});
 
 export function degradedVerdict(text) {
   return (text ?? '').includes(DEGRADED_WORDS) ? null : `the Live panel does not say "${DEGRADED_WORDS}"`;

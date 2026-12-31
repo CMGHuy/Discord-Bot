@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
-  BAR_TITLE, DEGRADED_WORDS, HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, isHeld, longDateText,
-  markProblems, reflowVerdict, withoutDockChoice,
+  ACTIVITY_SELECTORS, BAR_TITLE, DEGRADED_WORDS, HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, isHeld, longDateText,
+  markProblems, reflowVerdict,
 } from './v249-as-of-mark-check-lib.mjs';
 
 const box = (over = {}) => ({ right: 300, top: 20, bottom: 40, height: 20, scrollWidth: 284, clientWidth: 284, ...over });
@@ -68,9 +69,19 @@ test('degradedVerdict looks for the exact words', () => {
   assert.match(degradedVerdict('Event stream Polling (stream down)'), /does not say "Live updates paused \(polling\)"/);
 });
 
-test('withoutDockChoice drops only the stored dock choice, so the Dashboard dock takes its open default', () => {
-  const body = { preferences: { 'shell.dock': { '/dashboard': false }, 'shell.tabs': [1] }, extra: 1 };
-  assert.deepEqual(withoutDockChoice(body), { preferences: { 'shell.tabs': [1] }, extra: 1 });
-  assert.equal(body.preferences['shell.dock']['/dashboard'], false);
-  assert.deepEqual(withoutDockChoice({}), { preferences: {} });
+test('ACTIVITY_SELECTORS opens the Live panel through the status menu, at every width', () => {
+  assert.deepEqual(ACTIVITY_SELECTORS, {
+    trigger: 'header.topbar button.status-trigger',
+    activity: 'button.status-activity',
+    panel: 'sb-drawer.activity-drawer dialog',
+  });
+  assert.ok(Object.isFrozen(ACTIVITY_SELECTORS));
+});
+
+test('the degraded check reads the activity drawer, never the deleted column, strip or sheet', () => {
+  const source = readFileSync(new URL('./v249-as-of-mark-check.mjs', import.meta.url), 'utf8');
+  for (const gone of ['aside.live-column', 'sb-live-strip', 'sb-live-sheet', 'withoutDockChoice', 'shell.dock']) {
+    assert.equal(source.includes(gone), false, gone);
+  }
+  assert.match(source, /ACTIVITY_SELECTORS/);
 });
