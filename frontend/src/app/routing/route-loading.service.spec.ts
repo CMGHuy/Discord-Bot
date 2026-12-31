@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PreferencesStore } from '../stores/preferences.store';
 import { SessionStore } from '../stores/session.store';
 import { onEvents, routeData } from './route-metadata';
-import { BACKGROUND_REFRESH_INFO,ROUTE_LOADING_DELAY_MS, RouteLoadingService, isBackgroundRefresh } from './route-loading.service';
+import { BACKGROUND_REFRESH_INFO, ROUTE_LOADING_DELAY_MS, RouteLoadingService, isBackgroundRefresh } from './route-loading.service';
 import { startRoute } from './route-resolver';
 
 @Component({ template: '' })

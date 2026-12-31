@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { NavigationCancel, NavigationEnd, NavigationError,ResolveEnd, ResolveStart, Router } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, ResolveEnd, ResolveStart, Router } from '@angular/router';
 import { RESOLVER_ROUTE_DATA, ResolverRouteData, resolvedRoute } from './route-metadata';
 
 export const ROUTE_LOADING_DELAY_MS = 1000;
