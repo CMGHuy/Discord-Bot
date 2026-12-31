@@ -301,7 +301,7 @@ Measured 2026-12-31 on the local replica (development machine, not the VM), `EXP
 | Execution, first run | 92.6 ms |
 | Execution, slowest of four warm runs | 137.7 ms (limit 50 ms) |
 | Buffers, last run | 7048 hit, 0 read |
-| Decision | over the limit: the partner is to be asked; V281-11 not started |
+| Decision | partner accepted release 1 without an index; re-time after the v259 backtest ends; index is a follow-up |
 
 The replica's last sync verdict was `MISMATCH` (it holds extra local rows, so the timing errs high).
 A backtest was running on the machine, so this was measured under load. Warm runs 2 to 5 took
