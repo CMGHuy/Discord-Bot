@@ -31,9 +31,9 @@ const FILLED: Credit = {
 /** The shell's live parts (shell.html): none may exist for an anonymous visitor. */
 const LIVE_PARTS = [
   'sb-tape', 'sb-live-dock', 'sb-live-strip', 'sb-live-sheet', 'sb-live-fold-strip', 'sb-live-edge-tab',
-  'sb-regime-banner', 'sb-refresher-banner', 'sb-scan-progress', 'sb-load-bar', 'sb-command-palette',
-  'sb-toast-host', 'sb-status-button', 'sb-status-banners', 'sb-voice-chip', 'sb-shock-pill',
-  'sb-intraday-pill', 'sb-profile-menu', 'sb-read-only-badge', 'sb-phone-tab-bar', 'sb-more-sheet',
+  'sb-refresher-banner', 'sb-scan-progress', 'sb-load-bar', 'sb-command-palette',
+  'sb-toast-host', 'sb-status-button', 'sb-status-banners', 'sb-voice-chip',
+  'sb-profile-menu', 'sb-read-only-badge', 'sb-phone-tab-bar', 'sb-more-sheet',
   'sb-tab-bar-editor', 'sb-parent-link', 'sb-section-tabs', 'router-outlet', 'nav.rail', 'aside.live-column',
   'h1.bar-title',
 ];

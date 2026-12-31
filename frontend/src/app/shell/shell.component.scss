@@ -420,11 +420,9 @@
   .tape-strip {
     display: none;
   }
-  /* v210: the worst case (viewer badge, SHOCK pill, voice chip, status button)
-     needs ~465px beside the wordmark. The cluster may shrink (the badge
-     ellipsises) so search and the avatar never leave the screen, and while
-     the pill and the badge both show the wordmark gives way to the diamond; its words stay in
-     the link's accessible name. */
+  /* v210, v277 §3.2: the worst case (viewer badge, voice chip, status button) may not fit
+     beside the wordmark, so the cluster may shrink (the badge ellipsises) and search and
+     the avatar never leave the screen. */
   .status-cluster {
     min-width: 0;
   }
@@ -432,13 +430,5 @@
      ellipsises first, the chip never shrinks. */
   sb-voice-chip {
     flex: none;
-  }
-  .topbar:has(.shock-pill):has(sb-read-only-badge) .brand .word {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }

@@ -29,7 +29,6 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/shell/live/live-strip.component.scss': ['app/shell/live/live-strip.ts', WARNING_ICON],
   'app/shell/login/login.component.scss': ['app/shell/login/login.html', WARNING_ICON],
   'app/shell/refresher-banner.component.scss': ['app/shell/refresher-banner.ts', WARNING_ICON],
-  'app/shell/regime-banner.component.scss': ['app/shell/regime-banner.ts', WARNING_ICON],
   'app/shell/scan-progress.component.scss': ['app/shell/scan-progress.ts', WARNING_ICON],
   'app/shell/status/status-button.component.scss': ['app/shell/status/status-button.ts', WARNING_ICON],
   'app/shell/status/status-banners.component.scss': ['app/shell/status/status-banners.ts', WARNING_ICON],

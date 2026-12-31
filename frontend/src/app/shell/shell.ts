@@ -43,9 +43,6 @@ import { TabBarEditor } from './tab-bar-editor';
 import { CommandPalette, isPaletteShortcut, shortcutLabel } from './palette/command-palette';
 import { PhoneTabBar } from './phone-tab-bar';
 import { RefresherBanner } from './refresher-banner';
-import { RegimeBannerComponent } from './regime-banner';
-import { IntradayPill } from './intraday-pill';
-import { ShockPill } from './shock-pill';
 import { navEntriesFor, navEntryFor } from './nav';
 import { ReadOnlyBadge } from './read-only-badge';
 import { SectionTabs } from './section-tabs';
@@ -105,8 +102,8 @@ const ZOOM_DEFAULT = 100;
   imports: [
     RouterOutlet, RouterLink, StatusButton, ToastHost,
     ScanProgressStrip, LoadBar, Icon, Hint, LongPress, ParentLink, StatusBanners, VoiceChip, ProfileMenu, Tape,
-    Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
-    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill, IntradayPill,
+    Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, SectionTabs,
+    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
@@ -124,6 +121,7 @@ export class Shell {
   private readonly routeRefresh = inject(RouteRefreshService);
   private readonly tape = inject(TapeStore);
   private readonly marketIndex = inject(MarketIndexStore);
+  /** The status reads these (v277 §3.2); no surface of their own any more. */
   protected readonly shock = inject(TapeFeed).shock;
   protected readonly intradaySegment = inject(IntradayTrendStore).segment;
   protected readonly clock = inject(CLOCK);

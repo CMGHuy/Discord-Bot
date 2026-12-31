@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventStream } from '../api/event-stream';
 import { VoiceNotifier } from '../voice/voice-notifier';
 import { VoiceSpeaker, VoiceState } from '../voice/voice-speaker';
-import { IntradayResponse, ScanEventProgress, TapeShock } from '../api/models';
+import { ScanEventProgress, TapeShock } from '../api/models';
 import { RouteLoadingService } from '../routing/route-loading.service';
 import { HeadingTitleStrategy, RouteTitleService } from '../routing/route-title.service';
 import { routes as appRoutes } from '../app.routes';
@@ -206,9 +206,9 @@ describe('shell navigation', () => {
 
     const main = el.querySelector('.main') as HTMLElement;
     expect(Array.from(main.children).map((c) => c.tagName.toLowerCase()))
-      .toEqual(['header', 'sb-status-banners', 'div', 'sb-regime-banner', 'sb-refresher-banner', 'div']);
+      .toEqual(['header', 'sb-status-banners', 'div', 'sb-refresher-banner', 'div']);
     // v203 Moved: the workspace now sits in .workspace-row beside the Live column.
-    expect(main.children[5].classList).toContain('workspace-row');
+    expect(main.children[4].classList).toContain('workspace-row');
     expect(main.querySelector(':scope > .workspace-row > main.workspace')).not.toBeNull();
     expect(main.children[2].classList).toContain('tape-strip');
     expect(main.querySelector(':scope > .tape-strip > sb-tape')).not.toBeNull();
@@ -252,9 +252,9 @@ describe('shell navigation', () => {
     expect(strip.getAttribute('role')).toBe('alert');
     expect(strip.textContent).toContain('KILLSWITCH ENGAGED');
     expect(strip.parentElement?.classList.contains('main')).toBe(true);
-    // v239: the regime banner (empty here) sits between the tape and the alarm.
-    expect(strip.previousElementSibling?.tagName.toLowerCase()).toBe('sb-regime-banner');
-    expect(strip.previousElementSibling?.previousElementSibling?.classList.contains('tape-strip')).toBe(true);
+    // v277: the status banners (empty here) sit above the tape; the tape is directly above the strip.
+    expect(strip.previousElementSibling?.classList.contains('tape-strip')).toBe(true);
+    expect(strip.previousElementSibling?.previousElementSibling?.tagName.toLowerCase()).toBe('sb-status-banners');
   });
 
   it('shows unknown shell state after a fresh failed read, with a stale observation', () => {
@@ -523,15 +523,6 @@ describe('shell phone bar worst case (v210)', () => {
 
   it('lets the chip cluster shrink so search and the profile avatar stay on screen', () => {
     expect(phone).toMatch(/\.status-cluster \{[^}]*min-width: 0;/);
-  });
-
-  it('spends the wordmark on the shock pill: the diamond stays, the words go visually', () => {
-    expect(phone).toMatch(/\.topbar:has\(\.shock-pill\):has\(sb-read-only-badge\) \.brand \.word \{[^}]*clip-path: inset\(50%\);/);
-    expect(phone).not.toMatch(/\.brand \.word \{[^}]*display: none/);
-  });
-
-  it('collapses the wordmark only when the read-only badge shares the bar with the pill', () => {
-    expect(phone).not.toMatch(/\.topbar:has\(\.shock-pill\) \.brand/);
   });
 });
 
@@ -1729,7 +1720,7 @@ describe('shell live dock (v203)', () => {
   it('shows the strip under the tape below 1024 px, and opens the dock from the right on a tablet', async () => {
     narrow.set(true);
     const { fixture, el } = await mount('/trades');
-    const strip = el.querySelector<HTMLButtonElement>('.main > .tape-strip + sb-regime-banner + sb-live-strip button.live-strip')!;
+    const strip = el.querySelector<HTMLButtonElement>('.main > .tape-strip + sb-live-strip button.live-strip')!;
     expect(strip).not.toBeNull();
     expect(strip.classList).toContain('warn');                 // heat at 85 % of the cap
     expect(el.querySelector('aside.live-column')).toBeNull();
@@ -1921,58 +1912,6 @@ describe('shell top bar (v203, spec v202 §3)', () => {
   });
 });
 
-describe('shell phone shock pill (v210)', () => {
-  const shockState: TapeShock = {
-    label: 'SHOCK', since: '2026-11-05T14:45:00+00:00', as_of: '2026-11-05T15:00:00+00:00',
-    breadth_pct: 42, sectors_down: 5, sectors_total: 8, spy_atr_move: -1.8, qqq_atr_move: -2.3,
-    vix_level: 21.13, vix_chg_pct: 27.2, vix_missing: false,
-  };
-
-  // The real MarketIndexStore (the shell injects it) and V210-3b's sb-tape
-  // read the feed too, so the fake carries every member they touch.
-  function mount(phone: boolean, state: TapeShock | null): HTMLElement {
-    TestBed.configureTestingModule({ providers: shellProviders() });
-    TestBed.overrideProvider(TapeFeed, {
-      useValue: {
-        register: vi.fn(), refresh: vi.fn(), rows: signal({}), asOf: signal(null),
-        loading: signal(false), shock: signal(state),
-      },
-    });
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(phone), isNarrow: signal(phone), viewport: signal(phone ? 'xs' : 'md') },
-    });
-    const fixture = createShell();
-    fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
-  }
-
-  it('shows SHOCK in the phone status cluster, before the status button', () => {
-    const el = mount(true, shockState);
-    const cluster = el.querySelector('header.topbar .status-cluster')!;
-    expect(cluster.querySelector('sb-shock-pill .shock-pill')!.textContent!.trim()).toBe('SHOCK');
-    const tags = [...cluster.children].map((c) => c.tagName.toLowerCase());
-    expect(tags.indexOf('sb-shock-pill')).toBeGreaterThanOrEqual(0);
-    expect(tags.indexOf('sb-shock-pill')).toBeLessThan(tags.indexOf('sb-status-button'));
-  });
-
-  it('shows RECOVERY on a phone too', () => {
-    const el = mount(true, { ...shockState, label: 'RECOVERY' });
-    expect(el.querySelector('.status-cluster .shock-pill')!.textContent!.trim()).toBe('RECOVERY');
-  });
-
-  it('shows no pill on NORMAL', () => {
-    expect(mount(true, { ...shockState, label: 'NORMAL' }).querySelector('.shock-pill')).toBeNull();
-  });
-
-  it('shows no pill without a shock object (detector off)', () => {
-    expect(mount(true, null).querySelector('.shock-pill')).toBeNull();
-  });
-
-  it('renders no pill above phone width: the tape badge covers it there', () => {
-    expect(mount(false, shockState).querySelector('sb-shock-pill')).toBeNull();
-  });
-});
-
 describe('shell voice notifications (v227)', () => {
   it('starts the voice notifier once, when the shell is created', () => {
     const start = vi.fn();
@@ -2088,64 +2027,70 @@ describe('shell tab-bar editor (v240 §6)', () => {
   });
 });
 
-describe('shell intraday pill (v259)', () => {
-  function mount(phone: boolean, res?: IntradayResponse): HTMLElement {
-    TestBed.configureTestingModule({ providers: shellProviders() });
-    TestBed.overrideProvider(IntradayTrendStore, { useValue: intradayStoreStub(res) });
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(phone), isNarrow: signal(phone), viewport: signal(phone ? 'xs' : 'md') },
-    });
-    const fixture = createShell();
-    fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
-  }
-
-  it('sits in the phone status cluster after the shock pill and before the voice chip', () => {
-    const cluster = mount(true).querySelector('header.topbar .status-cluster')!;
-    expect(cluster.querySelector('sb-intraday-pill button.intraday-pill')?.getAttribute('aria-label'))
-      .toBe('Intraday: Down since 11:15 ET');
-    const html = readSource('src/app/shell/shell.html');
-    const at = (tag: string) => html.indexOf(tag);
-    expect(at('<sb-intraday-pill')).toBeGreaterThan(at('<sb-shock-pill'));
-    expect(at('<sb-intraday-pill')).toBeLessThan(at('<sb-voice-chip'));
-  });
-
-  it('renders no pill above phone width: the banner carries the segment there', () => {
-    expect(mount(false).querySelector('sb-intraday-pill')).toBeNull();
-  });
-
-  it('shows no button when the gate is off', () => {
-    const el = mount(true, { mode: 'off', session: null, state: null, flips: [], holds: [] });
-    expect(el.querySelector('button.intraday-pill')).toBeNull();
-  });
-});
-
 const REGIME_READING: RegimeBanner = {
   kind: 'reading', tone: 'correction', label: 'Correction', since: 3, numbers: null,
   words: 'Dip in an uptrend.', pullback: false, accessibleName: 'Regime Correction, 3 sessions',
 };
 
-describe('shell regime banner (v239)', () => {
-  function mount(phone: boolean): HTMLElement {
+describe('shell status from the market feeds (v277 §3.2: the trend strip, pills and tape state folded in)', () => {
+  const SHOCK: TapeShock = {
+    label: 'SHOCK', since: '2026-11-05T14:45:00+00:00', as_of: '2026-11-05T15:00:00+00:00',
+    breadth_pct: 42, sectors_down: 5, sectors_total: 8, spy_atr_move: -1.8, qqq_atr_move: -2.3,
+    vix_level: 21.13, vix_chg_pct: 27.2, vix_missing: false,
+  };
+  interface Feeds { shock?: TapeShock | null; regime?: RegimeBanner | null; intradayDown?: boolean }
+
+  // The real MarketIndexStore (the shell injects it) and sb-tape read the feed too,
+  // so the fake carries every member they touch.
+  function mount(viewport: Viewport, feeds: Feeds = {}): HTMLElement {
     TestBed.configureTestingModule({ providers: shellProviders() });
-    TestBed.overrideProvider(RegimeStore, {
-      useValue: { banner: signal(REGIME_READING), status: signal('ready'), refresh: vi.fn() },
+    TestBed.overrideProvider(TapeFeed, {
+      useValue: {
+        register: vi.fn(), refresh: vi.fn(), rows: signal({}), asOf: signal(null),
+        loading: signal(false), shock: signal(feeds.shock ?? null),
+      },
     });
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(phone), isNarrow: signal(phone), viewport: signal(phone ? 'xs' : 'md') },
-    });
+    TestBed.overrideProvider(RegimeStore, { useValue: { banner: signal(feeds.regime ?? null), status: signal('ready'), refresh: vi.fn() } });
+    TestBed.overrideProvider(IntradayTrendStore, { useValue: intradayStoreStub(feeds.intradayDown ? undefined : null) });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
     const fixture = createShell();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+  const label = (el: HTMLElement) => el.querySelector('sb-status-button .status-label')!.textContent!.trim();
+  const more = (el: HTMLElement) => el.querySelector('sb-status-button .status-more')?.textContent?.trim() ?? null;
+  const banners = (el: HTMLElement) =>
+    [...el.querySelectorAll('sb-status-banners .status-banner')].map((banner) => banner.getAttribute('data-kind'));
+  const OLD_SURFACES = 'sb-shock-pill, sb-intraday-pill, sb-regime-banner, .regime-strip, .intraday-seg, .shock-badge';
 
-  it.each([true, false])('sits directly after the tape strip, outside the top bar (phone=%s)', (phone) => {
-    const main = mount(phone).querySelector('.main')!;
-    const tags = [...main.children].map((c) => c.tagName.toLowerCase());
-    expect(tags.indexOf('sb-regime-banner')).toBe(tags.indexOf('header') + 3);
-    expect(main.children[2].classList).toContain('tape-strip');
-    expect(main.querySelector('header.topbar sb-regime-banner')).toBeNull();
-    expect(main.querySelector('sb-regime-banner .lead')?.textContent?.trim()).toBe('Trend: Correction');
+  it.each<[Viewport, string]>([['xs', 'Shock'], ['sm', 'Market shock'], ['lg', 'Market shock']])(
+    'reads a market shock in the label and raises its banner (%s)', (viewport, words) => {
+      const el = mount(viewport, { shock: SHOCK });
+      expect([label(el), banners(el)]).toEqual([words, ['shock']]);
+      expect(el.querySelector(OLD_SURFACES)).toBeNull();
+    });
+
+  it('reads RECOVERY as no state: the phase, no banner', () => {
+    const el = mount('lg', { shock: { ...SHOCK, label: 'RECOVERY' } });
+    expect([label(el), banners(el)]).toEqual(['Market open', []]);
+  });
+
+  it.each<Viewport>(['xs', 'lg'])('reads the regime word in the label, with no trend strip (%s)', (viewport) => {
+    const el = mount(viewport, { regime: REGIME_READING });
+    expect(label(el)).toBe('Correction');
+    expect(el.querySelector(OLD_SURFACES)).toBeNull();
+  });
+
+  it.each<[Viewport, string]>([['xs', 'Down'], ['lg', 'Intraday down']])(
+    'reads an intraday Down during the session, with no pill (%s)', (viewport, words) => {
+      const el = mount(viewport, { intradayDown: true });
+      expect(label(el)).toBe(words);
+      expect(el.querySelector(OLD_SURFACES)).toBeNull();
+    });
+
+  it('keeps the worst state first and counts the others', () => {
+    const el = mount('lg', { shock: SHOCK, regime: REGIME_READING, intradayDown: true });
+    expect([label(el), more(el)]).toEqual(['Market shock', '+2']);
   });
 });
 
