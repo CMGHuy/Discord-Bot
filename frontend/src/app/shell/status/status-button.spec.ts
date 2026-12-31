@@ -279,6 +279,53 @@ describe('StatusButton: the menu gives way to the page it opens (v277 §3.2)', (
     expect(TestBed.inject(Router).url.startsWith(row === 'risk' ? '/risk' : '/trades?status=PENDING')).toBe(true);
   });
 
+  it.each<[Viewport, string, string]>([
+    ['md', '/risk', 'risk'], ['lg', '/trades', 'awaiting'], ['sm', '/risk', 'risk'], ['xs', '/trades', 'awaiting'],
+  ])('keeps focus on the button when a row leads to the page already open (%s, %s)', async (viewport, from, row) => {
+    const fixture = mount(viewport);
+    await go(fixture, from);
+    press(fixture);
+    const link = el(fixture).querySelector<HTMLElement>(`a[data-row="${row}"]`)!;
+    link.focus();
+    link.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(trigger(fixture));
+  });
+
+  it.each<Viewport>(['xs', 'sm', 'md', 'lg'])('focuses the button before asking for activity (%s)', (viewport) => {
+    const fixture = mount(viewport);
+    let focused: Element | null = null;
+    fixture.componentInstance.activityRequested.subscribe(() => (focused = document.activeElement));
+    press(fixture);
+    const activity = el(fixture).querySelector<HTMLButtonElement>('.stub-activity')!;
+    activity.focus();
+    activity.click();
+    expect(focused).toBe(trigger(fixture));
+  });
+
+  it('closes on Escape on the button itself and keeps the key from anything around it (v277 §3.2)', () => {
+    const fixture = mount('md');
+    press(fixture);
+    trigger(fixture).focus();
+    const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const outer = vi.fn();
+    el(fixture).addEventListener('keydown', outer);
+    trigger(fixture).dispatchEvent(key);
+    fixture.detectChanges();
+    expect(expanded(fixture)).toBe('false');
+    expect(popover(fixture).hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+    expect([key.defaultPrevented, outer.mock.calls.length]).toEqual([true, 0]);
+    expect(document.activeElement).toBe(trigger(fixture));
+  });
+
+  it('leaves Escape on a closed button to whatever is around it', () => {
+    const fixture = mount('md');
+    const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    trigger(fixture).dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(false);
+  });
+
   it.each<Viewport>(['xs', 'sm'])('shuts the drawer when the route path changes (%s)', async (viewport) => {
     const fixture = mount(viewport);
     await go(fixture, '/dashboard');

@@ -1,5 +1,6 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal,
+  untracked, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
@@ -39,6 +40,7 @@ const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
  * live-state.ts's; this only draws them and announces a change.
  * From 1024px it opens the status menu in the shared popover, below it in an sb-drawer.
  * Following a link in the menu, or leaving the page, closes either one.
+ * Focus comes back to the button; on a path change route focus then moves it to the heading.
  */
 @Component({
   selector: 'sb-status-button',
@@ -52,7 +54,8 @@ const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
   },
   template: `
     <button #trigger type="button" class="status-trigger sb-hit" aria-haspopup="dialog"
-            [attr.aria-expanded]="open()" [attr.aria-label]="summary().accessibleName" (click)="open.set(!open())">
+            [attr.aria-expanded]="open()" [attr.aria-label]="summary().accessibleName" (click)="open.set(!open())"
+            (keydown.escape)="onButtonEscape($event)">
       @if (tone() === 'warn') { <sb-icon class="glyph" name="risk" title="" /> }
       <span class="status-label">{{ phone() ? summary().top.short : summary().top.label }}</span>
       @if (summary().more > 0) { <span class="status-more">+{{ summary().more }}</span> }
@@ -82,6 +85,7 @@ export class StatusButton {
   readonly activityRequested = output<void>();
 
   private readonly viewport = inject(ViewportService);
+  private readonly injector = inject(Injector);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   protected readonly wide = computed(() => WIDE.has(this.viewport.viewport()));
   protected readonly open = signal(false);
@@ -102,7 +106,23 @@ export class StatusButton {
 
   /** A menu row is a link: close even when it leads to the page already open. */
   protected onClick(event: Event): void {
-    if ((event.target as Element).closest('a[href]')) this.open.set(false);
+    if (!(event.target as Element).closest('a[href]')) return;
+    this.open.set(false);
+    this.focusTrigger();
+  }
+
+  /** After the render that closes the overlay: a modal drawer keeps the button inert until then. */
+  focusTrigger(): void {
+    afterNextRender(() => this.trigger().nativeElement.focus(), { injector: this.injector });
+  }
+
+  /** Focus stays on the button after a click, outside the popover's own Escape handler. */
+  protected onButtonEscape(event: Event): void {
+    if (!this.open() || !this.wide()) return;
+    // A drawer around the button must not close on the same key.
+    event.preventDefault();
+    event.stopPropagation();
+    this.open.set(false);
   }
 
   /** The popover reports a route change itself; the drawer does not, so the button watches the path. */
@@ -123,9 +143,11 @@ export class StatusButton {
     if (reason === 'escape') this.trigger().nativeElement.focus();
   }
 
-  /** "Open activity": the menu closes first, so the activity drawer is the only overlay. */
+  /** "Open activity": the menu closes first, so the activity drawer is the only overlay. The
+   *  button takes focus before the pressed one is destroyed with the menu. */
   protected requestActivity(): void {
     this.open.set(false);
+    this.trigger().nativeElement.focus();
     this.activityRequested.emit();
   }
 
