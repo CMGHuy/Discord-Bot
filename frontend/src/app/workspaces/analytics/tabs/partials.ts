@@ -117,8 +117,8 @@ export function givebackBins(values: readonly number[]): HistogramBin[] {
 export function holdGroups(p: AnalyticsPartials): StripGroup[] {
   return HOLDS.map(([stage, label]) => {
     const h = p.holds[stage];
-    const iqr = h.p25 === null ? '' : ` (IQR ${h.p25}–${h.p75})`;
-    return { label: `${label}${iqr}`, values: h.points, tone: 'accent' as const };
+    const figure = h.p25 === null ? undefined : `IQR ${h.p25}–${h.p75}`;
+    return { label, figure, values: h.points, tone: 'accent' as const };
   });
 }
 

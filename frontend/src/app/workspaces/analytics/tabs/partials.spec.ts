@@ -11,7 +11,7 @@ import { AnalyticsStore } from '../../../stores/analytics.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
 import {
   PartialsTab, funnelRows, givebackBins, kpiTiles, ladderRows, monthTrend,
-  rText, runnerWaterfall, splitRows, touchRows,
+  rText, runnerWaterfall, splitRows, touchRows, holdGroups,
 } from './partials';
 import { PARTIALS_FIXTURE, RUNNER_ENDINGS_EMPTY } from './partials.fixture';
 import { RunnerEndings } from './runner-endings';
@@ -101,6 +101,11 @@ describe('partials helpers', () => {
     expect(givebackBins([0.2, 1.26, 0.6, 0.4])).toEqual([
       { label: '0.0–0.5R', count: 2 }, { label: '0.5–1.0R', count: 1 }, { label: '1.0–1.5R', count: 1 }]);
     expect(givebackBins([])).toEqual([]);
+  });
+
+  it('keeps the hold stage name apart from its IQR, so the plot can draw them on two lines (v277)', () => {
+    expect(holdGroups(PARTIALS_FIXTURE).map((g) => [g.label, g.figure])).toEqual([
+      ['Entry → TP1', 'IQR 2–2'], ['TP1 → exit', 'IQR 2–2'], ['Entry → exit', 'IQR 4–4']]);
   });
 
   it('trends the hero figure by month', () => {
