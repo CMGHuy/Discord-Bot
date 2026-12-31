@@ -11,6 +11,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
+  --glyph-gap: 0;
   min-height: var(--control-h);
   min-width: var(--hit-min);
   padding: 0 var(--space-8);
