@@ -167,6 +167,13 @@ Author's calls (plan-writer, index phase), for the controller to check:
 13. **Choose a full NYSE day for every reading.** 24 December 2026 closes early and 25 December is a holiday.
 14. **`git log --oneline origin/main..main` before each push:** other sessions commit to `main`, and a push
     carries their commits too. Show the list to the partner with the go-ahead question.
+15. **Release 1 deployed (2026-12-31, bot 2.26.4).** Phase 1 is on `main`, pushed, containers healthy. Open: V281-11
+    Steps 7-10. Start the CPU sampler at 14:30 UTC on 2027-01-04 (V281-11 Step 1, `--cpu-file
+    /tmp/headroom_v281_release1.jsonl`), read the rest after 21:00 UTC, fill the spec's table. Phase 2 (V281-12..17,
+    built and reviewed, not merged) is on `2026-12-22-v281-production-headroom-phase2`. Deferred: an index for
+    `owing_notices` (137.7 ms on the loaded replica; re-time after v259); final-review minors 3-5 (a failed scan
+    drops later CPU windows; pass a new `--cpu-file` per reading; settled statuses defined three times).
+    v280 starts after V281-16 is on `main`.
 
 ## Task ledger
 

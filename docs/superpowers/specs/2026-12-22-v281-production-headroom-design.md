@@ -306,3 +306,20 @@ Measured 2026-12-31 on the local replica (development machine, not the VM), `EXP
 The replica's last sync verdict was `MISMATCH` (it holds extra local rows, so the timing errs high).
 A backtest was running on the machine, so this was measured under load. Warm runs 2 to 5 took
 75.0, 93.5, 137.7 and 86.6 ms.
+
+### Release 1: plan and trade reads
+
+Bot 2.26.4, deployed 2026-12-31 after 23:00 UTC. Full regular sessions, `scripts/perf/headroom_report.py`.
+The "before" CPU figure is the 2026-12-22 measurement (no live sample was taken on 31 December).
+
+| Reading | Before (2026-12-31) | After (2027-01-04) |
+|---|---|---|
+| Bot CPU between scans, mean cores (windows) | 0.19-0.25 (2026-12-22) | pending |
+| Same, windows with an equity sample | not sampled | pending |
+| Scans | 78 | pending |
+| Scan p50 / p95 | 42.9 s / 69.5 s | pending |
+| Crawl p50 | 18.97 s | pending |
+| Analysis p50 | 13.15 s | pending |
+| `cancel_precision`, session only: builds / seconds | 82 / 1089 | pending |
+| Lowest `MemAvailable` | 1047 MB | pending |
+| Kinds of monitor warning not seen before | none that day | pending |
