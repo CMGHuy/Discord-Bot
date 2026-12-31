@@ -36,10 +36,17 @@ REALIZED = 40.0          # 50.0 + (-10.0); T3 is open
 
 class _Repo:
     """A repository double: fresh nested rows per call. `calls` holds each list_all's
-    kwargs, `gets` each single-row read's (key, kwargs)."""
+    kwargs, `realized_calls` each realized_rows', `gets` each single-row read's
+    (key, kwargs)."""
 
     def __init__(self, rows):
-        self.rows, self.calls, self.gets = rows, [], []
+        self.rows, self.calls, self.gets, self.realized_calls = rows, [], [], []
+
+    def realized_rows(self, **kwargs):
+        self.realized_calls.append(kwargs)
+        return [{"trade_id": row["trade_id"], "status": row["status"],
+                 "realized_pnl_amount": row["realized_pnl_amount"], "has_legs": bool(row["legs"])}
+                for row in self.rows]
 
     def get(self, key, **kwargs):
         self.gets.append((key, kwargs))
@@ -72,7 +79,10 @@ def test_outside_a_scope_every_read_is_a_fresh_query(trades, plans):
     assert account._sum_realized_pnl() == REALIZED
     PlanStore().records()
     assert PlanStore().get_record("P1")["created_at"] == "2026-01-02T08:00:00+00:00"
-    assert trades.calls == [{}, {}, {}, {}]           # list_all() with no arguments, as today
+    assert trades.calls == [{}, {}]                   # the two TradeLog reads, as before
+    # v281: each sum reads four fields per trade, plus T2's full row for its legs.
+    assert trades.realized_calls == [{"conn": None}] * 2
+    assert trades.gets == [("T2", {"conn": None})] * 2
     assert plans.calls == [{}]
     assert plans.gets == [("P1", {"conn": None})]     # v281: one row, not the table
 
@@ -86,6 +96,7 @@ def test_inside_a_scope_each_key_loads_once(trades, plans):
         assert account._sum_realized_pnl() == REALIZED
         assert account._sum_realized_pnl() == REALIZED
         assert len(trades.calls) == 2                  # TRADE_ROWS is its own key
+        assert trades.realized_calls == trades.gets == []
         PlanStore().records()
         PlanStore().get_record("P1")
         assert PlanStore().get_record("missing") is None
@@ -119,7 +130,9 @@ def test_a_transaction_never_reads_through_the_memo(trades):
         assert read_memo.peek(read_memo.TRADE_ROWS) is None
         assert account._sum_realized_pnl() == REALIZED
         assert read_memo.peek(read_memo.TRADE_ROWS) is not None
-    assert trades.calls == [{"conn": conn}, {"conn": conn}, {}]
+    assert trades.calls == [{}]                       # only the last call, through the memo
+    assert trades.realized_calls == [{"conn": conn}] * 2
+    assert trades.gets == [("T2", {"conn": conn})] * 2
 
 
 def test_the_memo_holds_each_stores_parsed_shape(trades, plans):
@@ -138,7 +151,8 @@ def test_the_stores_call_the_memo_through_its_module(trades, plans, monkeypatch)
     real_records, real_mapping = read_memo.records, read_memo.mapping
     monkeypatch.setattr(read_memo, "records", lambda key, loader: seen.append(key) or real_records(key, loader))
     monkeypatch.setattr(read_memo, "mapping", lambda key, loader: seen.append(key) or real_mapping(key, loader))
-    TradeLog()._all()
-    account._sum_realized_pnl()
-    PlanStore().records()
+    with read_memo.scope():
+        TradeLog()._all()
+        account._sum_realized_pnl()
+        PlanStore().records()
     assert seen == [read_memo.TRADES, read_memo.TRADE_ROWS, read_memo.PLANS]

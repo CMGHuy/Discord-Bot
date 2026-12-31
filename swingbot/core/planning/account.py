@@ -76,6 +76,9 @@ log = logging.getLogger(__name__)
 # bound. Far more than enough for any chart resolution the admin UI needs.
 _MAX_BALANCE_HISTORY = 5000
 
+# The trade statuses whose legs are final, so an amount may be rederived from them.
+_SETTLED_STATUSES = ("win", "loss", "closed")
+
 
 def _with_conn(conn) -> dict:
     """``{"conn": conn}`` inside a caller's transaction, else ``{}`` -- so a
@@ -84,15 +87,39 @@ def _with_conn(conn) -> dict:
     return {} if conn is None else {"conn": conn}
 
 
-def _trade_rows(conn) -> list[dict]:
-    """Every trades row, normalised. Inside a caller's transaction (``conn``): read
-    on it and never memoised. Standalone: through the v205 read memo, which outside
-    an admin read scope is today's direct ``list_all()``."""
+def _realized_rows(conn) -> list[dict]:
+    """One row per trade for the realised sum. Inside an admin read scope: the scope's
+    memoised full rows. Everywhere else, and always inside a caller's transaction
+    (``conn``): v281's narrow read, whose rows say only whether a trade has legs."""
     from swingbot.core.db.codec import normalise
     from swingbot.core.db.repositories.trades import trades_repo
-    if conn is not None:
-        return normalise(trades_repo().list_all(conn=conn))
-    return read_memo.records(read_memo.TRADE_ROWS, lambda: normalise(trades_repo().list_all()))
+    if conn is None and read_memo.active():
+        return read_memo.records(read_memo.TRADE_ROWS, lambda: normalise(trades_repo().list_all()))
+    return trades_repo().realized_rows(conn=conn)
+
+
+def _settled_amount(row: dict) -> float | None:
+    """The row's realised P&L, or None while nothing is settled."""
+    pnl = row.get("realized_pnl_amount")
+    if pnl is None and row.get("legs") and row.get("status") in _SETTLED_STATUSES:
+        # v2 two-leg trade whose realized_pnl_amount never got written
+        # (e.g. a crash between leg append and settle) -- rederive it
+        # from the legs themselves rather than treating it as unsettled.
+        from swingbot.core.tracking.performance import settle_legs
+        return settle_legs(row)
+    return pnl
+
+
+def _with_legs(row: dict, conn) -> dict:
+    """The trade's full row when a narrow row says its amount must come from its legs,
+    else ``row``. The full row is judged from scratch, so a trade settled between the
+    two reads counts once, by its stored amount."""
+    if not row.get("has_legs") or row["realized_pnl_amount"] is not None \
+            or row["status"] not in _SETTLED_STATUSES:
+        return row
+    from swingbot.core.db.codec import normalise
+    from swingbot.core.db.repositories.trades import trades_repo
+    return normalise(trades_repo().get(row["trade_id"], conn=conn) or {})
 
 
 def _sum_realized_pnl(*, conn=None) -> float:
@@ -108,16 +135,9 @@ def _sum_realized_pnl(*, conn=None) -> float:
     so an open trade must never be treated as settled merely because it has a
     banked scale-out leg.
     """
-    trades = _trade_rows(conn)
     total = 0.0
-    for t in trades:
-        pnl = t.get("realized_pnl_amount")
-        if pnl is None and t.get("legs") and t.get("status") in ("win", "loss", "closed"):
-            # v2 two-leg trade whose realized_pnl_amount never got written
-            # (e.g. a crash between leg append and settle) -- rederive it
-            # from the legs themselves rather than treating it as unsettled.
-            from swingbot.core.tracking.performance import settle_legs
-            pnl = settle_legs(t)
+    for row in _realized_rows(conn):
+        pnl = _settled_amount(_with_legs(row, conn))
         if pnl is not None:
             try:
                 total += float(pnl)
