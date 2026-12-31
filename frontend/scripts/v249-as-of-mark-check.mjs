@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * v249 V249-18: the "as of" mark (updating, cleared, refresh failed) on the Calendar day page
+ * v277 V277-58b: the page title moved to the top bar (h1.bar-title); the mark stays in sb-page's heading and is checked there.
  * revisited in-app from page memory (also a day without trades), and the degraded indicator,
  * at 390, 768 and 1440. Reads only.
  *   node frontend/scripts/v249-as-of-mark-check.mjs [--base http://localhost:1234] [--out DIR]
@@ -12,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
-  HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, exitCode, formatResult, isHeld,
+  BAR_TITLE, HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, exitCode, formatResult, isHeld,
   markProblems, parseArgs, reflowVerdict, withoutDockChoice,
 } from './v249-as-of-mark-check-lib.mjs';
 
@@ -44,22 +45,24 @@ async function signIn(browser, base) {
   return state;
 }
 
-/** Runs in the page: heading, title and mark boxes, the mark's words, the Retry hit area. */
-function measureHeading(selector) {
+/** Runs in the page: the heading block and mark boxes, the mark's line height and words, the Retry hit area. */
+function measureHeading({ heading: selector, barTitle }) {
   const heading = document.querySelector(selector);
-  const h1 = heading?.querySelector('h1');
   const mark = heading?.querySelector('sb-as-of-mark .as-of');
-  if (!heading || !h1 || !mark) return null;
+  if (!heading || !mark) return null;
   const box = (el) => {
     const r = el.getBoundingClientRect();
     return { right: r.right, top: r.top, bottom: r.bottom, height: r.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
   };
+  const style = getComputedStyle(mark);
+  const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
   const retry = mark.querySelector('button.retry');
   const r = retry?.getBoundingClientRect();
   // .sb-hit's ::after is max(100%, --hit-min) on each side.
   const hitMin = retry ? parseFloat(getComputedStyle(retry).getPropertyValue('--hit-min')) || 0 : 0;
   return {
-    viewport: window.innerWidth, heading: box(heading), h1: box(h1), mark: box(mark), title: h1.textContent.trim(),
+    viewport: window.innerWidth, heading: box(heading), mark: box(mark), lineHeight,
+    title: (document.querySelector(barTitle)?.textContent ?? '').trim(),
     text: (mark.querySelector('.as-of-text')?.textContent ?? '').trim(),
     hit: r ? { w: Math.max(r.width, hitMin), h: Math.max(r.height, hitMin) } : { w: 0, h: 0 },
     failed: { glyph: (mark.querySelector('.glyph')?.textContent ?? '').trim() !== '', retryVisible: Boolean(r && r.width > 0) },
@@ -67,8 +70,12 @@ function measureHeading(selector) {
 }
 
 async function settled(page, title = null) {
-  await page.locator(`${HEADING} h1`).first().waitFor({ state: 'visible', timeout: 90000 });
-  if (title) await page.waitForFunction((t) => document.querySelector('sb-page h1')?.textContent?.trim() === t, title, { timeout: 30000 });
+  await page.locator(BAR_TITLE).first().waitFor({ state: 'visible', timeout: 90000 });
+  await page.locator(`${HEADING} sb-as-of-mark`).first().waitFor({ state: 'attached', timeout: 90000 });
+  if (title) {
+    await page.waitForFunction(([sel, t]) => document.querySelector(sel)?.textContent?.trim() === t,
+      [BAR_TITLE, title], { timeout: 30000 });
+  }
   await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 90000 });
 }
 
@@ -100,13 +107,13 @@ async function checkMark(page, day, viewport, base, out, label = 'calendar-day')
   const status = (await answered).status();
   if (label === 'no-trade-day' && status !== 404) return check(`answer-${at}`, `${day} answered ${status}, expected 404`);
   await settled(page);
-  const empty = await page.evaluate(measureHeading, HEADING);
+  const empty = await page.evaluate(measureHeading, { heading: HEADING, barTitle: BAR_TITLE });
   if (!empty) return check(`heading-${at}`, 'no sb-page heading with an sb-as-of-mark');
   console.log(`${at}: title "${empty.title}" (${empty.title.length} chars), day read ${status}`);
   read.mode = 'hold';
   await revisit(page);
   await markSays(page, '· updating');
-  const updating = await page.evaluate(measureHeading, HEADING);
+  const updating = await page.evaluate(measureHeading, { heading: HEADING, barTitle: BAR_TITLE });
   await shot(page, join(out, `${at}-updating.png`));
   read.mode = 'pass';
   for (const route of read.held.splice(0)) await route.continue();
@@ -116,11 +123,11 @@ async function checkMark(page, day, viewport, base, out, label = 'calendar-day')
     return mark?.querySelector('.as-of-text') ? false : 'cleared';
   }, null, { timeout: 90000 }).then((handle) => handle.jsonValue());
   check(`cleared-${at}`, end === 'cleared' ? null : `background refresh ended "${end}", expected the mark to clear`);
-  const cleared = await page.evaluate(measureHeading, HEADING);
+  const cleared = await page.evaluate(measureHeading, { heading: HEADING, barTitle: BAR_TITLE });
   read.mode = 'fail';
   await revisit(page);
   await markSays(page, 'refresh failed');
-  const failed = await page.evaluate(measureHeading, HEADING);
+  const failed = await page.evaluate(measureHeading, { heading: HEADING, barTitle: BAR_TITLE });
   await shot(page, join(out, `${at}-failed.png`));
   check(`updating-${at}`, markProblems(updating, 'updating'));
   check(`failed-${at}`, markProblems(failed, 'failed'));

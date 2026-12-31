@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  DEGRADED_WORDS, HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, isHeld, longDateText,
+  BAR_TITLE, DEGRADED_WORDS, HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, isHeld, longDateText,
   markProblems, reflowVerdict, withoutDockChoice,
 } from './v249-as-of-mark-check-lib.mjs';
 
-const box = (over = {}) => ({ right: 300, top: 20, bottom: 50, height: 30, scrollWidth: 284, clientWidth: 284, ...over });
+const box = (over = {}) => ({ right: 300, top: 20, bottom: 40, height: 20, scrollWidth: 284, clientWidth: 284, ...over });
 const ok = { glyph: true, retryVisible: true };
+/** v277: the heading block holds the mark alone; no title box any more. */
 const measured = (over = {}) => ({
-  viewport: 390, h1: box(), mark: box({ top: 54 }), text: 'as of 14:05 · updating', hit: { w: 44, h: 44 }, failed: ok, ...over,
+  viewport: 390, heading: box({ top: 10, bottom: 50, height: 40 }), mark: box(), lineHeight: 19,
+  text: 'as of 14:05 · updating', hit: { w: 44, h: 44 }, failed: ok, ...over,
 });
 
 test('three widths, the hop page and the held read', () => {
@@ -31,18 +33,26 @@ test('markProblems: the exact copy per state', () => {
   assert.match(markProblems(measured({ text: 'as of 2:05 PM · updating' }), 'updating')[0], /mark reads/);
 });
 
-test('markProblems: title whole and inside, mark on its own line, unclipped and inside', () => {
-  assert.deepEqual(markProblems(measured({ h1: box({ scrollWidth: 400 }) }), 'updating'), ['title truncated (400 > 284)']);
-  assert.deepEqual(markProblems(measured({ h1: box({ right: 395 }) }), 'updating'), ['title runs past the viewport (395 > 390)']);
-  assert.deepEqual(markProblems(measured({ mark: box({ top: 25 }) }), 'updating'), ['mark is not on its own line under the title']);
-  assert.deepEqual(markProblems(measured({ mark: box({ top: 54, right: 420 }) }), 'updating'), ['mark runs past the viewport (420 > 390)']);
-  assert.deepEqual(markProblems(measured({ mark: box({ top: 54, scrollWidth: 300 }) }), 'updating'), ['mark text is clipped']);
+test('BAR_TITLE: the page heading lives in the top bar (v277 §3.1)', () => {
+  assert.equal(BAR_TITLE, 'header.topbar h1.bar-title');
+});
+
+test('markProblems: the mark inside the heading, on one line, unclipped and inside the viewport', () => {
+  assert.deepEqual(markProblems(measured({ mark: box({ top: 5 }) }), 'updating'), ['mark is not inside the page heading']);
+  assert.deepEqual(markProblems(measured({ mark: box({ bottom: 60 }) }), 'updating'), ['mark is not inside the page heading']);
+  assert.deepEqual(markProblems(measured({ mark: box({ height: 38 }) }), 'updating'), ['mark wraps onto a second line']);
+  assert.deepEqual(markProblems(measured({ mark: box({ right: 420 }) }), 'updating'), ['mark runs past the viewport (420 > 390)']);
+  assert.deepEqual(markProblems(measured({ mark: box({ scrollWidth: 300 }) }), 'updating'), ['mark text is clipped']);
+});
+
+test('markProblems has no title rule: a title box, even a truncated one, changes nothing (v277)', () => {
+  assert.deepEqual(markProblems(measured({ h1: box({ scrollWidth: 999, right: 999 }) }), 'updating'), []);
 });
 
 test('markProblems (failed): glyph and visible Retry always, a 44 px hit area on touch widths only', () => {
   const failed = (over) => measured({ text: 'as of 09:30 · refresh failed', ...over });
   assert.deepEqual(markProblems(failed({ viewport: 768, hit: { w: 40, h: 24 } }), 'failed'), ['Retry hit area 40x24px < 44px']);
-  assert.deepEqual(markProblems(failed({ viewport: 1440, h1: box({ right: 900 }), hit: { w: 40, h: 24 } }), 'failed'), []);
+  assert.deepEqual(markProblems(failed({ viewport: 1440, hit: { w: 40, h: 24 } }), 'failed'), []);
   assert.deepEqual(markProblems(failed({ failed: { glyph: false, retryVisible: false } }), 'failed'),
     ['failed state has no glyph', 'no visible Retry button']);
 });
