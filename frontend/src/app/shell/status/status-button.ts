@@ -70,6 +70,9 @@ export class StatusButton {
   private announce(now: StatusSummary): void {
     const said = statusAnnouncement(this.announced, now);
     this.announced = now;
-    if (said) (said.assertive ? this.assertive : this.polite).set(said.text);
+    if (!said) return;
+    // Empty the other region, so a text said again later is still a change a screen reader hears.
+    this.assertive.set(said.assertive ? said.text : '');
+    this.polite.set(said.assertive ? '' : said.text);
   }
 }

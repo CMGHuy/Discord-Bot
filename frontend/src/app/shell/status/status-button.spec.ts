@@ -106,7 +106,25 @@ describe('StatusButton: announcements (v277 §3.2)', () => {
     expect(textOf(fixture, '.status-polite')).toBe('Status: Bot down');
     update(fixture, { botAlive: false, killswitch: 'engaged' });
     expect(textOf(fixture, '.status-assertive')).toBe('Killswitch engaged');
-    expect(textOf(fixture, '.status-polite')).toBe('Status: Bot down');
+    expect(textOf(fixture, '.status-polite')).toBe('');
+  });
+
+  it('announces a second killswitch engagement, the assertive region emptied in between', () => {
+    const fixture = mount('md');
+    update(fixture, { killswitch: 'engaged' });
+    update(fixture, {});
+    expect([textOf(fixture, '.status-assertive'), textOf(fixture, '.status-polite')]).toEqual(['', 'Status: Market open']);
+    update(fixture, { killswitch: 'engaged' });
+    expect([textOf(fixture, '.status-assertive'), textOf(fixture, '.status-polite')]).toEqual(['Killswitch engaged', '']);
+  });
+
+  it('announces a repeated polite text after an assertive change', () => {
+    const fixture = mount('md');
+    update(fixture, { botAlive: false });
+    update(fixture, { botAlive: false, killswitch: 'engaged' });
+    expect(textOf(fixture, '.status-polite')).toBe('');
+    update(fixture, { botAlive: false });
+    expect([textOf(fixture, '.status-polite'), textOf(fixture, '.status-assertive')]).toEqual(['Status: Bot down', '']);
   });
 
   it('words each change once, and stays quiet while the label holds', () => {
