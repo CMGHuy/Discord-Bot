@@ -1,0 +1,24 @@
+/* v277 §3.1: the bar's back link. It keeps its width; only the title
+   beside it ellipsises. */
+:host {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+.parent-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: var(--text-table);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+.parent-link:hover {
+  color: var(--text);
+}
+.parent-link:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
