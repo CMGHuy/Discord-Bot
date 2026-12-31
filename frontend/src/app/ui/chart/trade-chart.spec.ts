@@ -15,7 +15,7 @@ import { viewportStub } from '../testing/viewport-stub';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
 import { CARD_WIDTH_PX } from './chart-info';
 import { CHART_PREFS_STORE, ChartPrefs } from './chart-prefs';
-import { chartPalette } from './chart-theme';
+import { CANDLE_MAX_BAR_SPACING, chartPalette } from './chart-theme';
 import { CARD_GAP_PX } from './crosshair-info';
 import { applyPricePanePalette, pricePaneReferences } from './price-pane';
 import { BoxPrimitive } from './primitives/box-primitive';
@@ -135,6 +135,14 @@ describe('TradeChart follows the theme (v225)', () => {
     expect(candles).toHaveBeenCalledWith(expect.objectContaining({ upColor: chartPalette().up, wickDownColor: chartPalette().down }));
     expect(volume).toHaveBeenCalledWith({ color: '#5f6f8a' });
     expect(component['legend']!['currentPalette'].surface).toBe('#0c1424');
+  });
+
+  it('caps the candles at 12px, before and after a flip (v277 §3.3)', async () => {
+    const fixture = await mounted();
+    const cap = () => fixture.componentInstance['chart']!.options().timeScale.maxBarSpacing;
+    expect(cap()).toBe(CANDLE_MAX_BAR_SPACING);
+    await flip(fixture, 'navy');
+    expect(cap()).toBe(CANDLE_MAX_BAR_SPACING);
   });
 
   it('repaints the palette-fed layers without moving the viewport', async () => {

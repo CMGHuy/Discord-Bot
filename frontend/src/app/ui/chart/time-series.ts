@@ -10,7 +10,7 @@ import type {
 
 import { DrawIn } from '../motion/draw-in';
 import { ThemeService } from '../theme.service';
-import { ChartPalette, applyChartTheme, chartPalette, pctFormat, priceFormat, rFormat, themedToken } from './chart-theme';
+import { ChartPalette, applyChartTheme, candleTimeScale, chartPalette, pctFormat, priceFormat, rFormat, themedToken } from './chart-theme';
 import { TimeScaleSync } from './time-scale-sync';
 
 export type TimeSeriesKind = 'area' | 'baseline' | 'candles';
@@ -153,6 +153,8 @@ export class TimeSeries {
     }
     if (this.series) this.chart.removeSeries(this.series);
     this.series = addSeries(this.chart, kind);
+    // 0 is the library's "no cap": a curve of few points still spans the plot.
+    this.chart.applyOptions({ timeScale: kind === 'candles' ? candleTimeScale() : { maxBarSpacing: 0 } });
     this.zeroLine = kind === 'candles' ? null : this.series.createPriceLine({
       price: 0, color: chartPalette().axis, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '',
     });

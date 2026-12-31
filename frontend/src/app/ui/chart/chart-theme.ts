@@ -1,5 +1,5 @@
 import { CrosshairMode, DeepPartial } from 'lightweight-charts';
-import type { ChartOptions, IChartApi, PriceFormatCustom } from 'lightweight-charts';
+import type { ChartOptions, HorzScaleOptions, IChartApi, PriceFormatCustom } from 'lightweight-charts';
 
 import { num, pct, rMultiple } from '../format';
 import { CHART_CHROME, token, tokenPx } from './chart-frame';
@@ -191,6 +191,19 @@ export function chartOptions(palette: ChartPalette): DeepPartial<ChartOptions> {
       horzLine: { color: palette.textMuted, labelBackgroundColor: palette.accent },
     },
   };
+}
+
+/** v277 §3.3: a candle body is never wider than this, in CSS px. */
+export const CANDLE_BODY_MAX_PX = 12;
+
+/** The bar spacing that holds a body to `CANDLE_BODY_MAX_PX`. lightweight-charts draws a body at
+ *  about 81% of its bar spacing here (11.4px at 14, before it rounds down to device pixels), so 14
+ *  is the widest whole spacing that stays under the cap at every pixel ratio; at 15 a body is 12.2px. */
+export const CANDLE_MAX_BAR_SPACING = 14;
+
+/** Time-scale options for a chart that draws candles; every `CandlestickSeries` is added with them. */
+export function candleTimeScale(): Pick<HorzScaleOptions, 'maxBarSpacing'> {
+  return { maxBarSpacing: CANDLE_MAX_BAR_SPACING };
 }
 
 /* -- v246 §A3: one chart theme -------------------------------------------- */

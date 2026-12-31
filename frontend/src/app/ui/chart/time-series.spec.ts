@@ -18,6 +18,7 @@ import { THEME_STORAGE, ThemeService } from '../theme.service';
 import {
   TimeSeries, TimeSeriesCandle, TimeSeriesDatum, TimeSeriesFormat, TimeSeriesKind, TimeSeriesPoint, collapseByDay,
 } from './time-series';
+import { CANDLE_MAX_BAR_SPACING } from './chart-theme';
 import { TimeScaleSync } from './time-scale-sync';
 
 // A real lightweight-charts chart is created; fancy-canvas needs matchMedia.
@@ -134,6 +135,17 @@ describe('sb-time-series (v246 §A3)', () => {
     expect(removed).toHaveBeenCalledTimes(1);
     expect(inside(fixture).series!.seriesType()).toBe('Baseline');
     expect(values(fixture)).toEqual([0, 120.5, -40]);
+  });
+
+  it('caps candle bodies only: a curve still spans the plot, and the cap follows the kind (v277 §3.3)', () => {
+    const fixture = mount('area', EQUITY);
+    const cap = () => inside(fixture).chart!.options().timeScale.maxBarSpacing;
+    expect(cap()).toBe(0);
+    set(fixture, 'points', CANDLES);
+    set(fixture, 'kind', 'candles');
+    expect(cap()).toBe(CANDLE_MAX_BAR_SPACING);
+    set(fixture, 'kind', 'baseline');
+    expect(cap()).toBe(0);
   });
 
   it('names the canvas and reserves its height', () => {

@@ -28,7 +28,7 @@ import { Async } from '../../../ui/async';
 import { Button } from '../../../ui/button';
 import { BaselinePrimitive } from '../../../ui/chart/primitives/baseline-primitive';
 import { ChartTarget, TimeWindow, bucketEndInstant, bucketStartInstant, windowBounds, LogicalWindow, inWindowCandles, nextTimeframe, rangeStats, shouldLoadOlder } from './equity-range.model';
-import { ChartPalette, applyChartTheme, chartPalette, priceFormat, token } from '../../../ui/chart/chart-theme';
+import { ChartPalette, applyChartTheme, candleTimeScale, chartPalette, priceFormat, token } from '../../../ui/chart/chart-theme';
 import { ViewportService } from '../../../ui/breakpoints';
 import { ThemeService } from '../../../ui/theme.service';
 import { VLinePrimitive } from '../../../ui/chart/primitives/vline-primitive';
@@ -38,6 +38,8 @@ import { SegmentOption, Segmented } from '../../../ui/segmented';
 import { Field } from '../../../ui/field';
 import {
   WallSpan,
+  askedSpan,
+  candlesInSpan,
   chartRangeFor,
   stepDownBlocked,
   wallSpan,
@@ -92,6 +94,7 @@ function timeScaleOptions(data: EquityCandlesResponse | null) {
     secondsVisible: false,
     tickMarkFormatter: wholeTickLabel,
     fixLeftEdge: true,
+    ...candleTimeScale(),
   };
 }
 
@@ -304,6 +307,10 @@ export class EquityCandles {
 
   private readonly hoverIndex = signal<number | null>(null);
   protected readonly visible = signal<LogicalWindow | null>(null);
+  /** The span the last preset asked for, until a hand moves the chart (v277 §3.3). The 12px body cap
+   *  makes a wide chart show candles on either side of a short span, so the figures and the auto
+   *  timeframe judge the span, not everything on screen. */
+  private readonly asked = signal<WallSpan | null>(null);
   /** The partner dragged or zoomed the time axis since the last reset or
    *  programmatic move. */
   private readonly moved = signal(false);
@@ -330,7 +337,11 @@ export class EquityCandles {
 
   /** The whole buckets in view (spec v181 §4): readout, baseline and, in
    *  part 2, the KPI window all read this one list. */
-  protected readonly inWindow = computed(() => inWindowCandles(this.visible(), this.candles()));
+  protected readonly inWindow = computed(() => {
+    const asked = this.asked();
+    const tf = this.store.data()?.tf;
+    return asked && tf ? candlesInSpan(asked, this.candles(), tf) : inWindowCandles(this.visible(), this.candles());
+  });
 
   private readonly hovered = computed(() => {
     const index = this.hoverIndex();
@@ -434,6 +445,7 @@ export class EquityCandles {
   /** Every visible-range change, user or programmatic: remember it, report
    *  the live edge, and page in older history near the left edge. */
   protected onVisibleRange(range: LogicalWindow | null): void {
+    if (range !== null && this.movedByHand()) this.asked.set(null);
     this.visible.set(range);
     const atEdge = isAtLiveEdge(range, this.candles().length);
     if (atEdge !== this.store.atLiveEdge()) this.store.setAtLiveEdge(atEdge);
@@ -446,7 +458,9 @@ export class EquityCandles {
   }
 
   /** v181 §3: more than 250 bars → one step coarser, fewer than 15 → one
-   *  step finer, written like a manual pick. The span is kept for the restore. */
+   *  step finer, written like a manual pick. The span is kept for the restore.
+   *  The 12px body cap keeps a wide chart above 15 candles, so by hand the finer
+   *  step is reached on a narrow plot only; a preset reaches it through `asked`. */
   private autoTimeframe(): void {
     const data = this.store.data();
     if (!data || this.pendingSpan) return;
@@ -457,6 +471,11 @@ export class EquityCandles {
     if (next === data.tf || !span) return;
     this.pendingSpan = { tf: next, span };
     this.store.setTimeframe(next);
+  }
+
+  /** A range change the partner made, not one this component made. */
+  private movedByHand(): boolean {
+    return !this.programmatic && this.gesture;
   }
 
   private moveProgrammatically(fn: () => void): void {
@@ -485,7 +504,7 @@ export class EquityCandles {
   private reportUserRange(range: LogicalWindow | null): void {
     const tf = this.store.data()?.tf;
     if (this.programmatic) this.armRelease();
-    if (this.programmatic || !this.gesture || range === null || !tf) return;
+    if (!this.movedByHand() || range === null || !tf) return;
     this.moved.set(true);
     const bounds = windowBounds(this.inWindow(), tf);
     if (bounds) this.rangeChange.emit(bounds);
@@ -504,7 +523,10 @@ export class EquityCandles {
     this.pendingSpan = null;
     this.moved.set(false);
     const range = target.window ? targetLogicalRange(target.window, this.candles(), data.tf) : null;
+    this.asked.set(range && askedSpan(inWindowCandles(range, this.candles()), this.candles(), data.tf));
     this.moveProgrammatically(() => this.moveTo(range, target.window !== null));
+    // A capped chart may not move at all, so no range event would come to step the timeframe.
+    if (this.asked()) this.autoTimeframe();
   }
 
   /** Not yet: already shown, nothing loaded, no chart, hidden, or a page in flight. */
@@ -640,6 +662,8 @@ export class EquityCandles {
     this.renderedView = view;
     this.pendingView = '';
     this.pendingSpan = null;
+    if (!restore) this.asked.set(null);
+    else if (this.asked()) this.autoTimeframe();
   }
 
   /** The recorded span, once the step's own timeframe has candles to show it on. */

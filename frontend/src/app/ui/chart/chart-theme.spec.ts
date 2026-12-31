@@ -11,7 +11,7 @@ import { resolveTokenIn } from '../testing/theme-tokens';
 import { CHART_CHROME } from './chart-frame';
 import {
   SVG_CHART_TOKENS, TICK_FALLBACK_PX, applyChartTheme, chartOptions, chartPalette, pctFormat, priceFormat,
-  rFormat, themedToken, tokenPx, chartFontFamily,
+  rFormat, themedToken, tokenPx, chartFontFamily, CANDLE_BODY_MAX_PX, CANDLE_MAX_BAR_SPACING, candleTimeScale,
 } from './chart-theme';
 
 // The real-chart tests below create a lightweight-charts instance; fancy-canvas needs matchMedia.
@@ -334,6 +334,42 @@ describe('the axis face (v277 §3.3)', () => {
       return { getPropertyValue: (name: string) => (name === '--font-mono' ? '' : style.getPropertyValue(name)) } as CSSStyleDeclaration;
     });
     expect(chartFontFamily()).toBe('monospace');
+  });
+});
+
+describe('the candle cap (v277 §3.3)', () => {
+  /** The installed library's own body-width function, so an upgrade that changes it fails here. */
+  function libraryBodyWidth(): (barSpacing: number, pixelRatio: number) => number {
+    const library = readFileSync(
+      join(process.cwd(), 'node_modules/lightweight-charts/dist/lightweight-charts.development.mjs'), 'utf8');
+    const start = library.indexOf('function optimalCandlestickWidth(');
+    expect(start, 'lightweight-charts no longer has optimalCandlestickWidth').toBeGreaterThan(-1);
+    const source = library.slice(start, library.indexOf('\n}', start) + 2);
+    return new Function(`${source}\nreturn optimalCandlestickWidth;`)() as (barSpacing: number, pixelRatio: number) => number;
+  }
+
+  it('keeps a body at 12px or less at every pixel ratio, and is the widest whole spacing that does', () => {
+    const width = libraryBodyWidth();
+    const widest = (spacing: number) =>
+      Math.max(...Array.from({ length: 301 }, (_, i) => 1 + i / 100).map((ratio) => width(spacing, ratio) / ratio));
+    expect(CANDLE_BODY_MAX_PX).toBe(12);
+    expect(widest(CANDLE_MAX_BAR_SPACING)).toBeLessThanOrEqual(CANDLE_BODY_MAX_PX);
+    expect(widest(CANDLE_MAX_BAR_SPACING + 1)).toBeGreaterThan(CANDLE_BODY_MAX_PX);
+  });
+
+  it('is an option the installed library has, uncapped by default, and a theme pass keeps it', () => {
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+    const chart = createChart(element, { width: 1100, height: 200 });
+    try {
+      expect(chart.options().timeScale.maxBarSpacing, 'the installed lightweight-charts lacks maxBarSpacing').toBe(0);
+      chart.applyOptions({ timeScale: candleTimeScale() });
+      applyChartTheme(chart);
+      expect(chart.options().timeScale.maxBarSpacing).toBe(CANDLE_MAX_BAR_SPACING);
+    } finally {
+      chart.remove();
+      element.remove();
+    }
   });
 });
 
