@@ -27,8 +27,8 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
 - Text is never below 12.5px: size it with the text tokens. `--text-micro`,
   `--text-chip` and `--text-table` carry `max(12.5px, …)`, so no zoom step
   (90–125%) goes under it; `type-gates.spec.ts` fails a token that would. Never a
-  literal `font-size`. The layout audit's "sub-11px text" check stays at 11px
-  until releases 2–3 of v277 own the chart and SVG text (v277 decision 4).
+  literal `font-size`. The layout audit's "sub-11px text" check stays at 11px,
+  a floor under rounding, not the design size (v277 decision 4).
 - Words are SB Desk Sans, figures SB Desk Mono (SB Desk, a subset of IBM Plex) (`--font-sans`, `--font-num`),
   both self-hosted under `swingbot/admin/static/vendor/`; no font loads from a
   third party. Normal case everywhere: no `text-transform: uppercase`, no
@@ -41,6 +41,23 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   "all-time", a thin sample, a caveat or an estimate is `--text-muted`.
   `warn-readers.spec.ts` lists every `--warn` reader: a new one joins `KEEP`
   (with its glyph) or `EXEMPT` (with a reason) in the commit that adds it.
+- **One top bar, one `<h1>` (v277 §3.1).** `header.topbar` is 48px from 1024px and 56px below. It carries the parent
+  link (from 640), the page's only `<h1>`, the index figures the width allows, the status button, search and the
+  profile menu. The heading is `RouteTitleService.heading()`: a page that shows a record calls `setDetail`, and never
+  draws an `<h1>` itself (only the public Credit page and sign-in do). Only the title may end in "…", and it keeps
+  96px. Section tabs and page actions stay in the page. The tape is the Dashboard's.
+- **System states are worded in one place (v277 §3.2).** `shell/live/live-state.ts` ranks and words every state; the
+  status button shows the most serious one and "+n" for the rest, and ranks 1 to 5 are also banners. A new state is a
+  rank there with its test, never a new chip in the bar or a page. "Open activity" in its menu opens the Live panel
+  as a drawer from 640 and a bottom sheet below. The status menu and the activity drawer close on a link tap, even a
+  link to the page already open. The button's two live regions (polite, assertive) clear each other, so a message
+  said again later is still announced.
+- **Charts draw their axes and name their unit (v277 §3.3).** An SVG or HTML chart with an x or y quantity takes a
+  required `unit` (words, "ExpR (R)"), ticks round values with `lineChartTicks` and draws at its box's width
+  (`chartWidth`), so tick text is never scaled. Exempt, because they label their values: sparkline, donut, gauge, bar
+  list, heatmap, exposure strip. A candle body is at most 12px wide. Amber on a price chart is the entry line alone;
+  indicators take `--chart-1` and `--chart-2`. Range, interval, layers and fullscreen sit on `sb-chart-toolbar`; a
+  chart's own controls go in its `[chart-controls]` slot.
 - Mixed text sizes on one line align on the baseline (`align-items: baseline`
   or `last baseline`), never `center`. Numbers use the numeric face (`.num`,
   `var(--font-num)`, SB Desk Mono) with `tabular-nums`; labels stay in SB Desk Sans.
@@ -66,7 +83,7 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   `python admin_ui.py`, then sign in once with
   `node frontend/scripts/browse.mjs login --base http://localhost:1234`):
   `node frontend/scripts/layout-audit.mjs --base http://localhost:1234`
-  must exit 0 at 390, 768 and 1440.
+  must exit 0 at 390, 640, 768, 1023, 1024 and 1440 (`--widths`; the `title` check is judged at 390, 640 and 1024).
   It audits one theme per run: `--theme desk` (Trading desk, the default) and,
   for a change to colours, tokens or theme code, `--theme navy` (Dark blue) too.
   A public page (no sign-in) is also audited
@@ -84,14 +101,15 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   (`rail-label`, v203) every rail entry (`nav.rail a.rail-link`, at 768 and
   1440; the phone navigates by its tab bar) has an accessible name and an
   anchored hint (`aria-describedby`) whose text is that name (v247: the rail is
-  icon-only, so the hint replaced the visible `.rail-label`), and (`dock`, v203) at 1024px and wider the docked `aside.live-column`
-  never intersects `main.workspace`'s content box, while at smaller widths a
-  tap on the live strip opens a sheet that stays inside the viewport. The checks run
+  icon-only, so the hint replaced the visible `.rail-label`), and
+  (`status`, v277) once per width the status menu and then "Open activity" open
+  inside the viewport, unclipped, with 44px targets on touch, and (`title`,
+  v277) the bar's `<h1>` is at least 96px wide. The checks run
   on every route and tab.
   (`open`, v254/v255) `--open detail,dialog,fullscreen` also opens a row
   detail (with its compact chart), the gallery confirm, and the chart
   fullscreen on the trade, plan and ticker pages (Layers menu below 640,
-  browser Back, and the live pill's STALE and CLOSED states at the entry
+  browser Back, and the live pill's old-price and "Market closed" states at the entry
   price) and, on the Analytics overview, the equity fullscreen, the daily-R
   heatmap and its day panel, all on routed fixtures; run it at 390, 768, 1023, 1024, 1440 and
   1920 for a change to any of these. A finding is fixed, not allowed;
@@ -101,6 +119,10 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   with `--prune` removes them. A route or tab added to the app is added to
   `ROUTES` in `frontend/scripts/layout-audit-lib.mjs` in the same commit. It
   is not in CI (spec v179 §6a.6).
+- **A change to the top bar also runs the stressed bar (v277):**
+  `node frontend/scripts/v277-bar-check.mjs --base http://localhost:1234` fills the bar with the longest title, a
+  viewer, voice waiting for its tap and two raised states at five widths, and fails on anything clipped but the
+  title. It signs in as the viewer (`AUDIT_VIEWER_USERNAME` / `AUDIT_VIEWER_PASSWORD`); `--session admin` runs without one.
 - **Motion is the §2.6 list, audited while it moves (v253, v277).** Seventeen keyframes exist and no others
   (`motion-home.spec.ts` "no keyframe outside the §2.6 list", `KEYFRAMES` in `motion-css.spec.ts`): a changed
   price's tint (`--dur-flash`, 900ms); something the user opened, drawer, sheet, popover, dialog or toast
