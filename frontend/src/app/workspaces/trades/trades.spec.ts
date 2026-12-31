@@ -1382,7 +1382,7 @@ describe('Trades attention cues (V253-15)', () => {
     expect(el.querySelectorAll('tbody .att, tbody .att-chip').length).toBe(0);
   });
 
-  it('puts MARKET CLOSED and the off-screen count in the page header', () => {
+  it('puts Market closed and the off-screen count in the page header', () => {
     const f = mounted();
     const el = answer(f, [active('a')]);
     const header = () => el.querySelector('sb-page [page-actions]')!;
@@ -1391,7 +1391,7 @@ describe('Trades attention cues (V253-15)', () => {
       stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as never);
     TestBed.inject(AttentionService).setOffscreen('filled:x', el.querySelector('.table-body sb-data-table')!);
     f.detectChanges();
-    expect(header().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
+    expect(header().querySelector('sb-market-chip')!.textContent!.trim()).toBe('Market closed');
     expect(header().querySelector('.att-count')!.textContent).toContain('1 new');
   });
 });

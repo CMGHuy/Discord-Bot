@@ -1621,7 +1621,7 @@ describe('Dashboard - shared position cells (v248)', () => {
 });
 
 describe('Dashboard attention header chips (V253-14, Handoff 35)', () => {
-  it('puts MARKET CLOSED and the off-screen count in the positions panel header', async () => {
+  it('puts Market closed and the off-screen count in the positions panel header', async () => {
     const fixture = await loaded();
     const el = fixture.nativeElement as HTMLElement;
     const actions = () => el.querySelector('sb-panel.positions-panel header .actions')!;
@@ -1630,7 +1630,7 @@ describe('Dashboard attention header chips (V253-14, Handoff 35)', () => {
       stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as never);
     TestBed.inject(AttentionService).setOffscreen('stop:x', el.querySelector('sb-panel.positions-panel sb-positions-table')!);
     fixture.detectChanges();
-    expect(actions().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
+    expect(actions().querySelector('sb-market-chip')!.textContent!.trim()).toBe('Market closed');
     expect(actions().querySelector('.att-count')!.textContent).toContain('1 new');
   });
 });

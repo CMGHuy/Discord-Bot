@@ -250,7 +250,7 @@ const PICKABLE_KEYS = tradeColumns().map((column) => column.key);
            danger-quiet and open the bulk confirm below; the result and the
            error read beside the buttons that sent them. -->
       <div page-actions class="page-actions">
-        <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+        <!-- v253 §2: the market phase once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
         <sb-market-chip />
         @if (tableScope(); as scope) { <sb-attention-count [scope]="scope" /> }
         <!-- v201: how fresh the prices on screen are, what a total left out,

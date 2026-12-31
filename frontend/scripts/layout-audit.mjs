@@ -38,7 +38,7 @@
  *              confirm and is judged for sideways scroll and 44px targets (spec v254 Tests). Never allowed.
  *   fullscreen: each OPEN_PROBES.fullscreen chart opens fullscreen on a fixture payload; its size,
  *              the Layers menu below 640 and browser Back are judged, and on the open plan the live
- *              pill's STALE and CLOSED states; on the overview the daily-R heatmap, its day panel (both
+ *              pill's old-price and market-closed states; on the overview the daily-R heatmap, its day panel (both
  *              ways out, its link and Back) and the equity fullscreen, on fixed analytics fixtures.
  * The status check alone runs with sb-toast-host hidden (phone toasts cover the panels it opens);
  * every other check, the frozen measure and its screenshot include any toasts.

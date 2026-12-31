@@ -328,7 +328,7 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
              per-trade sizing mode belongs on the detail view, where its source
              data is available. -->
         <!-- v201: Refresh asks the refresher for the live rows' prices. -->
-        <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+        <!-- v253 §2: the market phase once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
         <sb-market-chip panel-actions />
         @if (positionsScope(); as scope) {
           <sb-attention-count panel-actions [scope]="scope" />

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import { MarketStatus } from '../../api/models';
 import { oldPriceLabel, staleThresholdS } from '../attention/attention';
+import { PHASE_WORDS } from '../attention/phase-words';
 import { Flash } from '../flash';
 import { num } from '../format';
 import { Icon } from '../icon';
@@ -49,8 +50,8 @@ function arrowFor(price: number, prior: number | null): 'up' | 'down' | null {
 }
 
 function freshness(i: LivePillInput): Pick<LivePillState, 'state' | 'chip'> {
-  // v267: the pill stays on the session, not the phase `marketClosed` reads: outside regular hours it says CLOSED.
-  if (i.status !== null && i.status.session !== 'regular') return { state: 'closed', chip: 'CLOSED' };
+  // v267: the pill stays on the session, not the phase `marketClosed` reads: outside regular hours it says Market closed.
+  if (i.status !== null && i.status.session !== 'regular') return { state: 'closed', chip: PHASE_WORDS.closed.label };
   const stale = i.status?.session === 'regular' && i.ageS !== null && i.ageS >= staleThresholdS(i.status, i.windowS);
   return stale ? { state: 'stale', chip: oldPriceLabel(i.ageS) } : { state: 'live', chip: null };
 }

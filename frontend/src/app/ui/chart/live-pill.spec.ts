@@ -41,15 +41,15 @@ describe('livePill (v255 §4)', () => {
     expect(pill({ ageS: null })?.state).toBe('live');
   });
 
-  it('says CLOSED out of session, extended hours and an old price included', () => {
+  it('says Market closed out of session, extended hours and an old price included', () => {
     for (const session of ['closed', 'extended'] as const) {
-      expect(pill({ ageS: 9000, status: status(session) })).toMatchObject({ state: 'closed', chip: 'CLOSED' });
+      expect(pill({ ageS: 9000, status: status(session) })).toMatchObject({ state: 'closed', chip: 'Market closed' });
     }
   });
 
-  it('stays on the session whatever the v266 phase says, so overnight is still CLOSED here (v267)', () => {
+  it('stays on the session whatever the v266 phase says, so overnight is still Market closed here (v267)', () => {
     const overnight: MarketStatus = { ...status('closed'), phase: 'overnight' };
-    expect(pill({ ageS: 9000, status: overnight })).toMatchObject({ state: 'closed', chip: 'CLOSED' });
+    expect(pill({ ageS: 9000, status: overnight })).toMatchObject({ state: 'closed', chip: 'Market closed' });
   });
 });
 
@@ -117,9 +117,9 @@ describe('sb-live-pill', () => {
     expect(el.getAttribute('aria-label')).toBe('Live price 151.02, Old price, 3m');
   });
 
-  it('names a falling price down and a closed market CLOSED', () => {
-    const { el } = mount({ text: '9.50', arrow: 'down', state: 'closed', chip: 'CLOSED' });
-    expect(el.getAttribute('aria-label')).toBe('Live price 9.50, down, CLOSED');
+  it('names a falling price down and says the market is closed', () => {
+    const { el } = mount({ text: '9.50', arrow: 'down', state: 'closed', chip: 'Market closed' });
+    expect(el.getAttribute('aria-label')).toBe('Live price 9.50, down, Market closed');
   });
 
   it.each([true, false])('flashes the text, not the pill, on a tick (animate %s: colour stays under reduced motion)', (animate) => {

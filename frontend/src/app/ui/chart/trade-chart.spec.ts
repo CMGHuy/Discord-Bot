@@ -329,7 +329,7 @@ describe('TradeChart speaks R (v255 §1)', () => {
     expect(cmp['rOnPlot']()).toBe(true);
     expect(cmp['planStrip']()).toContain('SL 96.00 −1R');
     expect(cmp['planStrip']()).toContain('BE 100.00 0R');
-    expect(cmp['planStrip']()).not.toContain('EXIT');
+    expect(cmp['planStrip']()).not.toContain('Exit');
   });
 
   it('moves plan R, marker text and box labels off the plot into the strip on a phone (D5)', () => {
@@ -337,7 +337,7 @@ describe('TradeChart speaks R (v255 §1)', () => {
     expect(cmp['rOnPlot']()).toBe(false);
     const strip = cmp['planStrip']() as string;
     expect(strip).toContain('SL 96.00 −1R');
-    expect(strip).toContain('EXIT');
+    expect(strip).toContain('Exit');
     expect(strip).toContain('MFE +2.5R');
     expect([cmp['showStrip'](), cmp['showCard']()]).toEqual([true, false]);
     expect((fixture.nativeElement as HTMLElement).querySelector('sb-chart-info-strip .plan')?.textContent).toContain('MFE +2.5R');
@@ -453,7 +453,7 @@ describe('TradeChart speaks R (v255 §1)', () => {
 describe('markSpecs and pricePaneReferences (v255 §1.2, §1.3)', () => {
   it('puts labels of one bar in one stack and rides a box label on a size-0 marker', () => {
     const specs = markSpecs(
-      [{ kind: 'entry', time: 10 as never, price: 100, text: 'BUY 100.00', tone: 'neutral', above: false }],
+      [{ kind: 'entry', time: 10 as never, price: 100, text: 'Buy 100.00', tone: 'neutral', above: false }],
       [{ kind: 'mae', label: 'MAE −0.5R', estimate: false,
         spec: { time1: 10 as never, time2: 20 as never, price1: 100, price2: 98, fill: 'x', border: '#f00' } }],
       false, chartPalette());
@@ -552,7 +552,7 @@ describe('TradeChart live price pill (v255 §4)', () => {
     expect(el()?.querySelector('.value sb-icon')).not.toBeNull();
   });
 
-  it('turns stale as the clock moves, and CLOSED with the session', () => {
+  it('turns stale as the clock moves, and Market closed with the session', () => {
     const { quote, el, fake, clock, settle } = mount(true);
     fake.status.set(STATUS);
     quote(151.02, '2026-11-30T15:00:00Z');
@@ -562,7 +562,7 @@ describe('TradeChart live price pill (v255 §4)', () => {
     expect(el()?.querySelector('.chip')?.textContent).toBe('Old price, 3m');
     fake.status.set({ ...STATUS, session: 'closed' });
     settle();
-    expect(el()?.querySelector('.chip')?.textContent).toBe('CLOSED');
+    expect(el()?.querySelector('.chip')?.textContent).toBe('Market closed');
   });
 
   it('follows a pan or rescale, clamped into the price pane, and hides with no coordinate', () => {

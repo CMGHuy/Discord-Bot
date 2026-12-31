@@ -88,6 +88,7 @@ import { ScatterComponent } from '../../ui/scatter';
 import { LoadBar } from '../../ui/load-bar';
 import { AttentionCount } from '../../ui/attention/attention-count';
 import { MarketChip } from '../../ui/attention/market-chip';
+import { PHASE_WORDS } from '../../ui/attention/phase-words';
 import { Spinner } from '../../ui/spinner';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { StatStrip } from '../../ui/stat-strip';
@@ -828,6 +829,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
     <sb-panel heading="Live price pill">
       <div class="live-pill-demo"><sb-live-pill [state]="demoLivePill" [price]="151.02" [y]="16" /></div>
+      <div class="live-pill-demo"><sb-live-pill [state]="demoClosedPill" [price]="151.02" [y]="16" /></div>
     </sb-panel>
 
     <sb-panel heading="Daily R heatmap">
@@ -1211,6 +1213,7 @@ export class Gallery {
   ];
   protected readonly demoDay = signal<DailyRDay | null>(null);
   protected readonly demoLivePill: LivePillState = { text: '151.02', arrow: 'up', state: 'live', chip: null };
+  protected readonly demoClosedPill: LivePillState = { text: '151.02', arrow: null, state: 'closed', chip: PHASE_WORDS.closed.label };
   protected readonly demoRuler: RulerGeometry = {
     ticks: [
       { r: -1, pct: 0, label: '−1R' }, { r: 0, pct: 25, label: '0R' },

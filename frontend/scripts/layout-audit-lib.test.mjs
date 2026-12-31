@@ -882,7 +882,7 @@ const pill = (over = {}) => ({
 
 test('pillVerdict on a phone: left of the axis numbers, chip whole, plan in the strip', () => {
   assert.deepEqual(pillVerdict(pill()), []);
-  assert.deepEqual(pillVerdict(pill({ state: 'closed', chip: 'CLOSED' })), []);
+  assert.deepEqual(pillVerdict(pill({ state: 'closed', chip: 'Market closed' })), []);
   assert.deepEqual(reasons(pillVerdict(pill({ pill: null }))), ['pill-missing']);
   assert.deepEqual(reasons(pillVerdict(pill({ chip: 'Old price, 2m' }))), ['wrong-chip']);
   assert.deepEqual(reasons(pillVerdict(pill({ chip: null, chipBox: null }))), ['wrong-chip']);
@@ -920,7 +920,7 @@ test('quoteFixture: a 210s-old quote in session reads Old price, 3m, the closed 
   assert.equal(now - Date.parse(stale.quotes[0].as_of), 210_000);
   assert.deepEqual([stale.quotes[0].symbol, stale.quotes[0].price, stale.status.session], ['AAPL', 100, 'regular']);
   assert.equal(quoteFixture('AAPL', 100, 'closed', now).status.session, 'closed');
-  assert.deepEqual(PILL_CHIPS, { stale: 'Old price, 3m', closed: 'CLOSED' });
+  assert.deepEqual(PILL_CHIPS, { stale: 'Old price, 3m', closed: 'Market closed' });
 });
 
 test('the compact chart probe answers the chart request itself, never the live market feed (V255-15c)', () => {

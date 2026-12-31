@@ -35,6 +35,7 @@ import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
 import { ConnectionStore } from '../stores/connection.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
+import { CUE_LABEL } from '../ui/attention/attention';
 import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
 import { Viewport, ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
@@ -1810,8 +1811,8 @@ describe('shell attention live regions (v253 §2.2)', () => {
     const region = (mode: string) => el.querySelectorAll(`.att-live[aria-live="${mode}"]`);
     expect([region('polite').length, region('assertive').length]).toEqual([1, 1]);
     const attention = TestBed.inject(AttentionService);
-    attention.announce({ kind: 'stop', id: 'p1', chip: 'STOP', announce: 'NVDA stop hit, −1.0R', assertive: true });
-    attention.announce({ kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false });
+    attention.announce({ kind: 'stop', id: 'p1', chip: CUE_LABEL.stop, announce: 'NVDA stop hit, −1.0R', assertive: true });
+    attention.announce({ kind: 'filled', id: 'p2', chip: CUE_LABEL.filled, announce: 'AAPL entry filled', assertive: false });
     fixture.detectChanges();
     expect(region('assertive')[0].textContent!.trim()).toBe('NVDA stop hit, −1.0R');
     expect(region('polite')[0].textContent!.trim()).toBe('AAPL entry filled');
@@ -1825,7 +1826,7 @@ describe('shell attention live regions (v253 §2.2)', () => {
     const el = fixture.nativeElement as HTMLElement;
     const label = () => el.querySelector('sb-status-button .status-label')!.textContent!.trim();
     expect(label()).toBe('Market open');
-    TestBed.inject(AttentionService).announce({ kind: 'stop', id: 'p1', chip: 'STOP', announce: 'NVDA stop hit, −1.0R', assertive: true });
+    TestBed.inject(AttentionService).announce({ kind: 'stop', id: 'p1', chip: CUE_LABEL.stop, announce: 'NVDA stop hit, −1.0R', assertive: true });
     fixture.detectChanges();
     expect(el.querySelector('.att-live[aria-live="assertive"]')!.textContent!.trim()).toBe('NVDA stop hit, −1.0R');
     expect(label()).toBe('Market open');
@@ -1850,7 +1851,7 @@ describe('shell attention toasts (v254 §4)', () => {
     const fixture = createShell();
     fixture.detectChanges();
     TestBed.inject(AttentionService).announce({
-      kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false,
+      kind: 'filled', id: 'p2', chip: CUE_LABEL.filled, announce: 'AAPL entry filled', assertive: false,
     });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
