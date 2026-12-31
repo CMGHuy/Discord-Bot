@@ -65,6 +65,22 @@ export const INTERCEPTS = Object.freeze({
 /** Two states each: over the cap plus the worst (longest label) or second-worst state. */
 export const CASES = Object.freeze({ 'bot-down': ['heat', 'scan'], killswitch: ['heat', 'killswitch'] });
 
+/** The full labels each case stages, the top one first. The server's trend alone gives a "+n", so a count proves nothing. */
+const RAISED = Object.freeze({ 'bot-down': ['Bot down', 'Over cap'], killswitch: ['Killswitch engaged', 'Over cap'] });
+
+/** The status button once its accessible name (every full label, at every width) names the case's two states. */
+export function stagedSelector(kase) {
+  const [top, other] = RAISED[kase];
+  return `header.topbar button.status-trigger[aria-label^="Status: ${top}, "][aria-label*=", ${other}"]`;
+}
+
+/** The same rule as a verdict on the accessible name the browser showed. */
+export function stagedProblem(accessibleName, kase) {
+  const [top, other] = RAISED[kase];
+  const names = (accessibleName ?? '').replace(/^Status: /, '').split(', ');
+  return names[0] === top && names.includes(other) ? null : `${kase} is not staged: the status button says "${accessibleName}"`;
+}
+
 /** A `/market/tape` body with a wide figure for every symbol asked for, and no shock. */
 export function tapeFixture(symbols, nowMs) {
   const at = new Date(nowMs).toISOString();

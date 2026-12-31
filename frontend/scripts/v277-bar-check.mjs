@@ -17,7 +17,8 @@ import { chromium } from 'playwright';
 import { TOUCH_MAX_WIDTH, isVisuallyHidden, viewerCredentials } from './layout-audit-lib.mjs';
 import { LONGEST_DAY, longDateText } from './v249-as-of-mark-check-lib.mjs';
 import {
-  BAR_ITEMS, BAR_WIDTHS, CASES, INTERCEPTS, barVerdict, exitCode, formatResult, missingItems, parseBarArgs, tapeFixture, twoStateProblem,
+  BAR_ITEMS, BAR_WIDTHS, CASES, INTERCEPTS, barVerdict, exitCode, formatResult, missingItems, parseBarArgs, stagedProblem, stagedSelector,
+  tapeFixture, twoStateProblem,
 } from './v277-bar-check-lib.mjs';
 
 const ENV_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.env');
@@ -91,6 +92,7 @@ function measureBar({ items, hiddenSrc }) {
   return {
     bar: box(document.querySelector('header.topbar')),
     label: document.querySelector('header.topbar button.status-trigger')?.innerText.trim().replace(/\s+/g, ' ') ?? null,
+    spoken: document.querySelector('header.topbar button.status-trigger')?.getAttribute('aria-label') ?? null,
     items: items.flatMap(({ name, selector, tap }) => [...document.querySelectorAll(selector)].filter(shown)
       .map((el) => ({ name, ...box(el), cut: cutText(el), tap: tap ? hit(el) : null }))),
   };
@@ -103,22 +105,25 @@ async function runCase(browser, state, width, name, opts) {
   // Voice on, and no tap yet: browsers ask for one on every load (v227).
   await context.addInitScript(() => localStorage.setItem('swingbot.voice.v1', JSON.stringify({ enabled: true })));
   const at = `${name}@${width}`;
+  let page = null;
   try {
-    const page = await context.newPage();
+    page = await context.newPage();
     await stage(page, CASES[name]);
     await page.goto(`${opts.base}/calendar/${LONGEST_DAY}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction((title) => document.querySelector('header.topbar h1')?.textContent.trim() === title, longDateText(LONGEST_DAY), { timeout: 60_000 });
-    await page.waitForFunction(() => /\+\s*\d/.test(document.querySelector('header.topbar button.status-trigger')?.innerText ?? ''), null, { timeout: 30_000 }).catch(() => null);
+    await page.locator(stagedSelector(name)).waitFor({ timeout: 30_000 }).catch(() => null); // a timeout is stagedProblem's to report
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.waitForTimeout(1000);
     const facts = { ...(await page.evaluate(measureBar, { items: BAR_ITEMS.map(({ name: n, selector, tap }) => ({ name: n, selector, tap })), hiddenSrc: isVisuallyHidden.toString() })), width };
     await page.locator('header.topbar').screenshot({ path: join(opts.out, `bar-${at}.png`) });
     const title = facts.items.find((i) => i.name === 'title');
     console.log(`${at}: "${facts.label}", title ${title ? Math.round(title.right - title.left) : 0}px`);
-    check(`bar-${at}`, [twoStateProblem(facts.label), ...missingItems(facts, opts.session), ...barVerdict(facts)].filter(Boolean));
+    check(`bar-${at}`, [stagedProblem(facts.spoken, name), twoStateProblem(facts.label), ...missingItems(facts, opts.session), ...barVerdict(facts)].filter(Boolean));
   } catch (error) {
     check(`bar-${at}`, [String(error).split(/\r?\n/, 1)[0]]);
   } finally {
+    // A staged handler may still be inside route.fetch(); closing under it throws and kills the run.
+    await page?.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   }
 }

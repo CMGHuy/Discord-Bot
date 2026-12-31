@@ -2,8 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  BAR_ITEMS, BAR_WIDTHS, CASES, INTERCEPTS, barVerdict, missingItems, parseBarArgs, tapeFixture, twoStateProblem,
+  BAR_ITEMS, BAR_WIDTHS, CASES, INTERCEPTS, barVerdict, missingItems, parseBarArgs, stagedProblem, stagedSelector, tapeFixture, twoStateProblem,
 } from './v277-bar-check-lib.mjs';
+
+test('stagedProblem: the accessible name must lead with the case\'s state and name the other', () => {
+  assert.equal(stagedProblem('Status: Bot down, Over cap, Uptrend, Market open', 'bot-down'), null);
+  assert.equal(stagedProblem('Status: Killswitch engaged, Over cap', 'killswitch'), null);
+  // The server's own trend gives a "+n" too: that must not pass for the staged pair.
+  assert.match(stagedProblem('Status: Over cap, Uptrend, Market open', 'bot-down'), /not staged/);
+  assert.match(stagedProblem('Status: Bot down, Uptrend', 'bot-down'), /not staged/);
+  assert.match(stagedProblem('Status: Killswitch unknown, Over cap', 'killswitch'), /not staged/);
+  assert.match(stagedProblem('Status: Killswitch engaged, Over cap', 'bot-down'), /not staged/);
+  assert.match(stagedProblem(null, 'bot-down'), /not staged/);
+});
+
+test('stagedSelector: the status button once it names the case\'s two states', () => {
+  assert.equal(stagedSelector('bot-down'), 'header.topbar button.status-trigger[aria-label^="Status: Bot down, "][aria-label*=", Over cap"]');
+  assert.match(stagedSelector('killswitch'), /\[aria-label\^="Status: Killswitch engaged, "\]/);
+});
 
 const item = (name, left, right, over = {}) => ({ name, left, right, top: 6, bottom: 50, cut: null, tap: { w: right - left, h: 44 }, ...over });
 const facts = (over = {}) => ({
