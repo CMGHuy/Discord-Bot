@@ -1,9 +1,9 @@
 @use 'sb' as *;
 
-/* Over the workspace, not in it. `.workspace` is already `position: relative`
-   for the route-loading overlay, so this anchors to the same box. An
-   automatic scan runs every SCAN_INTERVAL_MINUTES all session; a strip in the
-   flow would shunt the page down 40px and back, several times an hour. */
+/* Over the page, not in it: the shell re-places this host as a zero-height
+   sticky line after its banners (shell.component.scss). An automatic scan runs
+   every SCAN_INTERVAL_MINUTES all session; a strip in the flow would shunt the
+   page down 40px and back, several times an hour. */
 :host {
   position: absolute;
   inset: 0 0 auto 0;

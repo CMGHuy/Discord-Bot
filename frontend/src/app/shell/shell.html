@@ -102,16 +102,10 @@
                        [density]="density.density()" (densityChanged)="density.set($event)"
                        [theme]="theme.theme()" (themeChanged)="theme.set($event)"
                        (signedOut)="logout()" />
-      <!-- v277 correction 16: both progress cues sit on the bar's bottom edge, the route bar
-           inside it and the scan strip hanging under it, never in the flow. In the sticky bar
-           they show on every route. -->
+      <!-- v277 correction 16: the route bar sits on the bar's bottom edge, never in the flow. -->
       @if (routeLoading.visible()) {
         <sb-load-bar class="route-bar" [label]="routeLoading.label()" />
       }
-      <sb-scan-progress
-        [running]="connection.scanRunning()"
-        [progress]="connection.scanProgress()"
-      />
     </header>
 
     <!-- v277 §3.2: ranks 2-4 (bot down, disconnected, market shock) as banners directly under
@@ -138,6 +132,13 @@
       </div>
     }
     <sb-refresher-banner />
+    <!-- v277 correction 16: the scan strip comes after every banner, so it never covers one.
+         Sticky and zero tall: it sticks under the bar once they scroll away, takes no space,
+         and shows on every route. -->
+    <sb-scan-progress
+      [running]="connection.scanRunning()"
+      [progress]="connection.scanProgress()"
+    />
 
     <!-- The workspace takes the full width at every size: the Live panel opens in the
          activity drawer from the status menu (v277 §3.2). -->

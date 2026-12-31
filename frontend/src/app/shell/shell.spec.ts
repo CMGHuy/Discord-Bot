@@ -210,9 +210,9 @@ describe('shell navigation', () => {
 
     const main = el.querySelector('.main') as HTMLElement;
     expect(Array.from(main.children).map((c) => c.tagName.toLowerCase()))
-      .toEqual(['header', 'sb-status-banners', 'div', 'sb-refresher-banner', 'div']);
+      .toEqual(['header', 'sb-status-banners', 'div', 'sb-refresher-banner', 'sb-scan-progress', 'div']);
     // v277: .workspace-row holds the workspace alone; the Live panel opens in the activity drawer.
-    expect(main.children[4].classList).toContain('workspace-row');
+    expect(main.children[5].classList).toContain('workspace-row');
     expect(main.querySelector(':scope > .workspace-row > main.workspace')).not.toBeNull();
     expect(main.children[2].classList).toContain('tape-strip');
     expect(main.querySelector(':scope > .tape-strip > sb-tape')).not.toBeNull();
@@ -280,22 +280,24 @@ describe('shell navigation', () => {
     http.expectNone('/api/v1/risk/killswitch');
   });
 
-  it('hangs the scan progress from the top bar, out of the flow (v195 Phase 3)', () => {
+  it('hangs the scan progress below every banner, sticking under the bar, out of the flow (v277 r3)', () => {
     const f = createShell();
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
 
     const strip = el.querySelector('sb-scan-progress')!;
     expect(el.querySelectorAll('sb-scan-progress')).toHaveLength(1);
-    // In the sticky bar, so it shows on every route; the bar's last child,
-    // so it paints over its own siblings' edge rather than between them.
-    expect(strip.parentElement?.matches('header.topbar')).toBe(true);
-    expect(strip.nextElementSibling).toBeNull();
-    expect(el.querySelector('.workspace sb-scan-progress')).toBeNull();
-    // Absolute (its own :host), re-anchored under the bar's bottom edge: it
-    // never takes layout, so a scan every few minutes never shunts the page.
-    const css = SHELL_CSS;
-    expect(css.match(/^\.topbar > sb-scan-progress \{[^}]*\}/m)?.[0]).toContain('inset: 100% 0 auto 0;');
+    // After the last banner, so it cannot cover one; a child of .main, so it
+    // shows on every route and stays under the bar once the banners scroll off.
+    expect(strip.parentElement?.matches('.main')).toBe(true);
+    expect(strip.previousElementSibling?.tagName.toLowerCase()).toBe('sb-refresher-banner');
+    // Sticky and zero tall: it never takes layout, so a scan every few
+    // minutes never shunts the page.
+    const rule = ruleBody(SHELL_CSS, '.main > sb-scan-progress');
+    expect(rule).toContain('position: sticky;');
+    expect(rule).toContain('top: var(--topbar-h);');
+    expect(rule).toContain('height: 0;');
+    expect(rule).toContain('inset: auto;');
   });
 
   /* v195 §1.2: depth comes from surface steps and borders only. The ambient
@@ -360,10 +362,10 @@ describe('shell navigation', () => {
     expect(readFileSync(join(process.cwd(), 'src/app/shell/shell.html'), 'utf8')).not.toContain('data-route-enter');
   });
 
-  it('puts the route bar on the bottom edge with the scan strip under it, named for no transition (v277 correction 16)', () => {
+  it('puts the route bar on the bottom edge and the scan strip under the bar layer, named for no transition (v277 correction 16)', () => {
     const css = componentCss('app/shell/shell.ts');
     expect(ruleBody(css, '.topbar > .route-bar')).toContain('inset: auto 0 0;');
-    expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
+    expect(ruleBody(css, '.main > sb-scan-progress')).toContain('z-index: 14;');
     expect(css).not.toContain('view-transition-name');
     expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
   });
@@ -2014,8 +2016,8 @@ describe('the bar frame (v277 §3.1)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  const FIELD = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.palette-trigger', 'sb-profile-menu', 'sb-scan-progress'];
-  const ICON = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu', 'sb-scan-progress'];
+  const FIELD = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.palette-trigger', 'sb-profile-menu'];
+  const ICON = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu'];
   it.each<[Viewport, string[]]>([['xs', ICON.filter((selector) => !['sb-parent-link', 'sb-bar-indices'].includes(selector))], ['sm', ICON], ['md', FIELD], ['lg', FIELD], ['xl', FIELD]])(
     'orders the bar at %s', (viewport, order) => {
       const bar = render(viewport).querySelector('header.topbar')!;
