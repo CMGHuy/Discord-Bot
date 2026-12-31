@@ -14,32 +14,23 @@
   border-radius: 50%;
   line-height: 0;
 }
-.avatar {
-  position: relative;
-}
 .avatar img {
   border-radius: 50%;
   display: block;
+}
+/* Holds the lock to the 24px photo, not to the 44px touch box around it. */
+.photo {
   position: relative;
+  display: inline-flex;
 }
-/* The bot's live status: a still disc behind the photo, green while the
-   stream is live and the bot confirmed alive, red when it reported itself
-   offline. The avatar's title says which, and whether the market is closed
-   (v277 §2.6: colour and words carry the state). Idle draws nothing. */
-.halo {
+/* v277 correction 11: the phone viewer's read-only cue, on its own disc so it reads over any photo. */
+.lock {
   position: absolute;
-  inset: -2px;
+  right: calc(var(--space-6) * -1);
+  bottom: calc(var(--space-6) * -1);
   border-radius: 50%;
-  pointer-events: none;
-  opacity: 0;
-}
-.halo.up {
-  background: var(--pos);
-  opacity: 0.55;
-}
-.halo.down {
-  background: var(--neg);
-  opacity: 0.6;
+  background: var(--surface-overlay);
+  color: var(--text);
 }
 
 .menu {
@@ -57,6 +48,13 @@
   font-size: var(--text-chip);
   color: var(--text-secondary);
   padding: 0 var(--space-4);
+}
+.menu-read-only {
+  margin: 0;
+  padding: 0 var(--space-4);
+  color: var(--text);
+  font-size: var(--text-chip);
+  font-weight: 500;
 }
 /* justify-content/padding/font-size override the ghost variant's
    defaults (centred, roomy, table-sized) for a compact left-aligned

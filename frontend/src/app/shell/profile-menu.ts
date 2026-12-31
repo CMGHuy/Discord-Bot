@@ -9,7 +9,6 @@ import {
   signal,
 } from '@angular/core';
 
-import { ConnectionState } from '../stores/connection.store';
 import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { RowDensity } from '../ui/density.service';
@@ -49,8 +48,8 @@ const THEME_OPTIONS: SegmentOption[] = [
  *
  * Theme (specs v225, v277) sits under Density: Trading desk or Dark blue (Navy),
  * a per-browser choice the shell writes through `ThemeService`. Unlike
- * Density it changes every device, so it carries no note; on a phone it is
- * the only switch, because the bar button is tablet and desktop only.
+ * Density it changes every device, so it carries no note; it is the only
+ * switch in the frame (v277 §3.2); the palette has one too.
  */
 @Component({
   selector: 'sb-profile-menu',
@@ -72,21 +71,27 @@ const THEME_OPTIONS: SegmentOption[] = [
       [attr.aria-expanded]="open()"
       aria-haspopup="menu"
       [attr.aria-label]="label()"
-      [attr.title]="haloTitle()"
       (click)="toggle($event)"
     >
-      <span class="halo" [class]="halo()" aria-hidden="true"></span>
-      <img
-        src="bot-profile.png"
-        srcset="bot-profile.png 1x, bot-profile@2x.png 2x"
-        alt=""
-        width="24"
-        height="24"
-      />
+      <span class="photo">
+        <img
+          src="bot-profile.png"
+          srcset="bot-profile.png 1x, bot-profile@2x.png 2x"
+          alt=""
+          width="24"
+          height="24"
+        />
+        @if (readOnly()) {
+          <sb-icon class="lock" name="lock" title="Read-only" />
+        }
+      </span>
     </button>
 
     @if (open()) {
       <div class="menu elev-overlay" role="menu">
+        @if (readOnly()) {
+          <p class="menu-read-only">Read-only</p>
+        }
         <span class="who">{{ username() || 'Signed in' }}</span>
         <button sb-button variant="ghost" type="button" role="menuitem"
                 class="zoom"
@@ -126,22 +131,9 @@ const THEME_OPTIONS: SegmentOption[] = [
   styleUrl: './profile-menu.component.scss',
 })
 export class ProfileMenu {
-  readonly state = input<ConnectionState>('connecting');
-  /** Null until the bot has ever reported -- distinct from "offline". */
-  readonly botAlive = input<boolean | null>(null);
-  /** `false` = market closed: the halo stays green and its title says so. */
-  readonly marketActive = input<boolean | null>(null);
-
-  /** Red: the bot reported itself offline, whatever the stream says. Green:
-   *  stream live AND bot confirmed alive. Else none (never a false green). */
-  protected readonly halo = computed(() => {
-    const kind = this.botAlive() === false ? 'down'
-      : this.state() === 'live' && this.botAlive() === true ? 'up' : 'idle';
-    return this.marketActive() === false && kind === 'up' ? 'up resting' : kind;
-  });
-  protected readonly haloTitle = computed(() => ({
-    up: 'Bot is live', 'up resting': 'Bot is live (market closed)', down: 'Bot is offline', idle: 'Bot status unknown',
-  })[this.halo()]);
+  /** v277 §3.1: a viewer on a phone, where the bar has no room for the badge.
+   *  The lock says it on the avatar, the first menu line says it in words. */
+  readonly readOnly = input(false);
 
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 
@@ -175,7 +167,7 @@ export class ProfileMenu {
   protected readonly open = signal(false);
 
   protected readonly label = computed(() =>
-    this.open() ? 'Close account menu' : 'Account menu',
+    `${this.open() ? 'Close account menu' : 'Account menu'}${this.readOnly() ? ', read-only' : ''}`,
   );
 
   protected toggle(event: MouseEvent): void {

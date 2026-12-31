@@ -582,13 +582,6 @@ describe('live cues (v168 §3 #10)', () => {
     expect(code).not.toContain('--glow-ambient');
   });
 
-  it('draws a still halo behind the avatar, green when the bot is live and red when offline (v277 §2.6)', () => {
-    const profileCss = componentCss('app/shell/profile-menu.ts');
-    expect(profileCss).toMatch(/\.halo\.up\s*\{[^}]*var\(--pos\)/s);
-    expect(profileCss).toMatch(/\.halo\.down\s*\{[^}]*var\(--neg\)/s);
-    expect(profileCss).not.toMatch(/animation|\.resting/);
-  });
-
   it('sweeps the scan strip with an accent gradient, same keyframe and timing', () => {
     const css = componentCss('app/shell/scan-progress.ts');
     expect(css).toMatch(/\.fill\.sweeping\s*\{[^}]*background:\s*linear-gradient\(90deg, transparent, var\(--accent\)\);/s);
@@ -714,7 +707,9 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     const { el } = await mount();
     const cluster = el.querySelector('.status-cluster')!;
     expect(cluster.firstElementChild!.tagName.toLowerCase()).toBe('sb-read-only-badge');
-    expect(cluster.querySelector('sb-read-only-badge')!.textContent).toContain('Read-only · viewer1');
+    // jsdom is 1024px wide: words without the name; the hidden sentence names the account.
+    expect(cluster.querySelector('sb-read-only-badge [aria-hidden="true"]')!.textContent!.trim()).toBe('Read-only');
+    expect(cluster.querySelector('sb-read-only-badge .sr-only')!.textContent).toContain('signed in as viewer1');
     expect(cluster.querySelector('sb-status-button')).not.toBeNull();
   });
 
@@ -2004,5 +1999,35 @@ describe("the tape is the Dashboard's alone (v277 §3.1)", () => {
       fixture.detectChanges();
       expect(el.querySelectorAll('.main > .tape-strip > sb-tape')).toHaveLength(count);
     }
+  });
+});
+
+describe('the viewer in the bar (v277 §3.1)', () => {
+  function render(viewport: Viewport, role: 'admin' | 'viewer') {
+    TestBed.configureTestingModule({ providers: shellProviders() });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'viewer1', role });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector('header.topbar')!;
+  }
+  const words = (bar: Element) => bar.querySelector('sb-read-only-badge [aria-hidden="true"]')?.textContent!.trim() ?? null;
+  const lock = (bar: Element) => bar.querySelector('sb-profile-menu .avatar .lock');
+
+  it.each<[Viewport, string]>([['sm', 'Read-only'], ['md', 'Read-only'], ['lg', 'Read-only'], ['xl', 'Read-only · viewer1']])(
+    'reads the badge in words at %s, with no lock', (viewport, text) => {
+      const bar = render(viewport, 'viewer');
+      expect([words(bar), lock(bar)]).toEqual([text, null]);
+    });
+
+  it('swaps the badge for the lock on a phone', () => {
+    const bar = render('xs', 'viewer');
+    expect(bar.querySelector('sb-read-only-badge')).toBeNull();
+    expect(lock(bar)!.getAttribute('title')).toBe('Read-only');
+  });
+
+  it.each<Viewport>(['xs', 'sm', 'xl'])('shows the admin neither at %s', (viewport) => {
+    const bar = render(viewport, 'admin');
+    expect([words(bar), lock(bar)]).toEqual([null, null]);
   });
 });

@@ -171,6 +171,8 @@ export class Shell {
   protected readonly isPhone = this.viewport.isPhone;
   /** The search field from 1024px, its icon below (v277 §3.1). */
   protected readonly searchField = computed(() => !this.viewport.isNarrow());
+  /** The viewer badge adds the account name only where the bar has room for it (v277 §3.1). */
+  protected readonly badgeCompact = computed(() => this.viewport.viewport() !== 'xl');
 
   /** The More sheet's open state. The shell owns it: the tab bar asks, the
    *  sheet reports a close, and a wider window forgets it. */
