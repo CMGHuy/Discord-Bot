@@ -827,8 +827,11 @@ def _live_monitor_open(ticker, df, live_price=None):
 
 def _live_track_record(base_level: int) -> tuple:
     """`expand=False` (v79): ONE outcome per position, not one per scaled-out
-    leg -- see the call site in `_scan_one` and TradeLog.get_stats."""
-    stats = trade_log.get_stats(base_level, expand=False)
+    leg -- see the call site in `_scan_one` and TradeLog.get_stats.
+    v281: read for every scenario, so only this level's finished trades are fetched.
+    A narrower read, not a cache: a trade closed mid-scan counts at once."""
+    stats = trade_log.get_stats(base_level, trades=trade_log.settled_trades(base_level),
+                                expand=False)
     return (stats["win_rate"], stats["closed"])
 
 
