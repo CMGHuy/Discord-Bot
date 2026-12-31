@@ -49,9 +49,12 @@ export function exposureBars(dates: readonly string[], bars: readonly ExposureBa
     }
   `,
   styleUrl: './exposure-strip.component.scss',
+  host: { '[style.padding-left.px]': 'inset().left', '[style.padding-right.px]': 'inset().right' },
 })
 export class ExposureStrip {
   readonly dates = input.required<string[]>();
   readonly bars = input.required<ExposureBar[]>();
+  /** The px the chart above keeps for its axis, so a bar stays under its day. */
+  readonly inset = input<{ left: number; right: number }>({ left: 0, right: 0 });
   protected readonly rects = computed(() => exposureBars(this.dates(), this.bars()));
 }
