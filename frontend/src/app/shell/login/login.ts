@@ -14,6 +14,7 @@ import { SessionStore } from '../../stores/session.store';
 import { Button } from '../../ui/button';
 import { TextInput } from '../../ui/form-controls';
 import { Icon } from '../../ui/icon';
+import { Wordmark } from '../wordmark';
 
 /**
  * The login form, rendered *instead of* the shell.
@@ -27,7 +28,7 @@ import { Icon } from '../../ui/icon';
  */
 @Component({
   selector: 'sb-login',
-  imports: [Button, RouterLink, TextInput, Icon],
+  imports: [Button, RouterLink, TextInput, Icon, Wordmark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.html',
   styleUrl: './login.component.scss',
