@@ -36,7 +36,7 @@ import { ProfileMenu } from './profile-menu';
 import { RouteLoadingService } from '../routing/route-loading.service';
 import { RouteRefreshService } from '../routing/route-refresh.service';
 import { SessionStore } from '../stores/session.store';
-import { Breadcrumb } from './breadcrumb';
+import { ParentLink } from './parent-link';
 import { KillswitchChip } from './killswitch-chip';
 import { MoreSheet } from './more-sheet';
 import { TabBarEditor } from './tab-bar-editor';
@@ -85,8 +85,8 @@ import { VoiceNotifier } from '../voice/voice-notifier';
  * that could disagree; the design system moves them to the shell precisely
  * so a workspace cannot own a second copy. Do not add them to Dashboard.
  *
- * **No heading.** The top bar leads with `sb-breadcrumb`, a labelled list;
- * the page's one `<h1>` is `sb-page`'s (correction 9).
+ * **The parent link.** On a detail page the bar leads with `sb-parent-link`
+ * ("‹ Trades"), from 640px (v277 §3.1, correction 18).
  */
 /** The zoom steps the control offers, as root-font percentages. A closed
  *  set so a stored value can be validated against it. */
@@ -97,7 +97,7 @@ const ZOOM_DEFAULT = 100;
   selector: 'sb-shell',
   imports: [
     RouterOutlet, RouterLink, AlarmChip, ToastHost,
-    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
+    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, ParentLink, KillswitchChip, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
     LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill, IntradayPill,
   ],
@@ -122,7 +122,7 @@ export class Shell {
   protected readonly clock = inject(CLOCK);
 
   /** The rail's five work destinations and its foot (System), from the one
-   *  nav model the phone bar, More sheet, palette and breadcrumb read
+   *  nav model the phone bar, More sheet, palette and parent link read
    *  (v202 §1). The /ui gallery is not on it: a developer surface. */
   protected readonly railWork = computed(() => navEntriesFor(this.session.isAdmin()).filter((entry) => !entry.foot));
   protected readonly railFoot = computed(() => navEntriesFor(this.session.isAdmin()).filter((entry) => entry.foot));

@@ -34,7 +34,7 @@ const LIVE_PARTS = [
   'sb-regime-banner', 'sb-refresher-banner', 'sb-scan-progress', 'sb-load-bar', 'sb-command-palette',
   'sb-toast-host', 'sb-killswitch-chip', 'sb-alarm-chip', 'sb-voice-chip', 'sb-shock-pill',
   'sb-intraday-pill', 'sb-profile-menu', 'sb-read-only-badge', 'sb-phone-tab-bar', 'sb-more-sheet',
-  'sb-tab-bar-editor', 'sb-breadcrumb', 'sb-section-tabs', 'router-outlet', 'nav.rail', 'aside.live-column',
+  'sb-tab-bar-editor', 'sb-parent-link', 'sb-section-tabs', 'router-outlet', 'nav.rail', 'aside.live-column',
 ];
 
 let fixture: ComponentFixture<PublicCredit>;

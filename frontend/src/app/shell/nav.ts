@@ -24,7 +24,7 @@ export interface NavEntry {
 /**
  * The nav model -- v202 §1, v247, v274, v275. Nine destinations, with sub-pages as their
  * sections. One model for the rail, the phone tab bar and More sheet, the
- * command palette, the section tabs and the breadcrumb. The /ui gallery is
+ * command palette, the section tabs and the bar's parent link. The /ui gallery is
  * a developer surface, reachable by URL and the palette, never the rail.
  * Every consumer reads it through `navEntriesFor` (v207), which hides the
  * admin-only entries from a viewer.
@@ -178,18 +178,8 @@ export function phoneTabPathFor(url: string, tabs: readonly NavEntry[]): string 
   return sectionTab?.path ?? found.entry.path;
 }
 
-/** `Destination / Section` ('Insights / Research'), the destination alone on
- *  a single page ('Risk'), plus the detail segment a detail route supplies
- *  ('Trades / NVDA #812'). Empty off the nav. */
-export function breadcrumbFor(url: string, detail: string | null): string[] {
-  const found = navEntryFor(url);
-  if (!found) return [];
-  const crumbs = found.section ? [found.entry.label, found.section.label] : [found.entry.label];
-  return detail ? [...crumbs, detail] : crumbs;
-}
-
 /** A trade or plan's detail segment: 'NVDA #812'. Either half may be missing;
- *  both missing is '' (breadcrumbFor treats it as no detail). */
+ *  both missing is '' (setDetail stores it as none). */
 export function detailCrumb(ticker: string | null, id: string | number | null): string {
   const symbol = ticker?.trim() || null;
   const number = id === null || id === '' ? null : `#${id}`;

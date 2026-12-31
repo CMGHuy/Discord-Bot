@@ -21,6 +21,7 @@ import { EventStream } from '../api/event-stream';
 import { VoiceNotifier } from '../voice/voice-notifier';
 import { IntradayResponse, ScanEventProgress, TapeShock } from '../api/models';
 import { RouteLoadingService } from '../routing/route-loading.service';
+import { RouteTitleService } from '../routing/route-title.service';
 import { PreferencesStore } from '../stores/preferences.store';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { intradayStoreStub } from '../stores/intraday-trend.fixture';
@@ -124,7 +125,7 @@ function memoryTabBarStorage(map = new Map<string, string>()): TabBarStorage {
 }
 
 /** The providers every v195 shell describe uses: the same fakes as the
- *  `shell navigation` block, with a route table the breadcrumb can read. */
+ *  `shell navigation` block, with a route table the parent link can read. */
 function shellProviders(routes: Routes = []) {
   return [
     provideZonelessChangeDetection(),
@@ -343,10 +344,11 @@ describe('shell navigation', () => {
     expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
     expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
   });
-  it('lets the palette trigger give way before the breadcrumb: the crumb was ellipsised 10px at 1024 (v253 audit)', () => {
+  it('lets the palette trigger give way while the parent link keeps its width (v277 §3.1)', () => {
     const css = componentCss('app/shell/shell.ts');
     expect(ruleBody(css, '.palette-trigger')).toMatch(/flex: 0 20 260px/);
-    expect(ruleBody(css, '.topbar-lead')).toContain('flex: 0 1 auto');
+    expect(css).not.toContain('.topbar-lead');
+    expect(ruleBody(componentCss('app/shell/parent-link.ts'), ':host')).toContain('flex: none;');
   });
   it('tightens the top bar gaps below 1440 so the crumb and the search words are not ellipsised (v253 audit)', () => {
     const css = componentCss('app/shell/shell.ts').replace(/\s+/g, ' ');
@@ -450,7 +452,7 @@ describe('shell navigation', () => {
   it('drops the tape on a phone before it lets the bar overflow', () => {
     const css = SHELL_CSS;
     // v95 A2's declared breakpoint. The subtitle it used to drop at 1023px
-    // has left the bar (v195: the breadcrumb leads, sb-page carries the title).
+    // has left the bar (v277: the bar leads with the parent link).
     expect(css).toMatch(/max-width:\s*639px[\s\S]*\.tape-strip[\s\S]*display:\s*none/);
     expect(css).not.toContain('.page-subtitle');
   });
@@ -967,26 +969,42 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
 
 describe('shell top bar (v195 Phase 3, correction 9)', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: shellProviders([{ path: 'trades', component: Blank }]) });
+    TestBed.configureTestingModule({
+      providers: shellProviders([{ path: 'trades', component: Blank }, { path: 'trades/:id', component: Blank }]),
+    });
   });
 
-  it('leads the bar with the wordmark, the divider and the breadcrumb, and renders no heading of its own', async () => {
+  async function barAt(url: string): Promise<HTMLElement> {
     const fixture = createShell();
     fixture.detectChanges();
-    await TestBed.inject(Router).navigateByUrl('/trades');
+    await TestBed.inject(Router).navigateByUrl(url);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('leads the bar with the wordmark, the divider and the parent link, empty on a list page (v277 §3.1)', async () => {
+    const el = await barAt('/trades');
     const bar = el.querySelector('header.topbar')!;
-    // v203 Moved: the wordmark leads the bar; the breadcrumb follows the divider.
-    ['a.brand', 'span.topbar-divider', 'sb-breadcrumb.topbar-lead'].forEach((selector, index) =>
+    ['a.brand', 'span.topbar-divider', 'sb-parent-link'].forEach((selector, index) =>
       expect(bar.children[index].matches(selector), selector).toBe(true));
-    const crumbs = [...bar.querySelectorAll('nav[aria-label="Breadcrumb"] li')]
-      .map((li) => li.textContent!.replace('/', '').trim());
-    expect(crumbs).toEqual(['Trades']);
-    expect(el.querySelectorAll('h1')).toHaveLength(0);
+    expect(bar.querySelector('sb-parent-link a')).toBeNull();
+    expect(el.querySelector('sb-breadcrumb, nav[aria-label="Breadcrumb"]')).toBeNull();
     expect(el.querySelector('.page-title, .page-subtitle')).toBeNull();
+  });
+
+  it('links a detail page back to its list from the bar (v277 correction 18)', async () => {
+    const fixture = createShell();
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/trades/812');
+    TestBed.inject(RouteTitleService).setDetail('NVDA #812');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const back = (fixture.nativeElement as HTMLElement).querySelector('header.topbar sb-parent-link a.parent-link')!;
+    expect(back.textContent!.trim()).toBe('‹ Trades');
+    expect(back.getAttribute('href')).toBe('/trades');
   });
 
   it('sizes the rail and the bar from two shell tokens, with no animated width', () => {
@@ -1314,7 +1332,7 @@ describe('shell on a phone (v195 Phase 3)', () => {
     const brand = bar.querySelector('a.brand')!;
     expect(brand.firstElementChild!.matches('sb-icon')).toBe(true);
     expect(brand.querySelectorAll('.word span')).toHaveLength(2);
-    expect(bar.querySelector('sb-breadcrumb, span.topbar-divider, button.palette-trigger')).toBeNull();
+    expect(bar.querySelector('sb-parent-link, span.topbar-divider, button.palette-trigger')).toBeNull();
     expect(bar.querySelector('button.theme-toggle')).toBeNull();
     const search = bar.querySelector('button.search-trigger')!;
     expect(search.getAttribute('aria-label')).toBe('Search or jump to a page');
@@ -1825,9 +1843,9 @@ describe('shell top bar (v203, spec v202 §3)', () => {
     return f.nativeElement as HTMLElement;
   }
 
-  it('orders the bar: wordmark, divider, breadcrumb, cluster, search, theme, avatar', () => {
+  it('orders the bar: wordmark, divider, parent link, cluster, search, theme, avatar', () => {
     const bar = render().querySelector('header.topbar')!;
-    const order = ['a.brand', 'span.topbar-divider', 'sb-breadcrumb.topbar-lead', 'div.status-cluster',
+    const order = ['a.brand', 'span.topbar-divider', 'sb-parent-link', 'div.status-cluster',
       'button.palette-trigger', 'button.theme-toggle', 'sb-hint', 'sb-profile-menu', 'sb-scan-progress'];
     expect(bar.children).toHaveLength(order.length);
     order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));

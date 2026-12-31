@@ -123,7 +123,7 @@
   min-width: 0; /* let wide tables scroll instead of stretching the grid */
 }
 
-/* Every child centres on the bar. Sticky at every width, so the breadcrumb
+/* Every child centres on the bar. Sticky at every width, so the parent link
    (and, from V195-17, the killswitch and freshness chips) stays in view
    while a long page scrolls. */
 .topbar {
@@ -143,11 +143,6 @@
    bar itself rises over the toasts (16) while it is open, under sheets (30). */
 .topbar:has(> sb-profile-menu.menu-open) {
   z-index: 17;
-}
-
-.topbar-lead {
-  flex: 0 1 auto;
-  min-width: 0;
 }
 
 /* v247 (spec v240 §5, D8): the two-tone "Bomeo Capital" wordmark leads the
@@ -178,7 +173,7 @@
   font-weight: 500;
 }
 
-/* A hairline between the wordmark and the breadcrumb. */
+/* A hairline between the wordmark and the parent link. */
 .topbar-divider {
   flex: none;
   width: 1px;
@@ -190,7 +185,7 @@
    follows the cluster at the bar's right edge (spec v202 §3): the cluster's
    auto left margin takes the free space. */
 .palette-trigger {
-  /* Shrinks 20x faster than the breadcrumb, so the crumb is never ellipsised for the search field (v253 audit). */
+  /* Shrinks 20x faster than the bar's title (v253 audit; v277 §3.1). */
   flex: 0 20 260px;
   min-width: 0;
   justify-content: flex-start;
@@ -360,9 +355,9 @@
   }
 }
 
-/* Between 1024 and 1439 the bar holds the wordmark, crumb, status cluster,
+/* Between 1024 and 1439 the bar holds the wordmark, title, status cluster,
    search field and the two buttons with no slack: tighter gaps (24px back) keep
-   the crumb and the search words whole instead of ellipsised (v253 audit). */
+   the title and the search words whole instead of ellipsised (v253 audit). */
 @include below-wide {
   .topbar {
     gap: var(--space-10);
@@ -370,7 +365,7 @@
 }
 
 /* v203: below 1024px the bar also holds the wordmark, so the trigger shrinks
-   to its magnifier and the breadcrumb keeps its room. The words stay in the
+   to its magnifier and the parent link keeps its room. The words stay in the
    accessible name (visually hidden, never display:none). */
 @include tablet-down {
   .palette-trigger {
@@ -388,7 +383,7 @@
 
 /* Everything here is a removal: the bar never wraps to a second row, which
    would change the height of every page's content area. On a phone the bar
-   drops the breadcrumb and the divider (the wordmark leads, spec v202 §3),
+   drops the parent link and the divider (the wordmark leads, spec v202 §3),
    and the rail gives way to the bottom tab bar. */
 @include phone {
   /* The phone frame: no rail and no rail column; the page leaves room under

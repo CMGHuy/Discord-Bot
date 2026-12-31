@@ -99,6 +99,8 @@ describe('v179: controls that keep their look and take .sb-hit', () => {
     // v203: the top bar's wordmark link and its alarm chip keep their size and pad with .sb-hit.
     ['src/app/shell/shell.html', /<a class="brand sb-hit" routerLink="\/dashboard"/],
     ['src/app/shell/alarm-chip.ts', /<button type="button" class="alarm-chip sb-hit"/],
+    // v277 §3.1: the bar's parent link keeps its size and pads with .sb-hit.
+    ['src/app/shell/parent-link.ts', /<a class="parent-link sb-hit"/],
     // Tooltip-only chart marks and the Versions timeline (v179 audit): thin by data, padded by .sb-hit.
     ['src/app/ui/bar-list.ts', /<li class="sb-hit" tabindex="0"/],
     ['src/app/ui/histogram.ts', /<li class="sb-hit" tabindex="0"/],

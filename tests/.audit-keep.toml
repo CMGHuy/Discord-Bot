@@ -1007,7 +1007,6 @@
 "frontend/src/app/workspaces/analytics/tabs/partials.spec.ts::partials.ts breakpoints > uses only declared breakpoint values in width queries" = "contract: same shape, different behaviour"
 "frontend/src/app/workspaces/analytics/tabs/pipeline.spec.ts::pipeline.ts breakpoints > uses only declared breakpoint values in width queries" = "contract: same shape, different behaviour"
 "frontend/src/app/workspaces/dashboard/dashboard.spec.ts::Dashboard panel order > no longer carries an undeclared breakpoint" = "contract: same shape, different behaviour"
-"frontend/src/app/shell/breadcrumb.spec.ts::Breadcrumb (sb-breadcrumb) > keeps only the current crumb below 1024px (v203: moved from 640px)" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/button.spec.ts::v80 D4: the button restyle > has no chip or segment variant left in the stylesheet" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/pagination.spec.ts::PaginationComponent narrow layout (v167) > gives phone and tablet prev/next a 44px target" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/pnl-cell.spec.ts::PnlCell (v80 cell contract) > keeps both figures on one line" = "contract: same shape, different behaviour"

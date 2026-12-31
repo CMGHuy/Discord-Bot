@@ -59,8 +59,7 @@
            leads the bar on every device: Bomeo in the text colour, Capital in
            the accent. &ngsp; is the space Angular keeps between the two
            spans. On a phone the diamond sits before it (the rail that carries
-           it elsewhere is hidden there). A link, never a heading: the page's
-           one <h1> belongs to sb-page (correction 9). -->
+           it elsewhere is hidden there). A link, never a heading. -->
       <a class="brand sb-hit" routerLink="/dashboard" aria-label="Bomeo Capital — go to the Dashboard">
         @if (isPhone()) {
           <sb-icon name="brand" title="" />
@@ -69,7 +68,9 @@
       </a>
       @if (!isPhone()) {
         <span class="topbar-divider" aria-hidden="true"></span>
-        <sb-breadcrumb class="topbar-lead" />
+        <!-- v277 §3.1, correction 18: the way back from a detail page, from
+             640px; empty on a list page. -->
+        <sb-parent-link />
       }
       <!-- v203 (spec v202 D5): only the killswitch chip stays, plus the alarm
            chip while the bot is down, the stream is down or data is stale.
