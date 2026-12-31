@@ -84,12 +84,15 @@ function matchOption(options: readonly SelectOption[], query: string, from: numb
   host: { '[class.in-field]': 'inField' },
   template: `
     @if (listbox()) {
-      <label class="field" (click)="onLabelClick($event)">
+      <!-- Pointer convenience only: a press on the caption focuses the trigger, which a keyboard reaches by Tab. -->
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+      <label class="field" [for]="triggerId" (click)="onLabelClick($event)">
         @if (visibleLabel(); as text) {
           <span class="sb-label">{{ text }}</span>
         }
         <button
           #trigger
+          [id]="triggerId"
           type="button"
           class="select-trigger"
           role="combobox"
@@ -117,6 +120,9 @@ function matchOption(options: readonly SelectOption[], query: string, from: numb
         (dismissed)="onDismissed($event)"
       >
         @for (option of choices(); track option.value; let i = $index) {
+          <!-- Options never take focus (WAI-ARIA combobox): the trigger keeps it, names the active
+               option by aria-activedescendant, and Enter or Space chooses it (onListKey). -->
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
           <li
             class="select-option"
             role="option"
@@ -181,6 +187,7 @@ export class Select {
    *  pointer. Every set notifies, so returning to the same option scrolls again. */
   private readonly scrollTarget = signal(-1, { equal: () => false });
   protected readonly listId = `sb-select-list-${nextControlId++}`;
+  protected readonly triggerId = `${this.listId}-trigger`;
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
 
   /** What the list offers: the placeholder first (value ''), as the native select does. */

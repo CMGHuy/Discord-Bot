@@ -432,6 +432,14 @@ describe('sb-select listbox mode (v277 §2.2)', () => {
     expect(el().querySelector('#horizon')!.classList).toContain('in-field');
   });
 
+  it('ties each visible label to its own trigger by for and id', () => {
+    mount(true);
+    const label = el().querySelector<HTMLLabelElement>('#strategy label')!;
+    expect(trigger().id).not.toBe('');
+    expect(label.htmlFor).toBe(trigger().id);
+    expect(trigger('horizon').id).not.toBe(trigger().id);
+  });
+
   it('opens on a click with the selected option active and marked selected', () => {
     mount(true);
     fixture.componentInstance.value.set('macd');
