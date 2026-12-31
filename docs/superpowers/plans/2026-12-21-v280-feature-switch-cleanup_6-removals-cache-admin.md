@@ -1045,7 +1045,7 @@ delete the request-time branches.
   only the `"ADMIN_REFRESHER"` entry with `"MARKETDATA_LAYER"`.
 - Produces: `admin_refresh.refresher_on() -> bool` is `config.MARKETDATA_LAYER == "on"`; no caller changes.
   `tests/admin/conftest.py::_pin_admin_refresher_off` keeps its name and pins `MARKETDATA_LAYER` to `"off"`
-  (`tests/admin_perf/conftest.py` imports it; V280-35 deletes it).
+  (`tests/admin_perf/conftest.py` imports it; V280-35b deletes it).
 
 - [ ] **Step 1: Eligibility gate**
 

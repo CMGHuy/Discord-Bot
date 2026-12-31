@@ -335,7 +335,7 @@ Expected: the commit is listed. The second command hits four lines of `config.py
 help of `MARKETDATA_ASYNC`) and `time_admin_routes.py`. Another reader: stop, `BLOCKED`. The three parity runs are green.
 
 **The third command must print nothing.** `test_file_producer_parity.py::same_currency` asserted
-`config.MARKETDATA_LAYER == "off"` after V280-27. That cannot be true once V280-35 has taken the pin out of
+`config.MARKETDATA_LAYER == "off"` after V280-27. That cannot be true once V280-35b has taken the pin out of
 `golden_book.py`, and it raises once the setting is gone. A parity test is not edited here, so if the line is still there,
 stop and return `BLOCKED` with it.
 

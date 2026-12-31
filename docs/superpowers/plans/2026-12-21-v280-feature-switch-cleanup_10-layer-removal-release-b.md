@@ -31,9 +31,9 @@ Rules for every task here:
   `git status --short` shows no golden and no parity test of v280.
 - **Code is quoted as of 2026-12-31.** v281, V262-26/26b and parts 1 to 9 land first, so find every anchor by its text.
   When a quoted line differs only by one of their edits, keep their text and take out the switch.
-- **The suite already runs `on`.** V280-34 set the root pin to `"on"` and V280-35 took the admin's layer pins out. A
+- **The suite already runs `on`.** V280-34b set the root pin to `"on"` and V280-35b took the admin's layer pins out. A
   test that still sets `"off"` or `"count"` does so to test a branch these tasks delete. Pins to `"on"` are harmless and
-  stay until V280-40. A test listed here that V280-34 or V280-35 already changed or deleted is done: go on.
+  stay until V280-40. A test listed here that V280-34b, V280-35 or V280-35b already changed or deleted is done: go on.
 - **Neighbours.** v272, v277 and v279 may have merged in between and touch the same admin files. Start V280-38, 38b, 39
   and 39b with the re-check in their Step 1; never edit another worktree.
 - **Production's `.env` keeps the key.** No task edits it. The loader ignores a key that is not in the schema (V280-2),
@@ -57,10 +57,10 @@ Rules for every task here:
 **Files:**
 - Modify: `swingbot/core/market/events.py`, `swingbot/core/planning/plan_manager.py` (`_legacy_price_batch`, `monitor_quotes`, `_monitor_quotes_bounded`, `_price_batch_fn`)
 - Modify: `swingbot/core/scanning/execution_embeds.py` (`_ticket_earnings`), `swingbot/commands/scanning/loops.py` (`_live_price_batch`, `_legacy_live_price_batch`, `tape_feed`, imports)
-- Modify: `tests/market/test_events_shared_cache.py`, `tests/market/test_swallowed_tags_oh14.py`, `tests/planning/test_monitor_batch_status.py`, `tests/planning/test_plan_manager_shared_quote.py`, `tests/planning/test_monitor_quotes_async.py`, `tests/commands/test_trade_monitor_shared_quote.py`, `tests/commands/test_trade_monitor_liveness.py`, `tests/commands/test_equity_recorder.py`, `tests/commands/test_trade_monitor_task.py`, `tests/scanning/test_log_levels_v111.py`, `tests/commands/test_tape_feed_loop.py`, `tests/presentation/test_order_line.py`
+- Modify: `tests/market/test_events.py`, `tests/market/test_events_shared_cache.py`, `tests/market/test_swallowed_tags_oh14.py`, `tests/planning/test_monitor_batch_status.py`, `tests/planning/test_plan_manager_shared_quote.py`, `tests/planning/test_monitor_quotes_async.py`, `tests/commands/test_trade_monitor_shared_quote.py`, `tests/commands/test_trade_monitor_liveness.py`, `tests/commands/test_equity_recorder.py`, `tests/commands/test_trade_monitor_task.py`, `tests/scanning/test_log_levels_v111.py`, `tests/commands/test_tape_feed_loop.py`, `tests/presentation/test_order_line.py`
 
 **Interfaces:**
-- Consumes (V280-34): root pin `"on"`, `tests/marketdata_passthrough.py::install(monkeypatch) -> None`, marker
+- Consumes (V280-34b): root pin `"on"`. Consumes (V280-34): `tests/marketdata_passthrough.py::install(monkeypatch) -> None`, marker
   `real_marketdata_layer`. Consumes (V280-12b): `tests/commands/test_stream_tape_parity.py` and its golden.
 - Produces: `events._count_legacy`, `plan_manager._legacy_price_batch` and `loops._legacy_live_price_batch` are gone.
   `plan_manager.monitor_quotes(tickers) -> dict[str, QuoteDetail]` keeps its signature. No file under
@@ -88,8 +88,8 @@ The gate is open when all of these hold:
 3. V262-26b's commit is listed **and has been live for 14 days**. Its release is the first line of
    `git log --reverse --format="%h %cs %s" --grep="^release(bot)" <commit>..main`; the deploy time is in the read-back's
    deploy list. V262-26b deletes the scan's sync Alpaca branches, the last large change to the layer's callers.
-4. The marker is in `pytest.ini` (V280-34) and V280-35's commit is on `main`
-   (`git log --oneline --grep="V280-35"`).
+4. The marker is in `pytest.ini` (V280-34) and V280-35b's commit is on `main`
+   (`git log --oneline --grep="V280-35b"`).
 5. The newest commit of the loop above that is not a `(v280)` commit has been live for 14 days, by the same lookup.
 
 Earliest expected: second half of January 2027. Closed: write the one line for V280-36 to V280-40, commit it, go to
@@ -123,6 +123,9 @@ def test_a_failed_warm_up_counts_once(monkeypatch):
     events.warm_earnings_cache_background(["AAPL", "MSFT"]).join(5)
     assert sw.snapshot()["earnings.warmup_thread"]["count"] == 1
 ```
+
+`tests/market/test_events.py`: delete `test_get_earnings_datetimes_is_cached` and
+`test_a_second_call_within_the_ttl_does_not_refetch`, pinned to `"off"` by V280-34b: the layer's window does this now.
 
 `tests/market/test_events_shared_cache.py`: delete `test_off_mode_is_the_legacy_path` and
 `test_count_mode_counts_each_legacy_fetch`; `counters` leaves the import. Add
@@ -347,7 +350,7 @@ already rewrote it, the grep is empty and `fetch.py` is not in this commit.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add swingbot/core/market/events.py swingbot/core/planning/plan_manager.py swingbot/core/scanning/execution_embeds.py swingbot/core/scanning/fetch.py swingbot/commands/scanning/loops.py tests/market/test_events_shared_cache.py tests/market/test_swallowed_tags_oh14.py tests/planning/test_monitor_batch_status.py tests/planning/test_plan_manager_shared_quote.py tests/planning/test_monitor_quotes_async.py tests/commands/test_trade_monitor_shared_quote.py tests/commands/test_trade_monitor_liveness.py tests/commands/test_equity_recorder.py tests/commands/test_trade_monitor_task.py tests/commands/test_tape_feed_loop.py tests/scanning/test_log_levels_v111.py tests/presentation/test_order_line.py
+git add swingbot/core/market/events.py swingbot/core/planning/plan_manager.py swingbot/core/scanning/execution_embeds.py swingbot/core/scanning/fetch.py swingbot/commands/scanning/loops.py tests/market/test_events.py tests/market/test_events_shared_cache.py tests/market/test_swallowed_tags_oh14.py tests/planning/test_monitor_batch_status.py tests/planning/test_plan_manager_shared_quote.py tests/planning/test_monitor_quotes_async.py tests/commands/test_trade_monitor_shared_quote.py tests/commands/test_trade_monitor_liveness.py tests/commands/test_equity_recorder.py tests/commands/test_trade_monitor_task.py tests/commands/test_tape_feed_loop.py tests/scanning/test_log_levels_v111.py tests/presentation/test_order_line.py
 git -c user.email=caominhgiahuy@gmail.com commit -m "refactor(v280): the monitor, earnings and tape loop always use the market-data layer (V280-36)"
 ```
 
@@ -608,7 +611,7 @@ git -c user.email=caominhgiahuy@gmail.com commit -m "refactor(v280): the market-
 
 **Files:**
 - Modify: `swingbot/core/marketdata/data.py`
-- Modify: `tests/marketdata/test_quote_layer.py`, `tests/marketdata/test_price_batch_sources.py`, `tests/marketdata/test_price_batch_quote_times.py`, `tests/marketdata/test_metadata_layer.py`, `tests/marketdata/test_info_fields_layer.py`, `tests/marketdata/test_ticker_meta_cache_persist.py`, `tests/marketdata/test_data.py`, `tests/admin_snapshots/test_time_admin_routes.py`
+- Modify: `tests/marketdata/test_quote_layer.py`, `tests/marketdata/test_price_batch_sources.py`, `tests/marketdata/test_price_batch_quote_times.py`, `tests/marketdata/test_metadata_layer.py`, `tests/marketdata/test_info_fields_layer.py`, `tests/marketdata/test_ticker_meta_cache_persist.py`, `tests/marketdata/test_data.py`, `tests/marketdata/test_current_price_staleness.py`, `tests/admin_snapshots/test_time_admin_routes.py`
 - Modify: `tests/.audit-keep.toml`, `docs/superpowers/results/2026-12-07-v268-protected-inventory.json`
 
 **Interfaces:**
@@ -693,7 +696,8 @@ def test_currency_lookup_moves_past_failures_and_stops_at_the_first_answer(
 
 `tests/marketdata/test_data.py`: in the ZZFB1 test, `Move past the display-cache TTL but remain` becomes `Move on a
 little but remain` and the expression becomes `data_mod.time.monotonic() + 16`. Delete
-`test_get_current_price_batch_reuses_a_short_lived_display_quote` (the layer's window does this now;
+`test_get_current_price_batch_reuses_a_short_lived_display_quote`, `test_fresh_only_single_price_uses_a_fresh_display_cache`
+and `test_current_price_staleness.py::test_a_fresh_cached_price_is_served_to_both` (the layer's window does this now;
 `test_shared_layer.py` pins it).
 
 Run: `python scripts/dev/testrun.py file tests/marketdata/test_quote_layer.py`
@@ -817,7 +821,7 @@ git -c user.email=caominhgiahuy@gmail.com commit -m "refactor(v280): prices, nam
 - Modify: `tests/analytics/test_benchmark_response.py`, `tests/analytics/test_benchmark_view.py`, `tests/admin/test_api_v1_tape.py`, `tests/admin/test_api_v1_tape_shock.py`, `tests/admin_market/test_market_updates.py`, `tests/admin_market/test_page_loads_never_fetch.py`, `tests/admin_perf/test_calendar_day_conditional_audit.py`, `tests/marketdata/test_fx_persisted.py`, `tests/test_config_v171_keys.py`, `tests/test_config_v280_keys.py`
 
 **Interfaces:**
-- Consumes (V280-35): fixture `market_door(prices, frames) -> None`; no admin test pins the layer.
+- Consumes (V280-35): fixture `market_door(prices, frames) -> None`. Consumes (V280-35b): no admin fixture pins the layer.
 - Produces: `market._tape_quotes(symbols) -> tuple[dict, dict, dict]` is the door read; `tape_cache` is gone.
   `benchmark_view.benchmarks_status(bars) -> tuple[str, date | None]`; `BenchmarkInputs` has no `refresher_on` field.
   `TAPE_STALE_FALLBACK_S` is no setting any more and joins `tests/test_config_v280_keys.py::REMOVED`.
@@ -829,7 +833,7 @@ Two files are outside the index's ledger row: `core/analytics/benchmark_view.py`
 
 ```bash
 git log --oneline --grep="V280-37b"
-git log --oneline --grep="V280-35"
+git log --oneline --grep="V280-35b"
 grep -c "_pin_admin_refresher_off" tests/admin/conftest.py
 git log --oneline --grep="(v272)\|(v277)\|(v279)\|V272-\|V277-\|V279-" -- swingbot/admin swingbot/core/analytics | head
 git grep -nE "refresher_on|layer_on|TAPE_STALE_FALLBACK_S|tape_cache" -- swingbot frontend/src scripts
@@ -907,7 +911,7 @@ def test_the_money_wrapper_never_fetches(monkeypatch):
 `shared` or test its flag (from `test_shared_tape_rows_carry_the_proxy_label_and_age` to
 `test_flag_off_rows_carry_the_default_proxy_fields`), `test_the_self_fetch_runs_once_at_admin_page` and
 `test_concurrent_tape_requests_share_one_download`: they test the single-flight cache and the self-fetch. In the
-autouse fixture here and in `test_api_v1_tape_shock.py` the two `tape_cache` lines go. V280-35 may have done part of
+autouse fixture here and in `test_api_v1_tape_shock.py` the two `tape_cache` lines go. V280-35b has done part of
 this. The remaining tape tests seed prices with `market_door`; one that still patches
 `data.get_current_price_batch` to give the tape a price did so for the deleted branch:
 
@@ -1099,8 +1103,8 @@ def computed_risk(monkeypatch):
 
 `tests/admin/test_api_v1_risk.py` and `tests/admin/test_risk_of_loss_api.py`: the autouse fixture `fresh_risk_cache`
 takes `computed_risk` as an argument. `tests/live_api/conftest.py`: its `fresh_risk_cache` does the same after
-`from tests.admin.conftest import computed_risk  # noqa: F401`. Any line of these three files that patches
-`admin_refresh.refresher_on` to False goes.
+`from tests.admin.conftest import computed_risk  # noqa: F401`. In these three files the patches of
+`admin_refresh.refresher_on` and of `freshness.layer_on` go (V280-35 and V280-35b), with a `monkeypatch` left unused.
 
 - [ ] **Step 3: Convert `tests/admin/test_api_v1_risk.py`**
 
@@ -1178,7 +1182,7 @@ with `expected` holding today's `from_snapshot` column, and the docstring's seco
   the call is `risk_payload._distribution_metrics([{"ticker": "AAPL"}], "QQQ", "2026-11-02T23:30:00+00:00", no_bars)`
   with `from swingbot.core.analytics import risk_payload, risk_read_model`.
 - `tests/admin_snapshots/test_risk_payload.py`: delete `test_compat_names_still_answer_from_risk_py`.
-- `tests/admin_snapshots/test_risk_route.py`: `heavy_forbidden` keeps its first two entries. Delete
+- `tests/admin_snapshots/test_risk_route.py`: `heavy_forbidden` keeps its first two entries. Delete `_request_path`,
   `test_risk_off_runs_todays_code_and_adds_the_meta_keys`,
   `test_risk_off_all_account_currency_book_dates_market_meta_by_its_bars` and
   `test_risk_off_fx_inputs_failure_is_swallowed`. `test_snapshot_body_matches_the_off_body_and_the_golden` becomes
@@ -1193,21 +1197,10 @@ with `expected` holding today's `from_snapshot` column, and the docstring's seco
   `test_layer_off_keeps_todays_prefetch_path`. `tests/admin_market/test_trades_market.py` pins price, age and
   never-fetch for the kept path; delete `test_refresher_off_keeps_the_now_stamp` there.
 - `tests/admin/test_api_quote_fields.py`: the `refresher_on` patch in `door` goes. The `refresher_on` fixtures of
-  `tests/admin_perf/test_trades_conditional_audit.py` keep only the `.env` reload line.
-- `tests/admin/test_api_v1_trades.py`, fixture `priced`: `prefetch_prices` and `get_current_price_detail` no longer feed
-  the rows. Unless V280-35 already moved it, it becomes
-
-```python
-@pytest.fixture
-def priced(market_door):
-    """Pin the live price the door serves for AAPL."""
-    def _at(value, *, stale=False):
-        market_door({} if value is None else {"AAPL": value}, {})
-    return _at
-```
-
-  A test that calls `priced(…, stale=True)` asserted on `current_price_stale`, which the door never sets: delete that
-  test, with the `stale` argument.
+  `tests/admin_perf/test_trades_conditional_audit.py` keep only the `.env` reload line; delete
+  `test_closed_only_query_needs_the_refresher` there: the condition goes in Step 6.
+- `tests/admin/test_api_v1_trades.py`: nothing to do. V280-35b's fixture `priced` already seeds the door, for every ticker
+  the file uses.
 - `tests/admin_perf/conftest.py`: the `data.prefetch_prices` and `data.get_current_price_detail` patches go (dead for
   Trades; the `dash` pair goes in V280-39). `test_memo_isolation.py`, docstring: `_attach_layer_prices, ` goes.
 
@@ -1334,7 +1327,7 @@ A product hit outside the six modules above belongs to a neighbour: cut it by th
 
 Dashboard: a price comes from the door. In `test_api_v1_dashboard.py` each pair of `dash.prefetch_prices` /
 `dash.get_current_price` patches becomes `market_door(prices, {})`, and in the last one
-`market_door({"AAA": 110.0, "BBB": 110.0, "CCC": 110.0}, {})` (V280-35 may have done it). In
+`market_door({"AAA": 110.0, "BBB": 110.0, "CCC": 110.0}, {})` (V280-35b has done it). In
 `tests/admin_perf/conftest.py` the two `dash` patches go. In the two `tests/scanning/` files the patch becomes
 `monkeypatch.setattr(dashboard, "_open_trade_market", lambda trades: ({}, {}))`; `test_long_gap_sizing_parity.py` is a
 sizing test of v181, not one of v280's parity tests. Delete
@@ -1350,7 +1343,7 @@ Snapshot reader: `test_badge_decay_surface.py` and `test_registry_data_source.py
 `test_only_the_kill_switch_reader_names_refresh_snapshot_in_the_admin_package` becomes
 `test_no_admin_module_names_refresh_snapshot`, ending in `assert hits == {}`.
 
-Watchlist: `test_watchlist_rows.py` gets this fixture instead of the old `bars`, and an `overlay` for the live price:
+Watchlist: V280-35b gave `test_watchlist_rows.py` these two fixtures. Its third, `request_overlay`, goes:
 
 ```python
 @pytest.fixture
