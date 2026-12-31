@@ -17,9 +17,11 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { TradesStore } from '../../stores/trades.store';
 import { CLOCK } from '../../ui/clock';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { ViewportService } from '../../ui/breakpoints';
 import { DataTable } from '../../ui/data-table/data-table';
 import { SelectionModel } from '../../ui/selection';
 import { componentCss } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { TRADE_EVENT_DEBOUNCE_MS } from '../../stores/trade-events';
 import { PositionsTable, POSITION_TABS } from './positions-table';
 import { tradeColumns } from '../trades/trades.columns';
@@ -119,6 +121,15 @@ describe('positions table', () => {
     const f = mount(cued);
     expect(f.componentInstance.cueFor(trade({ current_price: 97 }))?.kind).toBe('near');
   });
+
+  it.each([['table row', 'lg', 'tbody tr.row'], ['phone card', 'xs', 'li.compact-row']] as const)(
+    'labels a price beyond the stop "Past stop" on the %s', (_name, width, selector) => {
+      TestBed.overrideProvider(ViewportService, { useValue: viewportStub(width) });
+      const f = mount({ columns: [{ key: 'ticker', header: 'Ticker', compact: 'line1' }], visibleFor: () => ['ticker'] });
+      const row = answer(f, [trade({ current_price: 95 })]).querySelector(selector)!;
+      expect(row.classList).toContain('att-near');
+      expect(row.querySelector('.att-chip')!.textContent).toBe('Past stop');
+    });
 
   /** Clicks the tab strip button for `id`, by its fixed POSITION_TABS index --
    *  the rendered label carries a live count too, so an id lookup is more

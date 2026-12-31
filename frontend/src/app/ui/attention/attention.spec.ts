@@ -105,6 +105,16 @@ describe('nearStopCue (spec §2.1: within 0.25R of the working stop, inclusive)'
     expect([near({ ...SHORT, current_price: 103 }) !== null, near({ ...SHORT, current_price: 102.9 })]).toEqual([true, null]);
   });
 
+  it('reads "Past stop" once the price is beyond the stop, for both sides, and "Near stop" exactly at it', () => {
+    const past = { kind: 'near', chip: 'Past stop', announce: 'AAPL past stop' };
+    expect(near({ current_price: 95.99 })).toMatchObject(past);
+    expect(near({ ...SHORT, current_price: 104.01 })).toMatchObject(past);
+    expect(near({ stop_loss: 101, current_price: 100 })).toMatchObject(past);
+    for (const o of [{ current_price: 96 }, { ...SHORT, current_price: 104 }]) {
+      expect(near(o), JSON.stringify(o)).toMatchObject({ kind: 'near', chip: 'Near stop', announce: 'AAPL near stop' });
+    }
+  });
+
   it('never shows without a stop or a price, on a stale price, or on a pending row', () => {
     for (const o of [{ stop_loss: null }, { current_price_stale: true }, { price_as_of: ago(180) }, { status: 'PENDING' }]) {
       expect(near({ current_price: 97, ...o }), JSON.stringify(o)).toBeNull();

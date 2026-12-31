@@ -1,4 +1,5 @@
 import { MarketStatus, TradeRow } from '../../api/models';
+import { LADDER_NOTES } from '../price-ladder.geometry';
 
 /** Spec v253 §2.1: the whole vocabulary. Nothing outside it glows. */
 export type AttentionKind = 'new' | 'filled' | 'tp1' | 'tp2' | 'stop' | 'gap' | 'expired' | 'near' | 'stale';
@@ -147,7 +148,11 @@ export function nearStopCue(row: TradeRow, status: MarketStatus | null, nowMs: n
   if (risk === 0) return null;
   const price = row.current_price as number;
   const distance = (isShort(row) ? row.stop_loss - price : price - row.stop_loss) / risk;
-  return distance <= NEAR_STOP_R + EPS ? make('near', row, `${row.ticker} near stop`) : null;
+  if (distance > NEAR_STOP_R + EPS) return null;
+  // Beyond the stop is the same kind (tone and rank) with its own words; exactly at it is still near.
+  return distance < -EPS
+    ? make('near', row, `${row.ticker} past stop`, LADDER_NOTES.pastStop)
+    : make('near', row, `${row.ticker} near stop`);
 }
 
 export function staleCue(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): AttentionCue | null {
