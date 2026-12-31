@@ -104,6 +104,26 @@ def test_read_only_store_absorbs_every_write(db_engine):
     assert [p.plan_id for p in store.open_plans()] == ["A1"]
 
 
+def _public_methods(cls) -> set[str]:
+    return {name for name, value in vars(cls).items() if callable(value) and not name.startswith("_")}
+
+
+def test_read_surface_matches_plan_store():
+    """A PlanStore method the manager calls but this store lacks fails the smoke
+    run during a rollback, so a new public method joins both classes."""
+    assert _public_methods(rs.ReadOnlyPlanStore) == _public_methods(PlanStore)
+
+
+def test_read_only_store_forwards_the_narrow_reads(db_engine):
+    owed = {"transition": "closed", "at": "2026-07-12T15:00:00+00:00", "detail": {}}
+    PlanStore().add(_active("A1"))
+    PlanStore().add(_plan(plan_id="C1", ticker="MSFT", status=PlanStatus.CLOSED, pending_notice=owed))
+    store = rs.ReadOnlyPlanStore()
+    assert [p.plan_id for p in store.owed_notices()] == ["C1"]
+    assert [p.plan_id for p in store.for_ticker("AAPL")] == ["A1"]
+    assert store.attempted == []
+
+
 def test_unknown_direction_is_reported_and_not_stepped():
     record = plan_to_dict(_active("A1"))
     record["direction"] = "sideways"

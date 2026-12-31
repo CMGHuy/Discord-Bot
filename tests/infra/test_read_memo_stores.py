@@ -35,10 +35,16 @@ REALIZED = 40.0          # 50.0 + (-10.0); T3 is open
 
 
 class _Repo:
-    """A repository double: fresh nested rows per call, each call's kwargs recorded."""
+    """A repository double: fresh nested rows per call. `calls` holds each list_all's
+    kwargs, `gets` each single-row read's (key, kwargs)."""
 
     def __init__(self, rows):
-        self.rows, self.calls = rows, []
+        self.rows, self.calls, self.gets = rows, [], []
+
+    def get(self, key, **kwargs):
+        self.gets.append((key, kwargs))
+        return next((copy.deepcopy(row) for row in self.rows
+                     if key in (row.get("plan_id"), row.get("trade_id"))), None)
 
     def list_all(self, **kwargs):
         self.calls.append(kwargs)
@@ -65,9 +71,10 @@ def test_outside_a_scope_every_read_is_a_fresh_query(trades, plans):
     assert account._sum_realized_pnl() == REALIZED
     assert account._sum_realized_pnl() == REALIZED
     PlanStore().records()
-    PlanStore().get_record("P1")
+    assert PlanStore().get_record("P1")["created_at"] == "2026-01-02T08:00:00+00:00"
     assert trades.calls == [{}, {}, {}, {}]           # list_all() with no arguments, as today
-    assert plans.calls == [{}, {}]
+    assert plans.calls == [{}]
+    assert plans.gets == [("P1", {"conn": None})]     # v281: one row, not the table
 
 
 def test_inside_a_scope_each_key_loads_once(trades, plans):
@@ -82,7 +89,7 @@ def test_inside_a_scope_each_key_loads_once(trades, plans):
         PlanStore().records()
         PlanStore().get_record("P1")
         assert PlanStore().get_record("missing") is None
-        assert len(plans.calls) == 1
+        assert len(plans.calls) == 1 and plans.gets == []
 
 
 def test_scoped_reads_equal_direct_reads(trades, plans):
