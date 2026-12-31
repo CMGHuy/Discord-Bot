@@ -45,6 +45,14 @@ describe('Scan tab controls', () => {
   it('keeps every scan command inline -- three short buttons never need a sheet', () => {
     expect(SCAN_CONTROLS.every((c) => c.inlineFrom === 'xs')).toBe(true);
   });
+
+  it('holds commands, not filters: no active control, no Clear all (v277 §2.3)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/system/scan-tab.ts'), 'utf8');
+    expect(SCAN_CONTROLS.some((control) => control.active || control.chip)).toBe(false);
+    expect(src).not.toContain('[activeTotal]');
+    expect(src).not.toContain('(clearedAll)');
+    expect(src).toContain('no filter');
+  });
 });
 
 describe('Scan tab after the Providers split (v195 §5.1)', () => {

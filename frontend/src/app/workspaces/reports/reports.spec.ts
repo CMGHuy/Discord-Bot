@@ -10,10 +10,10 @@ import { describe, expect, it } from 'vitest';
 import { authInterceptor, errorInterceptor, loadingInterceptor } from '../../api/interceptors';
 import { ReportTab, ReportsStore } from '../../stores/reports.store';
 import { ATTRIBUTION, GATES, NOT_RUN, ok } from '../../testing/report-fixtures';
+import { routeHeading } from '../../testing/route-heading';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { DISCLAIMER as RESEARCH_DISCLAIMER } from '../research/research';
 import { DISCLAIMER, Reports } from './reports';
-import { componentCss } from '../../ui/testing/component-css';
 
 const URLS: Record<ReportTab, string> = {
   attribution: '/api/v1/reports/expectancy-attribution',
@@ -142,15 +142,14 @@ describe('Reports on sb-page (v195 Phase 4)', () => {
     const created = create();
     created.store.resolveTab('attribution').subscribe();
     created.http.expectOne(URLS.attribution).flush(ok(ATTRIBUTION));
-    TestBed.inject(RouteTitleService).set('Reports', 'What the measurements say about entries and gates');
+    TestBed.inject(RouteTitleService).set('Reports');
     created.fixture.detectChanges();
     return created;
   }
 
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, and draws no section head', () => {
     const { fixture } = loaded();
-    expect(host(fixture).querySelectorAll('h1')).toHaveLength(1);
-    expect(host(fixture).querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Reports');
+    expect(routeHeading()).toBe('Reports');
     expect(host(fixture).querySelector('sb-section-head')).toBeNull();
   });
 
@@ -173,50 +172,5 @@ describe('Reports on sb-page (v195 Phase 4)', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/workspaces/reports/reports.ts'), 'utf8');
     expect(src).toMatch(/import \{ Page \} from '\.\.\/\.\.\/ui\/page';/);
     expect(src).not.toMatch(/import \{ SectionHead \}/);
-  });
-});
-
-/* -- v256 §1 -- the report body slides in from the side of travel -------- */
-
-describe('Reports tab body slides (v256 §1)', () => {
-  function settleSlide(fixture: ComponentFixture<Reports>): void {
-    fixture.detectChanges();
-    TestBed.tick();
-  }
-  const body = (fixture: ComponentFixture<Reports>) =>
-    host(fixture).querySelector('sb-page [page-primary]') as HTMLElement;
-
-  it('slides the gate report in from the right inside the clipping report body', () => {
-    const { fixture, store, http } = create();
-    store.resolveTab('attribution').subscribe();
-    http.expectOne(URLS.attribution).flush(ok(ATTRIBUTION));
-    settleSlide(fixture);
-    expect(body(fixture).classList).toContain('report-body');
-    expect(body(fixture).classList).toContain('sb-tab-slide');
-    expect(body(fixture).querySelector('sb-tab-bar')).toBeNull();
-    expect(body(fixture).hasAttribute('data-travel')).toBe(false);
-
-    store.resolveTab('gates').subscribe();
-    http.expectOne(URLS.gates).flush(ok(GATES));
-    settleSlide(fixture);
-    expect(body(fixture).getAttribute('data-travel')).toBe('right');
-    expect(body(fixture).querySelector(':scope > sb-async')!.classList).toContain('slide-right');
-    expect(body(fixture).lastElementChild!.classList).toContain('disclaimer');
-  });
-
-  it('slides back in from the left', () => {
-    const { fixture, store, http } = create();
-    store.resolveTab('gates').subscribe();
-    http.expectOne(URLS.gates).flush(ok(GATES));
-    settleSlide(fixture);
-    store.resolveTab('attribution').subscribe();
-    http.expectOne(URLS.attribution).flush(ok(ATTRIBUTION));
-    settleSlide(fixture);
-    expect(body(fixture).getAttribute('data-travel')).toBe('left');
-    expect(body(fixture).querySelector(':scope > sb-async')!.classList).toContain('slide-left');
-  });
-
-  it('keeps every sliding child a block box: the report body is a grid', () => {
-    expect(componentCss('app/workspaces/reports/reports.ts')).toMatch(/\.report-body[^{]*\{[^}]*display:\s*grid/);
   });
 });

@@ -8,7 +8,9 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { FeedKindFamily } from '../../api/models';
+import { ViewportService } from '../../ui/breakpoints';
 import { componentCss } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { FakeSpeech, fakeUtterance } from '../../voice/fake-speech';
 import { VOICE_STORAGE, VOICE_STORAGE_KEY } from '../../voice/voice-prefs';
 import { SPEECH, UTTERANCE, VoiceSpeaker } from '../../voice/voice-speaker';
@@ -49,6 +51,7 @@ function mount(stored: string | null = null, speech: FakeSpeech | null = new Fak
       provideHttpClientTesting(),
       { provide: SPEECH, useValue: speech },
       { provide: UTTERANCE, useValue: fakeUtterance },
+      { provide: ViewportService, useValue: viewportStub('md') },
       {
         provide: VOICE_STORAGE,
         useValue: {

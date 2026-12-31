@@ -4,18 +4,14 @@ import { ApiClient } from '../api/api-client';
 import { EventStream, MARKET_DATA_MIN_INTERVAL_MS } from '../api/event-stream';
 import { RegimeDay, RegimeEpisode, RegimeResponse } from '../api/models';
 
-/** What the dashboard banner (V239-15) renders; `null` means hidden. */
+/** The trend the status button and its menu read; `null` means hidden. */
 export interface RegimeBanner {
   kind: 'reading' | 'none';
-  tone: 'bear' | 'correction' | 'muted';
   label: string;
   /** Confirmed-episode session count; null when today is not that episode. */
   since: number | null;
   numbers: string | null;
   words: string | null;
-  /** True when a pullback day sits inside a confirmed correction episode. */
-  pullback: boolean;
-  accessibleName: string;
 }
 
 /** Episode labels that are not a correction a pullback day can sit inside. */
@@ -26,18 +22,14 @@ function isHidden(res: RegimeResponse | null): boolean {
 }
 
 function unknownBanner(): RegimeBanner {
-  return {
-    kind: 'none', tone: 'muted', label: 'No reading', since: null, numbers: null, words: null,
-    pullback: false, accessibleName: 'Regime: no reading',
-  };
+  return { kind: 'none', label: 'No reading', since: null, numbers: null, words: null };
 }
 
-function titleFor(today: RegimeDay, episode: RegimeEpisode | null): { label: string; pullback: boolean } {
+/** A pullback day inside a confirmed correction keeps the episode's title. */
+function titleFor(today: RegimeDay, episode: RegimeEpisode | null): string {
   const pullbackDay = today.state === 'CORRECTION' && today.pullback_trigger === true;
-  if (pullbackDay && episode && !NOT_A_CORRECTION_EPISODE.has(episode.label)) {
-    return { label: episode.label, pullback: true };
-  }
-  return { label: today.display.label, pullback: false };
+  if (pullbackDay && episode && !NOT_A_CORRECTION_EPISODE.has(episode.label)) return episode.label;
+  return today.display.label;
 }
 
 /** `'dip in an uptrend'` -> `'Dip in an uptrend.'` */
@@ -48,31 +40,13 @@ function sentence(words: string): string {
   return capped.endsWith('.') ? capped : `${capped}.`;
 }
 
-/** `'Correction · Stress'` -> `'Correction, stress'` */
-function spoken(label: string): string {
-  const [first, ...rest] = label.split('·').map((part) => part.trim());
-  return [first, ...rest.map((part) => part.toLowerCase())].join(', ');
-}
-
-function accessibleName(label: string, since: number | null, pullback: boolean, numbers: string | null): string {
-  const count = since === null ? '' : `, ${since} ${since === 1 ? 'session' : 'sessions'}`;
-  const chip = pullback ? ', pullback watch' : '';
-  const figures = numbers ? `; ${numbers}` : '';
-  return `Regime ${spoken(label)}${count}${chip}${figures}`;
-}
-
 function readingBanner(today: RegimeDay, episode: RegimeEpisode | null): RegimeBanner {
-  const { label, pullback } = titleFor(today, episode);
+  const label = titleFor(today, episode);
   const since = episode && episode.label === label ? episode.since_sessions : null;
-  const numbers = today.display.numbers;
-  return {
-    kind: 'reading', tone: today.state === 'BEAR' ? 'bear' : 'correction', label, since, numbers,
-    words: sentence(today.display.words), pullback,
-    accessibleName: accessibleName(label, since, pullback, numbers),
-  };
+  return { kind: 'reading', label, since, numbers: today.display.numbers, words: sentence(today.display.words) };
 }
 
-/** The dashboard banner for one `/market/regime` answer; `null` hides it. */
+/** The trend for one `/market/regime` answer; `null` hides it. */
 export function regimeBanner(res: RegimeResponse | null): RegimeBanner | null {
   if (isHidden(res)) return null;
   const today = res!.today!;

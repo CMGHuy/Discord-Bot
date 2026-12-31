@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,8 +9,7 @@ import { Viewport, ViewportService } from './breakpoints';
 import { Hint } from './hint';
 import { provideMotion } from './motion/motion.service';
 import { SelectionModel } from './selection';
-import { SplitDetail, SplitHeader, SplitHost, listFits, liveFoldGain, splitMode } from './split-host';
-import { SplitLayoutService } from './split-layout.service';
+import { SplitDetail, SplitHeader, SplitHost, listFits, splitMode } from './split-host';
 import { componentCss } from './testing/component-css';
 import { viewportStub } from './testing/viewport-stub';
 
@@ -33,20 +34,11 @@ class Host {
   onClosed(): void { this.closes += 1; }
 }
 
-const live = (width: number) => {
-  document.querySelector('aside.live-column')?.remove();
-  const aside = document.createElement('aside');
-  aside.className = 'live-column';
-  aside.getBoundingClientRect = () => ({ width }) as DOMRect;
-  document.body.append(aside);
-};
-
 describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
   let fixture: ComponentFixture<Host>;
   let observed: ResizeObserverCallback | undefined;
   const el = () => fixture.nativeElement as HTMLElement;
   const q = <T extends Element>(selector: string) => el().querySelector<T>(selector);
-  const layout = () => TestBed.inject(SplitLayoutService);
   function mount(viewport: Viewport, finePointer = false): Host {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), provideMotion(false), { provide: ViewportService, useValue: viewportStub(viewport, { finePointer }) }],
@@ -55,9 +47,7 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     fixture.detectChanges();
     return fixture.componentInstance;
   }
-  function resize(width: number, liveWidth: number | null = null): void {
-    if (liveWidth === null) document.querySelector('aside.live-column')?.remove();
-    else live(liveWidth);
+  function resize(width: number): void {
     observed!([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);
     fixture.detectChanges();
   }
@@ -77,7 +67,6 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
-    document.querySelector('aside.live-column')?.remove();
   });
 
   it('decides split by viewport and the 720px list floor', () => {
@@ -85,14 +74,6 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(listFits(1199, 60)).toBe(false);
     expect((['xs', 'sm', 'md'] as const).map((v) => splitMode(v, 4000, 60))).toEqual(['drawer', 'drawer', 'drawer']);
     expect([splitMode('lg', 1200, 60), splitMode('lg', 1199, 60), splitMode('xl', 1500, 60)]).toEqual(['split', 'drawer', 'split']);
-  });
-
-  it('counts the width a folded live column frees', () => {
-    expect(liveFoldGain(document)).toBe(0);
-    live(320);
-    expect(liveFoldGain(document)).toBe(264);
-    live(40);
-    expect(liveFoldGain(document)).toBe(-16);
   });
 
   it('opens the detail in a drawer below 1440, header template in the header slot', () => {
@@ -106,9 +87,9 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(q('section.pane')).toBeNull();
   });
 
-  it('splits at 1440 as a non-modal region and folds the live column', () => {
+  it('splits at 1440 as a non-modal region', () => {
     mount('lg');
-    resize(1016, 320);
+    resize(1280);
     open('b');
     const pane = q('section.pane')!;
     expect(pane.getAttribute('role')).toBe('region');
@@ -119,7 +100,6 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(q('sb-split-host dialog')).toBeNull();
     expect(q('sb-split-host [sbFocusTrap]')).toBeNull();
     expect(q('sb-split-host')!.classList).toContain('split');
-    expect(layout().foldLive()).toBe(true);
   });
 
   it('falls back to the drawer when the list would go under 720px', () => {
@@ -128,30 +108,18 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     open('b');
     expect(q('section.pane')).toBeNull();
     expect(q<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(true);
-    expect(layout().foldLive()).toBe(false);
   });
 
-  it('splits beside the live column at 1920 without folding it', () => {
-    mount('xl');
-    resize(1500, 320);
-    open('a');
-    expect(q('section.pane')).not.toBeNull();
-    expect(layout().foldLive()).toBe(false);
-  });
-
-  it('hands a split detail over to the drawer on resize and releases the fold', () => {
+  it('hands a split detail over to the drawer on resize, and back', () => {
     const host = mount('lg');
     resize(1280);
     open('b');
-    expect(layout().foldLive()).toBe(true);
     resize(1000);
     expect(q('section.pane')).toBeNull();
     expect(q<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(true);
     expect(host.sel.selected()).toBe('b');
-    expect(layout().foldLive()).toBe(false);
     resize(1300);
     expect(q('section.pane .detail')!.textContent).toBe('b');
-    expect(layout().foldLive()).toBe(true);
   });
 
   it('steps with ‹ › in the pane and ignores ←/→ there', () => {
@@ -231,14 +199,6 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(host.closes).toBe(0);
   });
 
-  it('releases the fold when destroyed with a detail open', () => {
-    mount('lg');
-    resize(1280);
-    open('a');
-    fixture.destroy();
-    expect(layout().foldLive()).toBe(false);
-  });
-
   it('remembers the split per page on a fine pointer; no divider and a fixed 60 on a coarse one', () => {
     localStorage.setItem('sb.split.test', '65');
     mount('xl', true);
@@ -304,15 +264,20 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(q('section.pane')).toBeNull();
   });
 
-  it('holds the mode and the lifted share across the live column fold', () => {
-    localStorage.setItem('sb.split.test', '40');
-    mount('lg', true);
-    resize(1016, 320);
+  it('decides split or drawer by its own width alone: nothing beside it lends width (v277)', () => {
+    mount('lg');
+    resize(1016);
     open('a');
-    const seen = () => [q('section.pane') !== null, q<HTMLElement>('sb-split-host')!.style.getPropertyValue('--split-list')];
-    expect(seen()).toEqual([true, '57']);
-    resize(1280, 56);
-    expect(seen()).toEqual([true, '57']);
+    expect(q('section.pane')).toBeNull();
+    expect(q<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(true);
+    resize(1200);
+    expect(q('section.pane .detail')!.textContent).toBe('a');
+  });
+
+  it('reads no live column and claims no fold: the docked column is gone (v277 §3.2)', () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/split-host.ts'), 'utf8');
+    expect(source).not.toMatch(/live-column|liveFoldGain|FOLDED_LIVE_PX|SplitLayoutService|\.claim\(|\.release\(/);
+    expect(existsSync(join(process.cwd(), 'src/app/ui/split-layout.service.ts'))).toBe(false);
   });
 
   it('closes on Esc in split mode and returns focus to where it was', () => {
@@ -328,7 +293,6 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     fixture.detectChanges();
     expect([host.sel.selected(), host.closes]).toEqual([null, 1]);
     expect(document.activeElement).toBe(opener);
-    expect(layout().foldLive()).toBe(false);
   });
 
   it('leaves Escape to the dialog in drawer mode', () => {

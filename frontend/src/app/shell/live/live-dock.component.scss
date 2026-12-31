@@ -2,24 +2,13 @@
   display: block;
   min-width: 0;
 }
+/* v277: the body of the activity drawer, whose .body pads it and whose header names it. */
 .dock {
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
-  padding: var(--space-14);
 }
-.dock-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-.dock-title {
-  color: var(--text);
-  font-size: var(--text-body);
-  font-weight: 600;
-}
-.dock > :not(.dock-head) {
+.dock > * + * {
   padding-top: var(--space-14);
   border-top: 1px solid var(--border);
 }

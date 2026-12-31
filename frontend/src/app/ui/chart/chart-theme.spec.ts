@@ -11,7 +11,7 @@ import { resolveTokenIn } from '../testing/theme-tokens';
 import { CHART_CHROME } from './chart-frame';
 import {
   SVG_CHART_TOKENS, TICK_FALLBACK_PX, applyChartTheme, chartOptions, chartPalette, pctFormat, priceFormat,
-  rFormat, themedToken, tokenPx,
+  rFormat, themedToken, tokenPx, chartFontFamily, CANDLE_BODY_MAX_PX, CANDLE_MAX_BAR_SPACING, candleTimeScale,
 } from './chart-theme';
 
 // The real-chart tests below create a lightweight-charts instance; fancy-canvas needs matchMedia.
@@ -55,6 +55,8 @@ describe('chartPalette', () => {
     expect(palette.posSoft).toBe(resolveToken('--pos-soft'));
     expect(palette.negSoft).toBe(resolveToken('--neg-soft'));
     expect(palette.infoSoft).toBe(resolveToken('--info-soft'));
+    expect(palette.chart1).toBe(resolveToken('--chart-1'));
+    expect(palette.chart2).toBe(resolveToken('--chart-2'));
     // v54 D5 (CHART_CHROME): axis and tooltipBorder are deliberately the same
     // token (--border-strong) under two names for two different roles --
     // asserted against tooltipSurface too so a future edit that merges them
@@ -312,7 +314,66 @@ describe('applyChartTheme (v246 §A3)', () => {
   });
 });
 
-describe('SVG_CHART_TOKENS (v246 §A3)', () => {
+describe('the axis face (v277 §3.3)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sets the axis figures in the mono face, resolved, on every themed chart', () => {
+    expect(chartFontFamily()).toBe(resolveToken('--font-mono'));
+    expect(chartFontFamily()).not.toContain('var(');
+    expect(chartOptions(chartPalette()).layout?.fontFamily).toBe(chartFontFamily());
+    const { chart, applied } = recordingChart();
+    applyChartTheme(chart);
+    expect(applied[0].layout?.fontFamily).toBe(chartFontFamily());
+  });
+
+  it('falls back to the generic mono face, never the library default, when the token is missing', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      return { getPropertyValue: (name: string) => (name === '--font-mono' ? '' : style.getPropertyValue(name)) } as CSSStyleDeclaration;
+    });
+    expect(chartFontFamily()).toBe('monospace');
+  });
+});
+
+describe('the candle cap (v277 §3.3)', () => {
+  /** The installed library's own body-width function, so an upgrade that changes it fails here. */
+  function libraryBodyWidth(): (barSpacing: number, pixelRatio: number) => number {
+    const library = readFileSync(
+      join(process.cwd(), 'node_modules/lightweight-charts/dist/lightweight-charts.development.mjs'), 'utf8');
+    const start = library.indexOf('function optimalCandlestickWidth(');
+    expect(start, 'lightweight-charts no longer has optimalCandlestickWidth').toBeGreaterThan(-1);
+    const source = library.slice(start, library.indexOf('\n}', start) + 2);
+    return new Function(`${source}\nreturn optimalCandlestickWidth;`)() as (barSpacing: number, pixelRatio: number) => number;
+  }
+
+  it('keeps a body at 12px or less at every pixel ratio, and is the widest whole spacing that does', () => {
+    const width = libraryBodyWidth();
+    const widest = (spacing: number) =>
+      Math.max(...Array.from({ length: 301 }, (_, i) => 1 + i / 100).map((ratio) => width(spacing, ratio) / ratio));
+    expect(CANDLE_BODY_MAX_PX).toBe(12);
+    expect(widest(CANDLE_MAX_BAR_SPACING)).toBeLessThanOrEqual(CANDLE_BODY_MAX_PX);
+    expect(widest(CANDLE_MAX_BAR_SPACING + 1)).toBeGreaterThan(CANDLE_BODY_MAX_PX);
+  });
+
+  it('is an option the installed library has, uncapped by default, and a theme pass keeps it', () => {
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+    const chart = createChart(element, { width: 1100, height: 200 });
+    try {
+      expect(chart.options().timeScale.maxBarSpacing, 'the installed lightweight-charts lacks maxBarSpacing').toBe(0);
+      chart.applyOptions({ timeScale: candleTimeScale() });
+      applyChartTheme(chart);
+      expect(chart.options().timeScale.maxBarSpacing).toBe(CANDLE_MAX_BAR_SPACING);
+    } finally {
+      chart.remove();
+      element.remove();
+    }
+  });
+});
+
+describe('SVG_CHART_TOKENS (v246 §A3)',() => {
   it('names real tokens, mapped from the spec (Handoff 3)', () => {
     expect(SVG_CHART_TOKENS.line).toBe('--accent');
     expect(SVG_CHART_TOKENS.pos).toBe('--pos');

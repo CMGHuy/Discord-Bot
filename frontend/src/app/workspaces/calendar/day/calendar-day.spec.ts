@@ -23,6 +23,7 @@ import {
 } from '../../../api/models';
 import { CalendarDayStore } from '../../../stores/calendar-day.store';
 import { RouteTitleService } from '../../../routing/route-title.service';
+import { routeHeading } from '../../../testing/route-heading';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
 import { calendarRoutes } from '../calendar.routes';
@@ -215,8 +216,8 @@ describe('calendar-day helpers', () => {
 describe('CalendarDayPage', () => {
   it('shows the paper caption, the long date and the seven tiles, R explained', async () => {
     const fixture = await open('2026-08-05');
-    expect(text(el(fixture), 'sb-page p.description')).toBe(PAPER_CAPTION);
-    expect(text(el(fixture), 'sb-page h1.title')).toBe('Wednesday, August 5, 2026');
+    expect(text(el(fixture), 'sb-page [page-kpis] > p.day-caption')).toBe(PAPER_CAPTION);
+    expect(routeHeading()).toBe('Wednesday, August 5, 2026');
     expect(el(fixture).querySelectorAll('.tiles sb-stat-tile')).toHaveLength(7);
     const explained = [...el(fixture).querySelectorAll('.tiles sb-stat-tile')]
       .filter((tile) => tile.querySelector('sb-hint [role="tooltip"]')?.textContent?.trim() === R_TOOLTIP);
@@ -333,7 +334,7 @@ describe('CalendarDayPage', () => {
     expect(root.querySelector('a.prev')?.getAttribute('href')).toBe('/calendar/2026-08-03?strategy=EMA20');
     expect(root.querySelector('a.next')?.getAttribute('href')).toBe('/calendar/2026-08-05?strategy=EMA20');
     expect(root.querySelector('.tiles')).toBeNull();
-    expect(text(root, 'sb-page p.description')).toBe(PAPER_CAPTION);
+    expect(text(root, 'sb-page [page-kpis] > p.day-caption')).toBe(PAPER_CAPTION);
   });
 
   it('steps to the next month at the month edge, skipping its empty days', async () => {
@@ -390,7 +391,7 @@ describe('calendar/:date route', () => {
     (await take((r) => r.url === SPARK_URL)).flush(SPARKS);
     harness.detectChanges();
     expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(CalendarDayPage);
-    expect(text(harness.routeNativeElement!, 'sb-page h1.title')).toBe('Wednesday, August 5, 2026');
+    expect(routeHeading()).toBe('Wednesday, August 5, 2026');
   });
 
   it('shows the empty state for an impossible date without a single request', async () => {
@@ -438,16 +439,16 @@ describe('calendar/:date route', () => {
     (await take((r) => r.url === MONTH_URL)).flush(AUGUST);
     await second;
     harness.detectChanges();
-    expect(text(harness.routeNativeElement!, 'sb-page h1.title')).toBe('Monday, August 10, 2026');
+    expect(routeHeading()).toBe('Monday, August 10, 2026');
   });
 });
 
 /* -- v195 Phase 4 and §5.2 -- the day page on sb-page ----------------------- */
 
 describe('CalendarDayPage on sb-page (v195 Phase 4, §5.2)', () => {
-  it('renders the long date as the one h1', async () => {
+  it('heads the page with the long date, and draws no date heading of its own', async () => {
     const root = el(await open('2026-08-05'));
-    expect(root.querySelectorAll('h1')).toHaveLength(1);
+    expect(routeHeading()).toBe('Wednesday, August 5, 2026');
     expect(root.querySelector('h2.long-date')).toBeNull();
     expect(root.querySelector('p.caption')).toBeNull();
   });
@@ -455,6 +456,14 @@ describe('CalendarDayPage on sb-page (v195 Phase 4, §5.2)', () => {
   it('names the day as the breadcrumb detail segment', async () => {
     await open('2026-08-05');
     expect(TestBed.inject(RouteTitleService).detail()).toBe('Wednesday, August 5, 2026');
+  });
+
+  it('opens its content with the paper caption, and draws no description line (v277 correction 19)', async () => {
+    const root = el(await open('2026-08-05'));
+    const kpis = root.querySelector('sb-page [page-kpis]')!;
+    expect(kpis.firstElementChild!.matches('p.day-caption')).toBe(true);
+    expect(kpis.firstElementChild!.textContent!.trim()).toBe(PAPER_CAPTION);
+    expect(root.querySelector('sb-page header.bar .heading > p')).toBeNull();
   });
 
   describeRouteCrumbContract('CalendarDayPage', async () => ({
@@ -500,49 +509,5 @@ describe('CalendarDayPage on sb-page (v195 Phase 4, §5.2)', () => {
     const secondary = [...root.querySelectorAll<HTMLElement>('sb-page [page-secondary]')];
     expect(secondary).toHaveLength(3);
     expect(secondary.every((panel) => panel.style.display === 'none')).toBe(true);
-  });
-});
-
-/* -- v256 §1 -- the breakdown slides from the side of travel; the strip stays put -- */
-
-describe('CalendarDayPage breakdown slides (v256 §1)', () => {
-  const slide = (fixture: ComponentFixture<CalendarDayPage>) =>
-    el(fixture).querySelector('.drove-panel .breakdown-slide') as HTMLElement;
-  async function pick(fixture: ComponentFixture<CalendarDayPage>, label: string): Promise<void> {
-    await click(fixture, 'sb-tab-bar button', label);
-    TestBed.tick();
-  }
-
-  it('wraps the table scroller in the clipping slide host; strip and note stay outside', async () => {
-    const fixture = await open('2026-08-05');
-    TestBed.tick();
-    expect(slide(fixture).classList).toContain('sb-tab-slide');
-    expect([...slide(fixture).children].map((c) => c.className)).toEqual(['table-wrap']);
-    expect(el(fixture).querySelector('.table-wrap')!.classList).not.toContain('sb-tab-slide');
-    expect(slide(fixture).querySelector('sb-tab-bar, .win-note')).toBeNull();
-    expect(slide(fixture).previousElementSibling!.tagName.toLowerCase()).toBe('sb-tab-bar');
-    expect(slide(fixture).hasAttribute('data-travel')).toBe(false);
-  });
-
-  it('slides Horizon in from the right and Strategy back from the left, on the same scroller', async () => {
-    const fixture = await open('2026-08-05');
-    TestBed.tick();
-    const wrap = slide(fixture).querySelector(':scope > .table-wrap')!;
-    await pick(fixture, 'Horizon');
-    expect(slide(fixture).getAttribute('data-travel')).toBe('right');
-    expect(wrap.classList).toContain('slide-right');
-    expect([...el(fixture).querySelectorAll('.breakdown-row .key')].map((k) => k.textContent?.trim())).toEqual(['4w']);
-    await pick(fixture, 'Strategy');
-    expect(slide(fixture).getAttribute('data-travel')).toBe('left');
-    expect(slide(fixture).querySelector(':scope > .table-wrap')).toBe(wrap);
-    expect([...wrap.classList].filter((c) => c.startsWith('slide-'))).toEqual(['slide-left']);
-  });
-
-  it('slides nothing when the open dimension is picked again', async () => {
-    const fixture = await open('2026-08-05');
-    TestBed.tick();
-    await pick(fixture, 'Strategy');
-    expect(slide(fixture).hasAttribute('data-travel')).toBe(false);
-    expect(slide(fixture).querySelector(':scope > .table-wrap')!.className).toBe('table-wrap');
   });
 });

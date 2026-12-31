@@ -120,6 +120,14 @@ sb-row-link {
   font-size: var(--text-micro);
 }
 
+/* v277 §2.6: the static earnings-week words under the symbol, below md only. */
+.earnings-cue {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-micro);
+  white-space: nowrap;
+}
+
 .signal {
   display: inline-flex;
   align-items: baseline;

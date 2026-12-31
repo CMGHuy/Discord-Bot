@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { MarketPhase, MarketStatus, TradeRow } from '../../api/models';
 import {
-  ATTENTION_KINDS, ATTENTION_PRIORITY, PERSISTENT_KINDS, eventCue, formatR, isGapStop, marketClosed,
-  nearStopCue, realisedR, rowCue, seenKey, staleCue, staleThresholdS,
+  ATTENTION_KINDS, CUE_LABEL,PERSISTENT_KINDS,eventCue, formatR, isGapStop, isOldPrice, marketClosed,
+  nearStopCue, oldPriceLabel, realisedR, rowCue, seenKey, staleCue, stalePrice, staleThresholdS,
 } from './attention';
 
 const NOW = Date.parse('2026-11-27T15:00:00Z');
@@ -24,27 +24,33 @@ const near = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => nearStopCu
 const stale = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => staleCue(row(o), s, NOW, 15);
 
 describe('the vocabulary (spec v253 §2.1, §2.2)', () => {
-  it('names nine kinds, seven persistent, ranked stop = gap > tp1 = tp2 > filled > expired > new', () => {
+  it('names nine kinds, seven persistent', () => {
     expect(ATTENTION_KINDS).toEqual(['new', 'filled', 'tp1', 'tp2', 'stop', 'gap', 'expired', 'near', 'stale']);
     expect([...PERSISTENT_KINDS]).toEqual(ATTENTION_KINDS.slice(0, 7));
-    const p = ATTENTION_PRIORITY;
-    expect([p.stop, p.gap, p.tp1, p.tp2, p.filled, p.expired, p.new, p.near, p.stale]).toEqual([5, 5, 4, 4, 3, 2, 1, 0, 0]);
     expect(seenKey({ kind: 'stop', id: 'p1' })).toBe('stop:p1');
+  });
+
+  it('words every label, none in capitals (v277 §2.6)', () => {
+    expect(CUE_LABEL).toEqual({
+      new: 'New', filled: 'Filled', tp1: 'Target 1 hit', tp2: 'Target 2 hit', stop: 'Stop hit',
+      gap: 'Gapped past stop', expired: 'Expired', near: 'Near stop', stale: 'Old price',
+    });
+    expect(Object.values(CUE_LABEL).filter((label) => label === label.toUpperCase())).toEqual([]);
   });
 });
 
 describe('eventCue (Handoff 10)', () => {
   it('maps each lifecycle state to its kind and chip', () => {
     const cases: [TradeRow, string, string][] = [
-      [row({ status: 'PENDING' }), 'new', 'NEW'], [row(), 'filled', 'FILLED'], [row({ status: 'PARTIAL' }), 'tp1', 'TP1'],
-      [closed('win', 110), 'tp1', 'TP1'], [closed('tp1_runner_tp2', 120), 'tp2', 'TP2'],
-      [row({ status: 'CANCELLED', close_reason: 'gap_through_stop' }), 'expired', 'EXPIRED'],
+      [row({ status: 'PENDING' }), 'new', 'New'], [row(), 'filled', 'Filled'], [row({ status: 'PARTIAL' }), 'tp1', 'Target 1 hit'],
+      [closed('win', 110), 'tp1', 'Target 1 hit'], [closed('tp1_runner_tp2', 120), 'tp2', 'Target 2 hit'],
+      [row({ status: 'CANCELLED', close_reason: 'gap_through_stop' }), 'expired', 'Expired'],
     ];
     for (const [r, kind, chip] of cases) expect(eventCue(r), kind).toMatchObject({ kind, chip, id: 'p1', assertive: false });
     expect(eventCue(row({ status: 'CANCELLED', close_reason: 'invalidated' }))?.announce).toBe('AAPL plan invalidated');
   });
 
-  it('speaks a cancelled plan from its own reason, never always "expired"; the chip stays EXPIRED', () => {
+  it('speaks a cancelled plan from its own reason, never always "expired"; the label stays Expired', () => {
     const say = (close_reason: string | null) => eventCue(row({ status: 'CANCELLED', close_reason }));
     expect(say('expired')?.announce).toBe('AAPL plan expired');
     expect(say('gap_through_stop')?.announce).toBe('AAPL plan cancelled, price gapped through its stop');
@@ -52,20 +58,26 @@ describe('eventCue (Handoff 10)', () => {
     expect(say('risk_cap')?.announce).toBe('AAPL plan cancelled by the risk cap');
     expect(say('missed_open')?.announce).toBe('AAPL plan missed the open');
     expect([say('something_new')?.announce, say(null)?.announce]).toEqual(['AAPL plan cancelled', 'AAPL plan cancelled']);
-    expect(say('limit_cancelled')?.chip).toBe('EXPIRED');
+    expect(say('limit_cancelled')?.chip).toBe('Expired');
   });
 
   it('reads every stopped reason as a stop, spoken assertively with the realised R', () => {
     for (const reason of ['loss', 'scratch', 'tp1_runner_be', 'tp1_runner_trail']) {
       expect(eventCue(closed(reason, 96)), reason)
-        .toEqual({ kind: 'stop', id: 'p1', chip: 'STOP', announce: 'AAPL stop hit, −1.0R', assertive: true });
+        .toEqual({ kind: 'stop', id: 'p1', chip: 'Stop hit', announce: 'AAPL stop hit, −1.0R', assertive: true });
     }
   });
 
   it('names a gap with the realised R from the fill, long and short; 0.01 beyond is still a stop', () => {
-    expect(eventCue(closed('loss', 94.4))).toMatchObject({ kind: 'gap', chip: 'GAP −1.4R', announce: 'AAPL gapped through stop, −1.4R', assertive: true });
-    expect(eventCue(closed('loss', 105.6, SHORT))).toMatchObject({ kind: 'gap', chip: 'GAP −1.4R' });
+    expect(eventCue(closed('loss', 94.4))).toMatchObject({ kind: 'gap', chip: 'Gapped past stop, −1.4R', announce: 'AAPL gapped through stop, −1.4R', assertive: true });
+    expect(eventCue(closed('loss', 105.6, SHORT))).toMatchObject({ kind: 'gap', chip: 'Gapped past stop, −1.4R' });
     expect([isGapStop(closed('loss', 95.99)), isGapStop(closed('loss', 95.98)), isGapStop(closed('win', 80))]).toEqual([false, true, false]);
+  });
+
+  it('words a gap without its R when the R cannot be measured', () => {
+    expect(eventCue(closed('loss', 94.4, { entry: null }))).toMatchObject({
+      kind: 'gap', chip: 'Gapped past stop', announce: 'AAPL gapped through stop', assertive: true,
+    });
   });
 
   it('gives no cue to a manual or unexplained close, a legacy row, a leg that is not the last or an unknown status', () => {
@@ -87,10 +99,20 @@ describe('realisedR and formatR', () => {
 
 describe('nearStopCue (spec §2.1: within 0.25R of the working stop, inclusive)', () => {
   it('shows at exactly 0.25R and hides just above, for both sides and a trailed stop', () => {
-    expect(near({ current_price: 97 })).toMatchObject({ kind: 'near', chip: 'NEAR', announce: 'AAPL near stop' });
+    expect(near({ current_price: 97 })).toMatchObject({ kind: 'near', chip: 'Near stop', announce: 'AAPL near stop' });
     expect(near({ current_price: 97.01 })).toBeNull();
     expect(near({ stop_loss: 101, current_price: 102 })).not.toBeNull();
     expect([near({ ...SHORT, current_price: 103 }) !== null, near({ ...SHORT, current_price: 102.9 })]).toEqual([true, null]);
+  });
+
+  it('reads "Past stop" once the price is beyond the stop, for both sides, and "Near stop" exactly at it', () => {
+    const past = { kind: 'near', chip: 'Past stop', announce: 'AAPL past stop' };
+    expect(near({ current_price: 95.99 })).toMatchObject(past);
+    expect(near({ ...SHORT, current_price: 104.01 })).toMatchObject(past);
+    expect(near({ stop_loss: 101, current_price: 100 })).toMatchObject(past);
+    for (const o of [{ current_price: 96 }, { ...SHORT, current_price: 104 }]) {
+      expect(near(o), JSON.stringify(o)).toMatchObject({ kind: 'near', chip: 'Near stop', announce: 'AAPL near stop' });
+    }
   });
 
   it('never shows without a stop or a price, on a stale price, or on a pending row', () => {
@@ -108,21 +130,21 @@ describe('nearStopCue (spec §2.1: within 0.25R of the working stop, inclusive)'
 });
 
 describe('staleCue and the session (spec D6, Handoff 8, 9)', () => {
-  it('shows STALE at exactly the server limit while the market is open', () => {
-    expect(stale({ price_as_of: ago(180) })).toMatchObject({ kind: 'stale', chip: 'STALE 3m', announce: null });
+  it('shows "Old price" at exactly the server limit while the market is open', () => {
+    expect(stale({ price_as_of: ago(180) })).toMatchObject({ kind: 'stale', chip: 'Old price, 3m', announce: null });
     expect(stale({ price_as_of: ago(179) })).toBeNull();
   });
 
   it('falls back to twice the page window when the server sends no limit', () => {
     const noLimit = market('regular', null);
     expect(staleThresholdS(noLimit, 15)).toBe(30);
-    expect([stale({ price_as_of: ago(30) }, noLimit)?.chip, stale({ price_as_of: ago(29) }, noLimit)]).toEqual(['STALE 30s', null]);
+    expect([stale({ price_as_of: ago(30) }, noLimit)?.chip, stale({ price_as_of: ago(29) }, noLimit)]).toEqual(['Old price, 30s', null]);
   });
 
   it('takes the server flag at any age, and writes hours', () => {
-    expect(stale({ current_price_stale: true })?.chip).toBe('STALE 5s');
-    expect(stale({ current_price_stale: true, price_as_of: null })?.chip).toBe('STALE');
-    expect(stale({ price_as_of: ago(7300) })?.chip).toBe('STALE 2h');
+    expect(stale({ current_price_stale: true })?.chip).toBe('Old price, 5s');
+    expect(stale({ current_price_stale: true, price_as_of: null })?.chip).toBe('Old price');
+    expect(stale({ price_as_of: ago(7300) })?.chip).toBe('Old price, 2h');
   });
 
   it('never shows while closed, in extended hours or with no session; extended counts as closed', () => {
@@ -139,6 +161,48 @@ describe('staleCue and the session (spec D6, Handoff 8, 9)', () => {
 
   it('keeps the stale cue on the session, whatever the phase says (v267)', () => {
     expect(stale({ price_as_of: ago(9999) }, market('closed', 180, 'overnight'))).toBeNull();
+  });
+});
+
+describe('isOldPrice: one rule for the price cell and the row cue (v277 correction 4)', () => {
+  it('is old at exactly the limit and beyond, never below it', () => {
+    expect([isOldPrice(179, 180), isOldPrice(180, 180), isOldPrice(181, 180)]).toEqual([false, true, true]);
+  });
+
+  it('is never old without an age or a limit', () => {
+    expect([isOldPrice(null, 180), isOldPrice(9999, null), isOldPrice(null, null), isOldPrice(Number.NaN, 180)])
+      .toEqual([false, false, false, false]);
+  });
+});
+
+describe('oldPriceLabel (v277 correction 4)', () => {
+  it('words the age in whole seconds, minutes or hours', () => {
+    expect([12, 59.9, 60, 3599, 3600, 7300].map(oldPriceLabel)).toEqual([
+      'Old price, 12s', 'Old price, 59s', 'Old price, 1m', 'Old price, 59m', 'Old price, 1h', 'Old price, 2h',
+    ]);
+  });
+
+  it('says only "Old price" without a usable age', () => {
+    expect([oldPriceLabel(null), oldPriceLabel(-5), oldPriceLabel(Number.NaN)]).toEqual(['Old price', 'Old price', 'Old price']);
+  });
+});
+
+describe('stalePrice (exported, v277 correction 4)', () => {
+  const old = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => stalePrice(row(o), s, NOW, 15);
+
+  it('is isOldPrice against the server limit: true at the limit, false a second before', () => {
+    expect([old({ price_as_of: ago(180) }), old({ price_as_of: ago(179) })]).toEqual([true, false]);
+  });
+
+  it('takes the server flag at any age', () => expect(old({ current_price_stale: true })).toBe(true));
+
+  it('reads price_age_s when there is no as-of time', () => {
+    expect([old({ price_as_of: null, price_age_s: 200 }), old({ price_as_of: null, price_age_s: 20 })]).toEqual([true, false]);
+  });
+
+  it('falls back to twice the page window without a server limit', () => {
+    expect([old({ price_as_of: ago(30) }, market('regular', null)), old({ price_as_of: ago(29) }, market('regular', null))])
+      .toEqual([true, false]);
   });
 });
 
@@ -165,15 +229,15 @@ describe('a scaled-out plan: the cue rides the live position (v253 final review)
     expect([eventCue(tp1Leg()), nearStopCue(tp1Leg({ current_price: 96.5 }), OPEN, NOW, 15)]).toEqual([null, null]);
   });
 
-  it('closed after TP1 on a stop: STOP rides the runner leg, with the runner R, not the TP1 exit', () => {
+  it('closed after TP1 on a stop: the stop label rides the runner leg, with the runner R, not the TP1 exit', () => {
     const runner = leg(1, { status: 'CLOSED', close_reason: 'tp1_runner_be', exit_price: 100 });
-    expect(eventCue(runner)).toMatchObject({ kind: 'stop', chip: 'STOP', announce: 'AAPL stop hit, 0.0R' });
+    expect(eventCue(runner)).toMatchObject({ kind: 'stop', chip: 'Stop hit', announce: 'AAPL stop hit, 0.0R' });
     expect(eventCue(tp1Leg({ close_reason: 'tp1_runner_be' }))).toBeNull();
   });
 
-  it('closed after TP1 on a gap through the stop: GAP with the runner R (−1.5R), not STOP +1.0R from the TP1 leg', () => {
+  it('closed after TP1 on a gap through the stop: the gap label with the runner R (−1.5R), not STOP +1.0R from the TP1 leg', () => {
     const runner = leg(1, { status: 'CLOSED', close_reason: 'tp1_runner_be', exit_price: 94 });
-    expect(eventCue(runner)).toMatchObject({ kind: 'gap', chip: 'GAP −1.5R', assertive: true });
+    expect(eventCue(runner)).toMatchObject({ kind: 'gap', chip: 'Gapped past stop, −1.5R', assertive: true });
     expect(eventCue(tp1Leg({ close_reason: 'tp1_runner_be' }))).toBeNull();
   });
 

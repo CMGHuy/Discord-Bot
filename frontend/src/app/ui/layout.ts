@@ -19,7 +19,6 @@ import { FocusTrap } from './focus-trap';
 import { DIALOG_CLOSING_EVENT, Hint } from './hint';
 import { Icon, IconName } from './icon';
 import { playExit } from './motion/exit';
-import { IndicatorBox, indicatorTransform, measureIndicator } from './motion/indicator';
 import { MotionService } from './motion/motion.service';
 import { isInline } from './priority';
 import { edgeFades, revealActive } from './scroll-rail';
@@ -195,8 +194,6 @@ export interface Tab {
           }
         </button>
         }
-        <span class="sb-indicator tab-indicator" aria-hidden="true" [class.ready]="indicatorReady()"
-          [style.transform]="indicatorCss()" [style.visibility]="indicator() ? null : 'hidden'"></span>
       </div>
     </div>
   `,
@@ -209,17 +206,6 @@ export class TabBar {
   private readonly tabList = viewChild.required<ElementRef<HTMLElement>>('tabList');
   protected readonly fadeStart = signal(false);
   protected readonly fadeEnd = signal(false);
-  /** v256 §1: the active tab's box inside .tabs; null until it has been laid out. */
-  protected readonly indicator = signal<IndicatorBox | null>(null, {
-    equal: (a, b) => a?.left === b?.left && a?.width === b?.width,
-  });
-  /** False for the first box, so the underline jumps into place on mount and only later moves slide. */
-  protected readonly indicatorReady = signal(false);
-  protected readonly indicatorCss = computed(() => {
-    const box = this.indicator();
-    return box ? indicatorTransform(box) : null;
-  });
-
   constructor() {
     // v179 §6b.5: after every render in which the active tab or the tab list
     // changed -- including the first, so a tab chosen by the URL is not left
@@ -253,17 +239,8 @@ export class TabBar {
 
   private reveal(): void {
     const list = this.tabList().nativeElement;
-    const active = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    revealActive(list, active);
-    this.placeIndicator(active);
+    revealActive(list, list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
     this.measure();
-  }
-
-  /** The first box jumps into place; any later measure slides (.ready, styles/_motion.scss). */
-  private placeIndicator(active: HTMLElement | null): void {
-    const box = measureIndicator(active);
-    this.indicatorReady.set(box !== null && this.indicator() !== null);
-    this.indicator.set(box);
   }
 
   protected onKeydown(event: KeyboardEvent): void {

@@ -50,7 +50,7 @@ export function auditKey(entry, session = 'admin') {
 }
 
 /** The entries a run visits. A mid-transition run measures the route's
- *  cross-fade, which a click entry would only repeat. */
+ *  in-app entry, which a click entry would only repeat. */
 export function routesFor(session, { midTransition = false } = {}) {
   return ROUTES.filter((entry) => sessionsOf(entry).includes(session) && !(midTransition && clickOf(entry)));
 }
@@ -67,7 +67,7 @@ export const visitedKeys = (session) => new Set(routesFor(session).map((entry) =
 const HAS_PLACEHOLDER = /:(id|plan|symbol|date)\b/;
 export const needsIds = (entries) => entries.some((entry) => HAS_PLACEHOLDER.test(routeOf(entry)));
 
-/** The rail, live dock and profile menu are the shell's; the logged-out page has none. */
+/** The rail, status button and profile menu are the shell's; the logged-out page has none. */
 export const hasShell = (session) => session !== 'anonymous';
 
 /** A viewer or logged-out run visits a subset of the routes: it cannot prune
@@ -87,7 +87,7 @@ export function viewerCredentials(env) {
   return username && password ? { username, password } : null;
 }
 
-export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition', 'open']);
+export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'status', 'title', 'profile-menu', 'transition', 'open']);
 
 /** Phone, tablet and desktop (docs/claude/ui-design.md § Device classes). */
 export const FULL_WIDTHS = Object.freeze([390, 768, 1440]);
@@ -102,14 +102,15 @@ export const themeSuffix = (theme) => (theme === 'navy' ? '-navy' : '');
 /** Spec v253 Tests (Layout): the default run measures with every animation frozen at its end
  *  state and judges every check but `transition`. */
 export const FROZEN_CHECKS = Object.freeze(CHECKS.filter((check) => check !== 'transition'));
-/** `--mid-transition` re-measures only sideways overflow while the route cross-fade is paused, and
- *  reports `transition` when the in-app navigation reached its route with no view transition. */
+/** `--mid-transition` re-measures only sideways overflow: each route entered in-app and measured as it lands (no
+ *  transition animation since v277 §2.6), then each MID_MOTION_CASES overlay held half-way open; `transition` is a case
+ *  whose opening animation never started, or a route that never replaced the page it was entered from. */
 export const MID_TRANSITION_CHECKS = Object.freeze(['overflow', 'offscreen', 'transition']);
-/** Where the run pauses each ::view-transition-* animation: this share of its end time. */
+/** Where the run holds each case's opening animation: this share of its end time. */
 export const MID_TRANSITION_FRACTION = 0.5;
 export const runChecks = (midTransition) => (midTransition ? MID_TRANSITION_CHECKS : FROZEN_CHECKS);
 
-/** A route template without its query: the cross-fade is skipped when only the query changes (V253-10). */
+/** A route template without its query: a mid-transition visit enters each route in-app from another path. */
 export const routePathOf = (route) => route.split('?')[0];
 /** The page a mid-transition visit starts from: always a different path than the route. */
 export const transitionFrom = (route) => (routePathOf(route) === '/dashboard' ? '/trades' : '/dashboard');
@@ -125,9 +126,8 @@ export function freezeAction({ endTime, iterations } = {}) {
   return Number.isFinite(endTime) && Number.isFinite(iterations) ? 'finish' : 'cancel';
 }
 
-/** A mid-transition visit's findings: the sideways checks, or `transition` when nothing was paused. */
-export function midTransitionFindings(raw, paused) {
-  if (paused === 0) return [{ check: 'transition', selector: '::view-transition', text: '', detail: 'no view transition to pause' }];
+/** A mid-transition visit's findings: the sideways checks only (motionMidFindings judges the overlay cases). */
+export function midTransitionFindings(raw) {
   return raw.filter((f) => f.check === 'overflow' || f.check === 'offscreen');
 }
 
@@ -186,8 +186,8 @@ export const OPEN_PROBES = Object.freeze({
   ]),
 });
 
-/** Injected around the dock check only: v254 phone toasts start just below the top bar, over the
- *  live strip that check taps, and which ones show depends on what the instance just announced. */
+/** Injected around the status check only: v254 phone toasts start just below the top bar, over the
+ *  panels that check opens, and which ones show depends on what the instance just announced. */
 export const TOASTS_OFF_CSS = 'sb-toast-host { display: none !important; }';
 
 /** What shows once each open state opened. */
@@ -384,61 +384,51 @@ export function railLabelVerdict(entry) {
   return { ok: true, reason: null };
 }
 
-/** The width the Live dock docks from (ui/breakpoints.ts md, DockState.docked). Below it the live
- *  strip opens the dock as a sheet (spec v202 §3). */
-export const DOCK_MIN_WIDTH = 1024;
 /** Sub-pixel slack: rects meeting at a shared edge, or a sheet at -0.4px, are rounding, not a defect. */
-const DOCK_EDGE_SLACK_PX = 0.5;
-/** Split view (spec v254 §1.2): from 1440 to 1919 an open split detail folds the column to a 56px
- *  strip; from 1920 nothing folds. */
-export const WIDE_MIN_WIDTH = 1440;
-export const XL_MIN_WIDTH = 1920;
-export const FOLDED_LIVE_PX = 56;
-const inFoldRange = (f) => f.width >= WIDE_MIN_WIDTH && f.width < XL_MIN_WIDTH;
-const columnWidth = (f) => (f.column ? f.column.right - f.column.left : 0);
+const EDGE_SLACK_PX = 0.5;
+const outsideViewport = (r, v) => r.left < -EDGE_SLACK_PX || r.top < -EDGE_SLACK_PX
+  || r.right > v.width + EDGE_SLACK_PX || r.bottom > v.height + EDGE_SLACK_PX;
 
-const overlapPx = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
-const outsideViewport = (r, v) => r.left < -DOCK_EDGE_SLACK_PX || r.top < -DOCK_EDGE_SLACK_PX
-  || r.right > v.width + DOCK_EDGE_SLACK_PX || r.bottom > v.height + DOCK_EDGE_SLACK_PX;
-const isDocked = (f) => f.width >= DOCK_MIN_WIDTH;
+/** v277 §3.2: the status button and what it opens. From 1024px the menu is a popover, below it a drawer. */
+export const STATUS_SELECTORS = Object.freeze({
+  trigger: 'header.topbar button.status-trigger',
+  popover: '.status-popover',
+  drawer: 'sb-drawer.status-drawer dialog',
+  activity: 'button.status-activity',
+  activityDrawer: 'sb-drawer.activity-drawer dialog',
+});
+export const STATUS_POPOVER_MIN_WIDTH = 1024;
 
-/** One rule per reason, in the order they are judged; the first that fails is the finding. */
-const DOCK_RULES = Object.freeze([
-  ['no-column', (f) => isDocked(f) && !f.column],
-  ['overlaps-workspace', (f) => isDocked(f) && Boolean(f.workspace) && overlapPx(f.column, f.workspace) > DOCK_EDGE_SLACK_PX],
-  ['strip-when-docked', (f) => isDocked(f) && f.strip],
-  ['not-folded', (f) => inFoldRange(f) && Boolean(f.detailOpen) && columnWidth(f) > FOLDED_LIVE_PX + DOCK_EDGE_SLACK_PX],
-  ['folded-at-xl', (f) => f.width >= XL_MIN_WIDTH && Boolean(f.folded)],
-  ['docked-below-1024', (f) => !isDocked(f) && Boolean(f.column)],
-  ['no-strip', (f) => !isDocked(f) && !f.strip],
-  ['sheet-not-opened', (f) => !isDocked(f) && !f.sheet],
-  ['sheet-off-screen', (f) => !isDocked(f) && outsideViewport(f.sheet, f.viewport)],
+/** The panel the audit opens: the status `menu`, or `activity` (the Live panel, a drawer at every width). */
+export function statusPanelSelector(panel, width) {
+  if (panel === 'activity') return STATUS_SELECTORS.activityDrawer;
+  return width >= STATUS_POPOVER_MIN_WIDTH ? STATUS_SELECTORS.popover : STATUS_SELECTORS.drawer;
+}
+
+const STATUS_RULES = Object.freeze([
+  ['not-opened', (f) => !f.box],
+  ['overflow', (f) => f.overflowPx > 0 || outsideViewport(f.box, f.viewport)],
+  ['clipped', (f) => f.clipped.length > 0],
+  ['tap-under-44', (f) => f.width <= TOUCH_MAX_WIDTH && f.small.length > 0],
 ]);
 
-/** The element each dock finding points at (layout-audit.mjs prints it as the selector). */
-export const DOCK_SELECTORS = Object.freeze({
-  'no-column': 'aside.live-column',
-  'overlaps-workspace': 'aside.live-column',
-  'strip-when-docked': 'sb-live-strip',
-  'not-folded': 'aside.live-column',
-  'folded-at-xl': 'aside.live-column.folded',
-  'docked-below-1024': 'aside.live-column',
-  'no-strip': 'sb-live-strip',
-  'sheet-not-opened': 'sb-live-sheet [role=dialog]',
-  'sheet-off-screen': 'sb-live-sheet [role=dialog]',
-});
+/** Verdict on one opened panel: `{ width, box, viewport, overflowPx, clipped, small }`. `box` is its rect (null: it
+ *  did not open), `clipped` and `small` auditPage's findings inside it. The first broken rule, or null. */
+export function statusVerdict(facts) {
+  return STATUS_RULES.find(([, fails]) => fails(facts))?.[0] ?? null;
+}
 
-/**
- * The dock check's verdict (spec v202 §8 "Layout", v203) on one page's measured facts:
- * `{ width, column, workspace, strip, sheet, viewport }`. `column` is aside.live-column's rect,
- * `workspace` main.workspace's content box, `strip` whether the live strip shows, `sheet` the opened
- * sheet dialog's rect (null when none opened); rects are {left, right, top, bottom} or null.
- * `detailOpen` (a split detail is open) and `folded` (the column is the folded strip) are false when
- * absent. Runs in Node on the measured numbers, never shipped into the page.
- */
-export function dockVerdict(facts) {
-  const broken = DOCK_RULES.find(([, fails]) => fails(facts));
-  return broken ? { ok: false, reason: broken[0] } : { ok: true, reason: null };
+/** v277 §3.1: only the bar's title may ellipsise, and never below 96px (correction 17: checked here, not at runtime). */
+export const BAR_TITLE_SELECTOR = 'header.topbar h1.bar-title';
+export const TITLE_MIN_PX = 96;
+/** The narrow end of each bar band. */
+export const TITLE_CHECK_WIDTHS = Object.freeze([390, 640, 1024]);
+
+/** Verdict on `{ width, title }`: the title box's rect, or null when the page draws none. */
+export function titleVerdict({ width, title }) {
+  if (!TITLE_CHECK_WIDTHS.includes(width)) return null;
+  if (!title) return 'title-missing';
+  return title.right - title.left < TITLE_MIN_PX - EDGE_SLACK_PX ? 'title-under-96' : null;
 }
 
 const TARGET_SLACK_PX = 0.5;
@@ -465,7 +455,7 @@ const PROFILE_MENU_RULES = Object.freeze([
   ['menu-not-opened', (f) => !f.menu],
   ['menu-off-screen', (f) => outsideViewport(f.menu, f.viewport)],
   ['no-theme-row', (f) => f.segments.length < 2],
-  ['segment-under-44', (f) => f.segments.some((width) => width < MIN_TAP_PX - DOCK_EDGE_SLACK_PX)],
+  ['segment-under-44', (f) => f.segments.some((width) => width < MIN_TAP_PX - EDGE_SLACK_PX)],
 ]);
 
 export const PROFILE_MENU_SELECTORS = Object.freeze({
@@ -482,7 +472,7 @@ export function profileMenuVerdict(facts) {
   return broken ? { ok: false, reason: broken[0] } : { ok: true, reason: null };
 }
 
-const EDGE = DOCK_EDGE_SLACK_PX;
+const EDGE = EDGE_SLACK_PX;
 const isPhoneWidth = (f) => f.width < RAIL_MIN_WIDTH;
 const within = (a, b) => a.left >= b.left - EDGE && a.right <= b.right + EDGE && a.top >= b.top - EDGE && a.bottom <= b.bottom + EDGE;
 /** Every broken rule of a `[reason, selector, fails]` table. */
@@ -534,7 +524,7 @@ const COMPACT_RULES = Object.freeze([
 export const compactVerdict = (facts) => brokenRules(COMPACT_RULES, facts);
 
 /** The chip each probed pill state must read. */
-export const PILL_CHIPS = Object.freeze({ stale: 'STALE 3m', closed: 'CLOSED' });
+export const PILL_CHIPS = Object.freeze({ stale: 'Old price, 3m', closed: 'Market closed' });
 const PILL = '.plot > sb-live-pill';
 const PILL_RULES = Object.freeze([
   ['wrong-chip', `${PILL} .chip`, (f) => f.chip !== PILL_CHIPS[f.state]],
@@ -791,24 +781,51 @@ export function slug(path) {
   return path.replace(/^\//, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/_$/, '') || 'root';
 }
 
-/** Spec v256 Tests (Layout): the in-page motions `--mid-transition` also holds half-way, after the
- *  route cross-fades. `route` is where the held frame is measured (a ROUTES path, so an allow-list
- *  entry validates); `animations` are the CSS animation names held. The tab slide starts on the
- *  route's path and clicks the tab its `tab=` query names. */
+/** Spec v277 §2.6 (correction 6): the overlays `--mid-transition` holds half-way open, each only at the widths where
+ *  it exists. `route` is where the held frame is measured (a ROUTES path, so an allow-list entry validates; cases may
+ *  share one), `open` the selector the driver clicks (its first visible match), `animations` the CSS animation names
+ *  held (any one counts: the drawer rises as a sheet below 640), `minWidth`/`maxWidth` the inclusive width range. */
 export const MID_MOTION_CASES = Object.freeze([
-  Object.freeze({ id: 'page-enter', route: '/insights/analytics', animations: Object.freeze(['sb-enter-up']) }),
-  Object.freeze({ id: 'tab-slide', route: '/insights/analytics?tab=attribution', animations: Object.freeze(['sb-slide-from-right']) }),
-  Object.freeze({ id: 'row-insert', route: '/ui', animations: Object.freeze(['sb-row-in']) }),
+  Object.freeze({ id: 'drawer', route: '/ui', open: 'button[data-demo="drawer"]', animations: Object.freeze(['sb-drawer-in', 'sb-sheet-in']), minWidth: 0, maxWidth: Infinity }),
+  Object.freeze({ id: 'sheet', route: '/dashboard', open: 'sb-phone-tab-bar button.tab.more', animations: Object.freeze(['sb-sheet-in']), minWidth: 0, maxWidth: 639 }),
+  Object.freeze({ id: 'popover', route: '/trades', open: 'sb-toolbar sb-select button.select-trigger', animations: Object.freeze(['sb-pop-in']), minWidth: 1024, maxWidth: Infinity }),
+  Object.freeze({ id: 'dialog', route: '/ui', open: 'button[data-demo="killswitch"]', animations: Object.freeze(['sb-pop-in']), minWidth: 0, maxWidth: Infinity }),
+  Object.freeze({ id: 'toast', route: '/ui', open: 'button[data-demo="toast"]', animations: Object.freeze(['sb-pop-in']), minWidth: 0, maxWidth: Infinity }),
 ]);
+
+/** The cases that run at `width`: the More sheet exists only on a phone, the listbox popover only from 1024. */
+export const motionCasesAt = (width) => MID_MOTION_CASES.filter((kase) => width >= kase.minWidth && width <= kase.maxWidth);
 
 /** A motion case's viewport shot: `<case>@<width>[-navy]-motion.png`. */
 export const motionCaseShot = (caseId, width, theme) => `${caseId}@${width}${themeSuffix(theme)}-motion.png`;
 
 /** A motion case's findings: the sideways checks, or `transition` when none of its animations ran. */
-export function motionMidFindings(raw, paused) {
-  if (paused === 0) return [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }];
-  return midTransitionFindings(raw, paused);
+export function motionMidFindings(raw, paused, caseId) {
+  const found = paused === 0
+    ? [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }]
+    : midTransitionFindings(raw);
+  // Cases share routes: the id keeps dedupe and the allow-list from treating several overlays as one.
+  return found.map((f) => ({ ...f, selector: `${f.selector} [${caseId}]` }));
 }
+
+/** In the page, before an in-app navigation: mark what the router outlet shows. False when it shows nothing.
+ *  page.evaluate ships only the source, so the attribute is spelled out here and in routedPageGone. */
+export function markRoutedPage(doc = document) {
+  const shown = doc.querySelector('router-outlet')?.nextElementSibling;
+  if (!shown) return false;
+  shown.setAttribute('data-sb-audit-old', '');
+  return true;
+}
+
+/** In the page: the marked element left the document. */
+export function routedPageGone(doc = document) {
+  return doc.querySelector('[data-sb-audit-old]') === null;
+}
+
+/** The finding of a mid-transition visit whose route never replaced the page it was entered from. */
+export const staleRouteFindings = (from) => [{
+  check: 'transition', selector: 'router-outlet', text: '', detail: `the page entered from (${from}) was never replaced`,
+}];
 
 const STILL_LOCKED = Object.freeze(['EPERM', 'EBUSY', 'ENOTEMPTY']);
 

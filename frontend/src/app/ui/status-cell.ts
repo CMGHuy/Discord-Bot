@@ -3,132 +3,112 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { pct, share } from './format';
 import { Hint } from './hint';
 import { HELD_STATUSES, NO_PRICE_REASON, NO_PRICE_TEXT } from './position-format';
-import { PREV_CLOSE_LABEL, type PriceKind } from './position-progress';
+import { type PriceKind } from './position-progress';
+import { PriceLadder } from './price-ladder';
+import { LadderGeometry, LadderInput, ladderGeometry } from './price-ladder.geometry';
 import { PERFORMANCE_CAVEAT } from './stat-tile';
 import { StatusIndicator } from './status-indicator';
 
-/**
- * Statuses that have no position by nature — nothing has opened, or it is
- * already over. A row in one of these has no bar because there is nothing to
- * draw, and the chip already says so.
- *
- * Anything NOT in this set is live, so a missing bar means the price lookup
- * failed, and that is worth distinguishing from a quiet trade.
- *
- * Derived from the status rather than matched against `status_label`: keying
- * a behaviour off a human-readable string means the day someone improves the
- * wording, the hint silently stops appearing.
- */
+/** Statuses with no position by nature: nothing has opened, or it is over. Such a row keeps the bare chip. Derived
+ *  from the status, never from `status_label`, so better wording cannot break it. */
 const NO_POSITION_YET = new Set(['PENDING', 'CLOSED', 'CANCELLED', 'EXPIRED']);
 
-/** The subset of a TradeRow this cell reads. Structural rather than importing
- *  TradeRow, so the component can be rendered from a fixture. */
+/** The subset of a TradeRow this cell reads; structural, so a fixture renders it. v277 correction 5: the ladder's
+ *  fields are all already on TradeRow, no new API field. */
 export interface StatusCellRow {
   status: string;
-  progress_pct: number | null;
-  entry_pct: number | null;
+  /** The server's band (SR7): only the dot's colour now. */
   progress_band: string | null;
-  blink_seconds: number | null;
-  status_label: string;
-  /** True when the bar was drawn from a price that was not a live intraday
-   *  tick this request (a fast_info fallback, or a last-known-good cache
-   *  entry served past its TTL -- see `TradeRow.current_price_stale`'s own
-   *  docstring for the MRNA incident this flags). The bar still draws at its
-   *  real, computed position -- the point is to say the number backing it
-   *  might be stale, not to hide it. */
+  /** Not a live tick this request (the MRNA incident, 2026-09-18): the ladder still draws; "delayed" says so. */
   current_price_stale: boolean;
-  /** 'trailing' = a PARTIAL runner with no TP2: there is no target to draw a
-   *  bar toward, which is not the same as a failed price lookup. */
+  /** 'trailing' = a PARTIAL runner with no TP2: the ladder runs from trailing stop to best price. */
   bar_kind?: string;
-  /** Fraction of the position TP1 already closed (0-1); null until PARTIAL. */
-  banked_fraction?: number | null;
-  /** Trailing runner only: P&L % if the trailing stop is hit (the bar's 0%)
-   *  and at the best price since TP1 (its 100%), both vs the original fill. */
+  /** Trailing runner only: P&L % vs the original fill at the trailing stop and at the best price since TP1. */
   stop_pnl_pct?: number | null;
   best_pnl_pct?: number | null;
-  /** Spec v248 § 1d: 'prev_close' forces the bar neutral and the dot still. */
+  /** Spec v248 § 1d: 'prev_close' turns the dot neutral and the marker hollow. */
   price_kind?: PriceKind;
   /** Spec v248 § 1e: null (not absent) with no last_close means "no price yet". */
   current_price?: number | null;
-  /** Spec v248 § 1e: the cached daily close; read only to tell "no price yet" apart. */
   last_close?: number | null;
+  direction?: string | null;
+  entry?: number | null;
+  /** The working stop: after TP1 it differs from the original `risk_stop` and the ladder says "Stop moved". */
+  stop_loss?: number | null;
+  risk_stop?: number | null;
+  target?: number | null;
+  runner_best?: number | null;
+  /** The live R (the live-values store rewrites it per tick), printed beside the ladder (§2.4). */
+  r_multiple?: number | null;
 }
 
-/** Spec v248 § 1e: a held row with neither a current price nor a cached close.
- *  Strict `=== null` on current_price: a row without the field keeps "no price". */
+/** Spec v248 § 1e: a held row with neither a current price nor a cached close. Strict `=== null` on current_price:
+ *  a row without the field keeps "no price". */
 function noPriceYet(r: StatusCellRow): boolean {
   return HELD_STATUSES.has(r.status) && r.current_price === null && (r.last_close ?? null) === null;
 }
 
-/**
- * Where a live position sits between its stop and its target — spec v18
- * Decision 5. Three parts: a pulsing dot, a bar with an entry tick, and the
- * percentage.
- *
- * **It computes nothing.** Every number arrives on the row from SR7, which
- * gets them from `trade_proximity` — the same function behind the bot's
- * near-close alerts. Doing the arithmetic here as well is how the UI and the
- * alerts end up disagreeing about how close a trade is to its stop. On a
- * prev-close row it only forces the band neutral and the dot still (spec v248
- * § 1d); the arithmetic still arrives on the row.
- *
- * The colour comes from `progress_band` naming a pair of tokens, never from a
- * hex on the wire, so a repaint is a change to _tokens.scss and not to the API.
- *
- * Degraded states reuse `StatusIndicator` rather than reimplementing a chip.
- * There is one definition of what an ACTIVE pill looks like and this is not
- * it.
- *
- * **No per-status icon here, deliberately (2026-09-14).** That vocabulary
- * (`pending`/`opened`/`partial`/`closed`/`cancelled`) lives only in Recent
- * Activity now, on direct request -- this table keeps its dot+bar/chip
- * language instead of also carrying the icon. A trailing-stop runner's
- * trailing-stop icon sits in the ID cell beside the partial-leg icon (on
- * request, 2026-10-17), not here.
- */
+/** Why a held row shows no price, when it has none; null when it has one or holds no position. */
+function priceHint(r: StatusCellRow): { text: string; reason: string | null } | null {
+  if (NO_POSITION_YET.has(r.status)) return null;
+  if (noPriceYet(r)) return { text: NO_PRICE_TEXT, reason: NO_PRICE_REASON };
+  return r.current_price == null ? { text: 'no price', reason: null } : null;
+}
+
+function ladderInput(r: StatusCellRow): LadderInput {
+  return {
+    status: r.status, direction: r.direction ?? null, entry: r.entry ?? null, stop_loss: r.stop_loss ?? null,
+    risk_stop: r.risk_stop ?? null, target: r.target ?? null, runner_best: r.runner_best ?? null, bar_kind: r.bar_kind ?? null,
+  };
+}
+
+/** The ladder, or null for the chip: no position by nature, or no stop or target to draw between. */
+function cellGeometry(r: StatusCellRow): LadderGeometry | null {
+  if (NO_POSITION_YET.has(r.status)) return null;
+  const g = ladderGeometry(ladderInput(r), r.current_price ?? null, r.price_kind ?? 'live');
+  return g.kind === 'empty' ? null : g;
+}
+
+/** "Past stop · Stop moved" and the like: left out of the table cell, printed in the row's detail. */
+export function statusWords(r: StatusCellRow): string | null {
+  return cellGeometry(r)?.notes.join(' · ') || null;
+}
+
 /** v194 A3: what the two ends of a trailing runner's bar are. */
 export const STATUS_ENDS_HINT = 'Left figure: P&L if the trailing stop is hit. Right figure: P&L at the best price since TP1. '
   + `Both per share from the original entry, in percent. ${PERFORMANCE_CAVEAT}`;
 /** v194 A3: why "delayed" shows. */
 export const STATUS_STALE_HINT = "This position's price could not be freshly fetched; the number shown may be delayed.";
 
+/**
+ * Where a live position sits between its stop and its target (spec v18 Decision 5, redrawn by v277 §2.4): a static
+ * dot in the band's colour, then `sb-price-ladder` drawing `ladderGeometry`. That function sits beside the parity
+ * code (`positionProgress`, its Python twin and their fixture are unchanged); the server's `progress_pct`,
+ * `entry_pct` and `blink_seconds` are no longer read here. The stop and target figures are the Plan column's
+ * `sb-plan-cell` text, not repeated beside the bar (correction 5). Degraded states reuse `StatusIndicator`.
+ * No per-status icon here (2026-09-14): a runner's trailing-stop icon sits in the ticker cell.
+ */
 @Component({
   selector: 'sb-status-cell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusIndicator, Hint],
+  imports: [StatusIndicator, Hint, PriceLadder],
   template: `
-    @if (bar(); as b) {
+    @if (geometry(); as g) {
       <span class="cell">
-        <span
-          class="dot"
-          [class]="b.band"
-          [attr.data-still]="b.still ? '' : null"
-          [style.--blink]="b.blink"
-          [style.animation-duration]="b.blink"
-          aria-hidden="true"
-        ></span>
+        <span class="dot" [class]="band()" aria-hidden="true"></span>
         @if (ends(); as e) {
           <span class="end neg">{{ e.stop }}</span>
         }
-        <span
-          class="track"
-          role="progressbar"
-          [attr.aria-label]="b.title"
-          [attr.aria-valuenow]="b.pct"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          [title]="b.title"
-        >
-          <span class="fill" [class]="b.band" [style.width.%]="b.pct"></span>
-          <!-- Where entry sits on the same scale, so "in profit" is a
-               position relative to this mark rather than a separate column. -->
-          <span class="tick" [style.left.%]="b.entry" aria-hidden="true"></span>
-        </span>
+        <sb-price-ladder [geometry]="g" [liveR]="row().r_multiple ?? null" [words]="false" />
         @if (ends(); as e) {
           <span class="end pos">{{ e.best }}</span>
           <sb-hint [text]="endsHint" label="About the two P&L figures" align="left" />
-        } @else {
-          <span class="pct">{{ b.pct }}%</span>
+        }
+        @if (hint(); as h) {
+          <span class="hint">{{ h.text }}</span>
+          @if (h.reason) {
+            <span class="reason">{{ h.reason }}</span>
+          }
         }
         @if (row().current_price_stale) {
           <span class="hint stale">delayed</span>
@@ -154,41 +134,17 @@ export class StatusCell {
   protected readonly endsHint = STATUS_ENDS_HINT;
   protected readonly staleHint = STATUS_STALE_HINT;
 
-  /** Null whenever there is no position to draw — which selects the chip. */
-  protected readonly bar = computed(() => {
+  protected readonly geometry = computed(() => cellGeometry(this.row()));
+
+  /** The dot's colour: the server's band; neutral on a previous close (spec v248 § 1d) or without a band. */
+  protected readonly band = computed(() => {
     const r = this.row();
-    if (r.progress_pct === null || r.progress_band === null) return null;
-    const prev = r.price_kind === 'prev_close';
-    return {
-      pct: Math.max(0, Math.min(100, Math.round(r.progress_pct))),
-      entry: Math.max(0, Math.min(100, r.entry_pct ?? 0)),
-      band: prev ? 'neutral' : r.progress_band,
-      still: prev,
-      title: prev ? PREV_CLOSE_LABEL : r.status_label,
-      // Seconds, with a floor: a period of 0 would freeze the animation on
-      // whichever frame it happened to stop at.
-      blink: `${r.blink_seconds ?? 1.4}s`,
-    };
+    return r.price_kind === 'prev_close' ? 'neutral' : (r.progress_band ?? 'neutral');
   });
 
-  /**
-   * Why the bar is missing, when that is worth saying.
-   *
-   * A PENDING or CLOSED row has no bar because there is no position — the
-   * chip already says so and a hint would be noise. A row that IS live and
-   * still has no bar means the price lookup failed, and that is worth
-   * distinguishing from a quiet trade.
-   */
-  protected readonly hint = computed((): { text: string; reason: string | null } | null => {
-    const r = this.row();
-    if (NO_POSITION_YET.has(r.status)) return null;
-    if (noPriceYet(r)) return { text: NO_PRICE_TEXT, reason: NO_PRICE_REASON };
-    // A trailing runner has a price and a stop but no target, so the bar is
-    // withheld by design -- saying "no price" there would be false.
-    return { text: r.bar_kind !== 'trailing' ? 'no price' : 'trailing', reason: null };
-  });
+  protected readonly hint = computed(() => priceHint(this.row()));
 
-  /** Signed P&L % at both ends of a trailing runner's bar, or null. */
+  /** Signed P&L % at both ends of a trailing runner's ladder, or null. */
   protected readonly ends = computed(() => {
     const r = this.row();
     if (r.bar_kind !== 'trailing' || r.stop_pnl_pct == null || r.best_pnl_pct == null) return null;

@@ -2,8 +2,9 @@ import { WritableSignal, provideZonelessChangeDetection, signal } from '@angular
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { componentCss, ruleBody } from '../ui/testing/component-css';
 import { VoiceSpeaker, VoiceState } from '../voice/voice-speaker';
-import { BLOCKED_HINT, UNAVAILABLE_SEEN_KEY, UNAVAILABLE_SHOW_MS, VoiceChip } from './voice-chip';
+import { BLOCKED_HINT, UNAVAILABLE_SEEN_KEY, UNAVAILABLE_SHOW_MS, VoiceChip, voiceWaitsForTap } from './voice-chip';
 
 interface FakeSpeaker {
   state: WritableSignal<VoiceState>;
@@ -76,12 +77,15 @@ describe('VoiceChip (v227)', () => {
     expect(render('locked').el.querySelector('sb-hint')).toBeNull();
   });
 
-  it('pulses only while live and speaking', () => {
+  it('marks speaking by colour only, while live (v277 §2.6)', () => {
     const { fixture, el } = render('live');
     expect(button(el)!.classList).not.toContain('busy');
     speaker.busy.set(true);
     fixture.detectChanges();
     expect(button(el)!.classList).toContain('busy');
+    const css = componentCss('app/shell/voice-chip.ts');
+    expect(css).toMatch(/\.busy \.waves\s*\{\s*stroke: var\(--accent\);\s*\}/);
+    expect(css).not.toMatch(/animation/);
   });
 
   it('follows the speaker from locked to live without a re-render', () => {
@@ -108,4 +112,30 @@ describe('VoiceChip (v227)', () => {
     const { el } = render('unavailable');
     expect(el.textContent!.trim()).toBe('');
   });
+
+  it('hides the word but keeps the action named when icon only (v277 §3.2: the phone bar)', () => {
+    speaker.state.set('locked');
+    const fixture = TestBed.createComponent(VoiceChip);
+    fixture.componentRef.setInput('iconOnly', true);
+    fixture.detectChanges();
+    const chip = button(fixture.nativeElement as HTMLElement)!;
+    expect(chip.classList).toContain('icon-only');
+    expect(chip.getAttribute('aria-label')).toBe('Enable voice notifications');
+    expect(chip.querySelector('.text')!.textContent!.trim()).toBe('Enable voice');
+  });
+
+  it('shows the word by default', () => {
+    const { el } = render('locked');
+    expect(button(el)!.classList).not.toContain('icon-only');
+  });
+
+  it('hides the icon-only word visually, never from a screen reader', () => {
+    const body = ruleBody(componentCss('app/shell/voice-chip.ts'), '.voice-chip.icon-only .text');
+    expect(body).toContain('clip-path: inset(50%)');
+    expect(body).not.toContain('display: none');
+  });
+
+  it.each<[VoiceState | null, boolean]>([
+    ['locked', true], ['blocked', true], ['live', false], ['muted', false], ['off', false], ['unavailable', false], [null, false],
+  ])('voiceWaitsForTap(%s) is %s', (state, waits) => expect(voiceWaitsForTap(state)).toBe(waits));
 });

@@ -10,15 +10,11 @@ import { Icon } from './icon';
 import { Drawer, leaveDisabledStep } from './layout';
 import { SelectionModel } from './selection';
 import { SPLIT_DEFAULT, SPLIT_MAX, SPLIT_MIN, SplitDivider, readSplit, writeSplit } from './split-divider';
-import { SplitLayoutService } from './split-layout.service';
 
 export type SplitMode = 'drawer' | 'split';
 /** The list never narrows below this in split view (spec v254 §1.2). */
 export const LIST_MIN_PX = 720;
 export { SPLIT_DEFAULT } from './split-divider';
-/** The live column's folded strip (V254-14). */
-export const FOLDED_LIVE_PX = 56;
-export const LIVE_COLUMN_SELECTOR = 'aside.live-column';
 
 export function listFits(hostWidth: number, listPct: number): boolean {
   return (hostWidth * listPct) / 100 >= LIST_MIN_PX;
@@ -27,13 +23,6 @@ export function listFits(hostWidth: number, listPct: number): boolean {
 /** Split from 1440 when the list keeps its floor; the drawer otherwise (index Handoff 11). */
 export function splitMode(viewport: Viewport, hostWidth: number, listPct: number): SplitMode {
   return (viewport === 'lg' || viewport === 'xl') && listFits(hostWidth, listPct) ? 'split' : 'drawer';
-}
-
-/** Width the host gains when the live column folds to its strip; measured
- *  alongside the host, so it reads 0 once the fold has happened. */
-export function liveFoldGain(doc: Document): number {
-  const column = doc.querySelector(LIVE_COLUMN_SELECTOR);
-  return column ? column.getBoundingClientRect().width - FOLDED_LIVE_PX : 0;
 }
 
 /** An Esc the pane must leave alone: a dialog's own, or the one an open hint
@@ -138,19 +127,16 @@ export class SplitHost {
   private readonly pane = viewChild<ElementRef<HTMLElement>>('pane');
 
   protected readonly viewport = inject(ViewportService);
-  private readonly layout = inject(SplitLayoutService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly width = signal(typeof window === 'undefined' ? 0 : window.innerWidth);
-  private readonly gain = signal(0);
 
   /** The list's share: remembered per page on a fine pointer, fixed at 60 on touch (§1.2). */
   protected readonly listPct = linkedSignal(() =>
     this.viewport.finePointer() ? readSplit(this.pageKey()) : SPLIT_DEFAULT);
-  private readonly totalWidth = computed(() => this.width() + (this.viewport.viewport() === 'lg' ? this.gain() : 0));
   /** The divider never takes the list under its 720px floor. */
   protected readonly dividerMin = computed(() =>
-    Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.ceil((LIST_MIN_PX * 100) / Math.max(1, this.totalWidth())))));
+    Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.ceil((LIST_MIN_PX * 100) / Math.max(1, this.width())))));
   /** The share in use: a saved one under the default is lifted towards that floor, never past the
    *  default, and kept as saved. It follows the width, never the mode, so the two cannot chase each other. */
   protected readonly share = computed(() => {
@@ -159,19 +145,15 @@ export class SplitHost {
   });
   private opener: Element | null = null;
 
-  readonly mode = computed<SplitMode>(() => splitMode(this.viewport.viewport(), this.totalWidth(), this.share()));
+  /** Split or drawer from the host's own width: nothing beside it lends width (v277: the docked Live column is gone). */
+  readonly mode = computed<SplitMode>(() => splitMode(this.viewport.viewport(), this.width(), this.share()));
 
   constructor() {
     this.observeWidth();
     effect(() => {
-      const fold = this.mode() === 'split' && this.viewport.viewport() === 'lg' && this.selection().selected() !== null;
-      untracked(() => (fold ? this.layout.claim(this) : this.layout.release(this)));
-    });
-    effect(() => {
       const open = this.selection().selected() !== null;
       untracked(() => { this.opener = open ? (this.opener ?? document.activeElement) : null; });
     });
-    this.destroyRef.onDestroy(() => this.layout.release(this));
     // The drawer does this for its own ‹ ›; the pane's are drawn here.
     afterRenderEffect(() => {
       this.selection().stepper();
@@ -186,7 +168,6 @@ export class SplitHost {
     const split = this.mode() === 'split';
     this.opener = null;
     this.selection().clear();
-    this.layout.release(this);
     this.closed.emit();
     if (split && opener instanceof HTMLElement && opener.isConnected) opener.focus();
   }
@@ -213,7 +194,6 @@ export class SplitHost {
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver((entries) => {
       this.width.set(entries[0]?.contentRect.width ?? this.width());
-      this.gain.set(liveFoldGain(document));
     });
     observer.observe(this.host.nativeElement);
     this.destroyRef.onDestroy(() => observer.disconnect());

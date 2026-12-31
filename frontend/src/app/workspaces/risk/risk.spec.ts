@@ -28,9 +28,9 @@ import {
 import { By } from '@angular/platform-browser';
 
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { confirmTwoStep } from '../../ui/testing/confirm';
-import { KillswitchChip } from '../../shell/killswitch-chip';
 import { StatTile } from '../../ui/stat-tile';
 
 import { ConnectionStore } from '../../stores/connection.store';
@@ -45,7 +45,6 @@ import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
-import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -481,13 +480,12 @@ describe('Risk freshness and chrome', () => {
     expect(clocks).not.toContain('00:00');
   });
 
-  it('renders the route title as the one h1, from sb-page, and no section head', async () => {
+  it('heads the page with the route title, and draws no section head', async () => {
     const fixture = await render();
-    TestBed.inject(RouteTitleService).set('Risk', 'Exposure, heat and the killswitch');
+    TestBed.inject(RouteTitleService).set('Risk');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Risk');
+    expect(routeHeading()).toBe('Risk');
     expect(el.querySelector('sb-section-head')).toBeNull();
   });
 });
@@ -972,7 +970,7 @@ async function renderPage(
   balance: number | null = 10000,
 ): Promise<ComponentFixture<Risk>> {
   const { fixture, backend } = seed();
-  TestBed.inject(RouteTitleService).set('Risk', 'Exposure, heat and the killswitch');
+  TestBed.inject(RouteTitleService).set('Risk');
   fixture.detectChanges();
   backend.expectOne('/api/v1/risk').flush(payload({
     heat: { open_pct: 3, cap_pct: 20, utilisation_pct: 15 },
@@ -1478,24 +1476,4 @@ describe('Risk for a viewer (v207)', () => {
     expect(viewerText).toContain('Current killswitch state is unavailable.');
     expect(viewerText).not.toContain('Choose an explicit action');
   });
-
-  it('leaves the shell KillswitchChip rendered for a viewer: a read-only link, not a control', () => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
-    });
-    signInAs('viewer');
-    const chip = TestBed.createComponent(KillswitchChip);
-    chip.componentRef.setInput('on', false);
-    chip.detectChanges();
-    const link = (chip.nativeElement as HTMLElement).querySelector('a')!;
-    expect(link.textContent!.trim()).toBe('Armed');
-    expect(link.getAttribute('href')).toBe('/risk');
-    expect((chip.nativeElement as HTMLElement).querySelector('button')).toBeNull();
-  });
 });
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describeRowMotionContract('Risk', () => ({
-  source: readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8'),
-}));

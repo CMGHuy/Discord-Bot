@@ -36,6 +36,8 @@ const PALETTE: ChartPalette = {
   posSoft: 'pos-soft-colour',
   negSoft: 'neg-soft-colour',
   infoSoft: 'info-soft-colour',
+  chart1: 'chart-1-colour',
+  chart2: 'chart-2-colour',
   axis: 'axis-colour',
   tooltipSurface: 'tooltip-surface-colour',
   tooltipBorder: 'tooltip-border-colour',

@@ -41,4 +41,18 @@ describe('sb-metric-chip', () => {
   it('shows the label', () => {
     expect(render({ value: 1 }).querySelector('.label')!.textContent!.trim()).toBe('ExpR');
   });
+
+  it('shows its value on first render and after a change, and tints the change (v277 §2.6)', () => {
+    const f = TestBed.createComponent(MetricChip);
+    f.componentRef.setInput('label', 'ExpR');
+    f.componentRef.setInput('value', 0.1);
+    f.componentRef.setInput('unit', 'R');
+    f.detectChanges();
+    const shown = (f.nativeElement as HTMLElement).querySelector('.value')!;
+    expect(shown.textContent!.trim()).toBe('0.10R');
+    f.componentRef.setInput('value', 0.3);
+    f.detectChanges();
+    expect(shown.textContent!.trim()).toBe('0.30R');
+    expect(shown.classList).toContain('flash-up');
+  });
 });

@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import { fixed } from './format';
+import { Flash } from './flash';
+import { ABSENT, fixed } from './format';
 import { Hint } from './hint';
 import { Icon } from './icon';
-import { CountUp } from './motion/count-up';
 import { Spinner } from './spinner';
 
 /** Legacy figure colouring, used when no judged tint is supplied. */
@@ -46,7 +46,7 @@ function toneClass(tone: MetricTone, value: number): string {
 @Component({
   selector: 'sb-metric-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountUp, Spinner, Hint, Icon],
+  imports: [Flash, Spinner, Hint, Icon],
   host: {
     '[class.tint-pos]': "cardTint() === 'pos'",
     '[class.tint-neg]': "cardTint() === 'neg'",
@@ -65,8 +65,7 @@ function toneClass(tone: MetricTone, value: number): string {
       @if (loading()) {
         <sb-spinner class="busy" label="Updating" />
       }
-      <span class="value" [class]="valueClass()" [sbCountUp]="value()"
-            [countFormat]="format()" [countKey]="'metric:' + label()"></span>
+      <span class="value" [class]="valueClass()" [sbFlash]="value()">{{ shown() }}</span>
       @if (sub(); as subtext) {
         <span class="sub num" [class]="subClass()">{{ subtext }}</span>
       }
@@ -92,13 +91,11 @@ export class MetricCard {
   /** What the figure means, as a tooltip over the whole card. */
   readonly description = input<string | null>(null);
 
-  /** The value's text for any number. `null` is CountUp's em dash, not "0"
-   *  or "—%": a metric with no value yet is not a metric that is zero, and on
-   *  a balance those differ by everything. */
-  protected readonly format = computed(() => {
-    const decimals = this.decimals();
-    const unit = this.unit();
-    return (value: number) => `${fixed(value, decimals)}${unit}`;
+  /** v277 §2.6: the value as printed. `null` is the em dash, not "0" or "—%": a metric with no value yet is not
+   *  a metric that is zero, and on a balance those differ by everything. A change tints through sbFlash. */
+  protected readonly shown = computed(() => {
+    const value = this.value();
+    return value === null ? ABSENT : `${fixed(value, this.decimals())}${this.unit()}`;
   });
 
   protected readonly subClass = computed(() => {

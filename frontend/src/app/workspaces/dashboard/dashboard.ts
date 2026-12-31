@@ -185,6 +185,9 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
   return rows.find((row) => row.id === id) ?? null;
 }
 
+/** Every column the picker offers: a saved arrangement keeps any of them, not only the density's defaults. */
+const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
+
 @Component({
   selector: 'sb-dashboard',
   imports: [
@@ -271,6 +274,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open positions"
+      emptyWhen="Figures appear here once the book loads."
       shape="tiles" [size]="{ n: 6 }"
       (retry)="store.load()"
     >
@@ -324,7 +328,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
              per-trade sizing mode belongs on the detail view, where its source
              data is available. -->
         <!-- v201: Refresh asks the refresher for the live rows' prices. -->
-        <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+        <!-- v253 §2: the market phase once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
         <sb-market-chip panel-actions />
         @if (positionsScope(); as scope) {
           <sb-attention-count panel-actions [scope]="scope" />
@@ -390,6 +394,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
 
     <sb-async page-secondary class="activity-async" [loading]="activityAsync().loading" [error]="activityAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Recent activity"
+              emptyWhen="Activity appears here as plans post and trades fill."
               shape="table" [size]="{ rows: 4, cols: 3 }"
               (retry)="recent.load()">
       <sb-recent-activity [events]="activity()" (eventActivate)="openActivity($event)" />
@@ -397,6 +402,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     @if (intradayShown()) {
       <sb-async page-secondary class="flips-async" [error]="intradayError()" [empty]="false"
                 emptyReason="measured-zero" emptyTitle="Today's flips"
+                emptyWhen="Flips appear here as the intraday scans run."
                 shape="table" [size]="{ rows: 2, cols: 3 }"
                 (retry)="intraday.refresh()">
         <sb-intraday-flips [flips]="intraday.flips()" [session]="intraday.response()?.session ?? null"
@@ -406,6 +412,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     @if (intradayShown()) {
       <sb-async page-secondary class="held-async" [error]="intradayError()" [empty]="false"
                 emptyReason="measured-zero" emptyTitle="Held back today"
+                emptyWhen="Held-back plans appear here as the intraday scans run."
                 shape="table" [size]="{ rows: 3, cols: 4 }"
                 (retry)="intraday.refresh()">
         <sb-held-back [holds]="intraday.holds()" [shadow]="intraday.shadow()" />
@@ -413,6 +420,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     }
     <sb-async page-secondary class="movers-async" [loading]="tapeAsync().loading" [error]="tapeAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Market movers"
+              emptyWhen="Movers appear here once watchlist prices arrive."
               shape="table" [size]="{ rows: 4, cols: 2 }"
               (retry)="tape.load()">
       <sb-market-movers [rows]="tape.rows()" />
@@ -443,6 +451,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
            closed runner's exit on row.status -- identical in trades.ts. -->
       @let rc = runnerCellInputs(row);
       <sb-plan-cell
+        [moves]="false"
         [entry]="row.entry"
         [target]="row.target"
         [stop]="row.stop_loss"
@@ -476,34 +485,32 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
 
     <!-- cells ---------------------------------------------------------- -->
 
-    <!-- row.id IS the plan id (dashboard.py's _row_from_plan sets "id" to
-         plan["plan_id"] directly, not a separate trade id) -- shortId below
-         just trims it to something a 3rem column can hold; the full id is
-         on the detail page this links to, same pattern as trades.ts. -->
-    <ng-template #numCell let-row>
-      <sb-row-link [link]="['/trades', row.id]">
-        {{ shortId(row) }}
-        @if (partialOpenTitle(row)) {
-          <sb-icon name="partial" class="leg-icon" />
+    <!-- v277 §2.4: the symbol is the first column and the row's link (row activation is mouse-only by the table's
+         design, so this anchor is the keyboard route into a position). The partial and trailing icons, the
+         open-share hint and the leg label (v194 B3) moved here from the short id, a picker column now. -->
+    <ng-template #tickerCell let-row>
+      <span class="ticker-cell">
+        <sb-row-link [link]="['/trades', row.id]">
+          {{ row.ticker }}
+          @if (partialOpenTitle(row)) {
+            <sb-icon name="partial" class="leg-icon" />
+          }
+          @if (row.bar_kind === 'trailing') {
+            <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
+          }
+        </sb-row-link>
+        @if (partialOpenTitle(row); as openTitle) {
+          <sb-hint [text]="openTitle" label="About this partial position" align="left" />
         }
-        @if (row.bar_kind === 'trailing') {
-          <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
+        @if (legLabel(row); as leg) {
+          <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
         }
-      </sb-row-link>
-      @if (partialOpenTitle(row); as openTitle) {
-        <sb-hint [text]="openTitle" label="About this partial position" align="left" />
-      }
-      <!-- v194 B3: every leg says which part of the plan it is; the hint
-           sits outside the link (a button cannot nest in an anchor). -->
-      @if (legLabel(row); as leg) {
-        <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
-      }
+      </span>
     </ng-template>
 
-    <!-- A real anchor, not a click handler: row activation is mouse-only by
-         the table's design, so this is the keyboard route into a position. -->
-    <ng-template #tickerCell let-row>
-      <sb-row-link [link]="['/trades', row.id]">{{ row.ticker }}</sb-row-link>
+    <!-- row.id IS the plan id (dashboard.py's _row_from_plan); shortId trims it for the optional # column. -->
+    <ng-template #numCell let-row>
+      <sb-row-link [link]="['/trades', row.id]">{{ shortId(row) }}</sb-row-link>
     </ng-template>
 
     <!-- The % alone didn't say how much money that was -- pairing it with
@@ -529,7 +536,8 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
              with no as-of). v201: price, age and refresh spinner through
              sb-market-value. -->
         @if (row.price_as_of || row.price_refreshing) {
-          <sb-market-value [asOf]="row.price_as_of ?? null" [refreshing]="row.price_refreshing ?? false"
+          <sb-market-value [asOf]="row.price_as_of ?? null" [stale]="row.current_price_stale ?? false"
+            [refreshing]="row.price_refreshing ?? false"
             [error]="row.price_error ?? null" [errorAt]="row.price_error_at ?? null">
             <span [sbFlash]="row.pnl_pct" [class]="tone(row.pnl_pct, row.price_kind)">
               <sb-position-figure [value]="row.pnl_pct" unit="pct" [kind]="row.price_kind ?? null" />
@@ -551,7 +559,8 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
         }
       } @else {
         <span class="pnl-plan">
-          <sb-market-value [asOf]="row.price_as_of ?? null" [refreshing]="row.price_refreshing ?? false"
+          <sb-market-value [asOf]="row.price_as_of ?? null" [stale]="row.current_price_stale ?? false"
+            [refreshing]="row.price_refreshing ?? false"
             [error]="row.price_error ?? null" [errorAt]="row.price_error_at ?? null">
           <span [sbFlash]="livePnlPct(row)" [class]="tone(livePnlPct(row), null)">
             <sb-position-figure [value]="livePnlPct(row)" unit="pct" />
@@ -932,6 +941,7 @@ export class Dashboard {
       DASHBOARD_TABLE_ID,
       readTableDensity(this.preferences.values(), DASHBOARD_TABLE_ID),
       baselineColumns(readTableDensity(this.preferences.values(), DASHBOARD_TABLE_ID), this.viewportService.isPhone()),
+      PICKABLE_KEYS,
     ),
   );
 
@@ -951,7 +961,7 @@ export class Dashboard {
       this.density.set(density);
       this.visible.set(
         readTableColumns(prefs, DASHBOARD_TABLE_ID, density,
-                         baselineColumns(density, this.viewportService.isPhone())),
+                         baselineColumns(density, this.viewportService.isPhone()), PICKABLE_KEYS),
       );
     });
   });
@@ -962,7 +972,7 @@ export class Dashboard {
     this.preferences.update((prefs) => writeTableDensity(prefs, DASHBOARD_TABLE_ID, next));
     this.visible.set(
       readTableColumns(this.preferences.values(), DASHBOARD_TABLE_ID, next,
-                       baselineColumns(next, this.viewportService.isPhone())),
+                       baselineColumns(next, this.viewportService.isPhone()), PICKABLE_KEYS),
     );
   }
 

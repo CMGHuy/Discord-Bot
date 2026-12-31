@@ -611,10 +611,11 @@ def test_a_section_says_this_and_not_that(slug, heading, present, absent):
 
 def test_chapter_7_how_a_plan_closes_says_the_marks_wait_until_opened_per_browser():
     """v253 §2.2 and D1: the admin marks last until the plan is opened, 'seen' is per browser,
-    and motion follows the device's reduce-motion setting (phones now animate)."""
+    and motion follows the device's reduce-motion setting."""
     section = _section(_chapter("trade-plan").body, "How a plan closes")
-    for phrase in ("until you open the plan", "FILLED", "TP1", "STOP", "GAP", "EXPIRED", "NEAR",
-                   "this browser only", "Phones now animate too", "reduce-motion setting"):
+    for phrase in ("until you open the plan", "Filled", "Target 1 hit", "Target 2 hit", "Stop hit",
+                   "Gapped past stop", "Expired", "Near stop", "Old price", "this browser only",
+                   "Nothing blinks or pulses", "reduce-motion setting"):
         assert phrase in section, phrase
 
 

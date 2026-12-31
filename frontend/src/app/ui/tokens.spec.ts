@@ -80,9 +80,7 @@ const REQUIRED = [
 
   '--dur-instant',
   '--dur-base',
-  '--dur-slow',
   '--ease-out',
-  '--ease-spring',
 
   '--control-h',
   // v246 §A2: the widths of an sb-field in a filter bar
@@ -113,13 +111,11 @@ const REQUIRED = [
   '--btn-fill-hover',
   '--scrim-soft',
 
-  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale and re-added
-  // --dur-enter (v195 had deleted it), with --dur-glow and --stagger
-  '--dur-enter',
-  '--dur-glow',
-  '--stagger',
-  '--dur-count',
+  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale; v277 §2.6 deleted --dur-glow with the halo
   '--dur-draw',
+  '--dur-flash',
+  '--dur-overlay',
+  '--dur-hold',
   '--flash-up-text',
   '--flash-down-text',
   // v195 §1.2: the one UI transition duration (tier 2)
@@ -238,7 +234,7 @@ function workspaceSources(): { name: string; source: string }[] {
   return out;
 }
 
-const CONTROLS = /sb-button|sb-select|sb-text-input|sb-checkbox|sb-filter-bar/;
+const CONTROLS = /sb-button|sb-select|sb-text-input|sb-checkbox/;
 
 /**
  * Rows that align by hand and are RIGHT to.
@@ -268,10 +264,8 @@ const NOT_CONTROL_ROWS = new Set([
   // button at the end, like the shell's top bar. A page header, not a row of controls to align.
   'public-bar',
   // Versions' release-lane row: a component-name label beside a bar-chart
-  // strip of absolutely-positioned segment bars (v54's segment variant,
-  // for their paint only). It reads as data visualisation, not a row of
-  // controls to bottom-align -- flagged only because the strip's segments
-  // happen to be sb-button underneath.
+  // strip of absolutely-positioned timeline blocks. It reads as data
+  // visualisation, not a row of controls to bottom-align.
   'lane',
   // The Dashboard's two remaining data-card rows (five metric cards, the
   // lifecycle strip) -- rows of DISPLAYED figures, not controls, so
@@ -285,7 +279,6 @@ const NOT_CONTROL_ROWS = new Set([
   // The plan-lifecycle diagram + its legend, centred as one figure beside
   // the paragraph it illustrates -- not a row of controls either.
   'lifecycle-figure',
-  'chip', // the inside of a bordered chip, not a row of controls
   'scan', // the scan-duration figures beside their sparkline
   // Risk's heat gauge beside its cap/used/remaining readout (v85 D36) --
   // same category as 'scan' above: a figure and the numbers explaining it,
@@ -683,7 +676,7 @@ describe('v167 §3: the tier-3 component tokens', () => {
  * --motion-scale so the in-app Off mode could zero them; v253 removed the
  * mode (the OS setting is honoured by one block in _motion.scss, which
  * changes what animates, not how long), so every duration is a plain value
- * and --motion-scale is gone. --dur-count and --dur-draw stay in tier 3
+ * and --motion-scale is gone. --dur-draw stays in tier 3
  * (amendment 9: dump_tokens.py reads every top-level :root).
  */
 describe('v168 §1, v253 §1: motion tokens', () => {
@@ -694,12 +687,10 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     '--dur-instant': '90ms',
     '--dur-ui': '120ms',
     '--dur-base': '160ms',
-    '--dur-slow': '260ms',
-    '--dur-enter': '450ms',
-    '--dur-glow': '1600ms',
-    '--stagger': '60ms',
-    '--dur-count': '900ms',
-    '--dur-draw': '1200ms',
+    '--dur-draw': '700ms',
+    '--dur-flash': '900ms',
+    '--dur-overlay': '200ms',
+    '--dur-hold': '1200ms',
   };
 
   it('declares every duration once, as a plain value', () => {
@@ -707,12 +698,6 @@ describe('v168 §1, v253 §1: motion tokens', () => {
       expect(declared(CSS, name), name).toBe(ms);
       expect([...CSS.matchAll(new RegExp(`^\\s*${name}:`, 'gm'))], name).toHaveLength(1);
     }
-  });
-
-  it('fits the 5-step stagger cap (300ms) inside the entrance (spec §1)', () => {
-    const ms = (name: string) => Number(declared(CSS, name)!.replace('ms', ''));
-    expect(5 * ms('--stagger')).toBe(300);
-    expect(5 * ms('--stagger')).toBeLessThan(ms('--dur-enter'));
   });
 
   it('deletes --motion-scale: declared nowhere, read nowhere', () => {
@@ -723,25 +708,54 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     expect([...new Set(readers)]).toEqual([]);
   });
 
+  it('deletes --dur-count with count-up: declared nowhere, read nowhere (v277 §2.6)', () => {
+    expect(CSS).not.toMatch(/^\s*--dur-count:/m);
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes('--dur-count'))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
+  it.each(['--dur-enter', '--stagger'])('deletes %s with the page enter: declared nowhere, read nowhere (v277 §2.6)', (name) => {
+    expect(CSS).not.toMatch(new RegExp(`^\\s*${name}:`, 'm'));
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes(name))
+      .map(({ name: file }) => file);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
   it('reaches jsdom as plain values, and the scale not at all', () => {
     expect(resolveToken('--dur-base')).toBe('160ms');
-    expect(resolveToken('--dur-enter')).toBe('450ms');
-    expect(resolveToken('--dur-glow')).toBe('1600ms');
-    expect(resolveToken('--stagger')).toBe('60ms');
     expect(() => resolveToken('--motion-scale')).toThrow(/not a token/);
   });
 
+  it('has no --dur-glow: the halo it timed is gone (v277 §2.6)', () => {
+    expect(() => resolveToken('--dur-glow')).toThrow(/not a token/);
+    expect(readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8')).not.toContain('--dur-glow');
+  });
+
   it('puts every new v168 token inside the tier-3 block', () => {
-    const NEW = ['--dur-count', '--dur-draw', '--flash-up-text', '--flash-down-text'];
+    const NEW = ['--dur-draw', '--flash-up-text', '--flash-down-text'];
     for (const name of NEW) {
       expect(TIER3, name).toMatch(new RegExp(`^\\s*${name}:`, 'm'));
       expect([...CSS.matchAll(new RegExp(`^\\s*${name}:`, 'gm'))], name).toHaveLength(1);
     }
   });
 
-  it('keeps both easings exactly as they were', () => {
+  it('keeps --ease-out and deletes --ease-spring: declared nowhere, read nowhere (v277 §2.6)', () => {
     expect(declared(CSS, '--ease-out')).toBe('cubic-bezier(0.2, 0.8, 0.3, 1)');
-    expect(declared(CSS, '--ease-spring')).toBe('cubic-bezier(0.34, 1.4, 0.64, 1)');
+    expect(CSS).not.toMatch(/^\s*--ease-spring:/m);
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes('--ease-spring'))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
+  it('times §2.6 in tier 3: flash 900ms, overlays 200ms, chart draw 700ms, hold 1200ms (v277, correction 7)', () => {
+    const SECTION_2_6: Record<string, string> = {
+      '--dur-flash': '900ms', '--dur-overlay': '200ms', '--dur-draw': '700ms', '--dur-hold': '1200ms',
+    };
+    for (const [name, ms] of Object.entries(SECTION_2_6)) expect(declared(TIER3, name), name).toBe(ms);
   });
 
   it('gives the flash text its spec values', () => {
@@ -856,7 +870,6 @@ describe('v186: the display-figure tokens', () => {
  */
 describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
   const MOTION_CSS = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-  // --dur-enter came back in v253 §1.
   const DELETED = ['--glow-ambient', '--glow-accent', '--panel-shadow-lift'];
 
   it.each(DELETED)('declares no %s', (name) => {
@@ -897,15 +910,15 @@ describe('v195 §1.4: row density', () => {
     CSS.match(/@media \(min-width: 1024px\) and \(pointer: fine\)\s*\{\s*html\[data-density=comfortable\]\s*\{([^}]*)\}\s*\}/)?.[1] ?? '';
   const touch = () => CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
-  it('defaults to dense in :root: 34px rows, 6x10px cells, 14px panel padding, 12px section gap (v277 §1.4)', () => {
+  it('defaults to dense in :root: 34px rows, 6x8px cells, 14px panel padding, 12px section gap (v277 §1.4)', () => {
     expect(declared(CSS, '--row-h')).toBe('34px');
     expect(declared(CSS, '--cell-pad-y')).toBe('var(--space-6)');
-    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-10)');
+    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-8)');
     expect(declared(CSS, '--panel-pad')).toBe('var(--space-14)');
     expect(declared(CSS, '--section-gap')).toBe('var(--space-12)');
     expect(resolveToken('--row-h')).toBe('34px');
     expect(resolveToken('--cell-pad-y')).toBe('6px');
-    expect(resolveToken('--cell-pad-x')).toBe('10px');
+    expect(resolveToken('--cell-pad-x')).toBe('8px');
     expect(resolveToken('--panel-pad')).toBe('14px');
     expect(resolveToken('--section-gap')).toBe('12px');
   });

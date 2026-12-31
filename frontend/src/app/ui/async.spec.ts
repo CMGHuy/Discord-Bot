@@ -18,6 +18,7 @@ import { componentCss, ruleBody } from './testing/component-css';
       [empty]="empty"
       [emptyReason]="reason"
       [emptyTitle]="'No closed trades'"
+      [emptyWhen]="'Trades appear here once one closes.'"
       [refreshing]="refreshing" [stale]="stale" [asOf]="asOf"
       [shape]="shape"
       [size]="size ?? { rows: 3, cols: cols }"
@@ -86,6 +87,13 @@ describe('Async', () => {
       .toContain('Awaiting data');
     expect(render({ empty: true, reason: 'measured-zero' }).el.textContent)
       .toContain('Result: 0');
+  });
+
+  it('says when the data will appear, under the title (v277 §2.5)', () => {
+    const { el } = render({ empty: true });
+    const reason = el.querySelector('sb-empty-state .empty-reason');
+    expect(reason).not.toBeNull();
+    expect(reason!.textContent!.trim()).toBe('Trades appear here once one closes.');
   });
 
   it('prefers error over loading, and loading over empty', () => {
@@ -221,9 +229,9 @@ describe('Async skeleton shapes (v168 #4)', () => {
     const bar = sourceCss.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
     expect(bar).toContain('height: 8px;');
     expect(bar).toContain('border-radius: var(--radius-sm);');
-    expect(bar).toContain('animation: sb-shimmer 1.4s linear infinite;');
-    expect(bar).toContain('background-size: 200% 100%;');
-    expect(bar).toContain('background-image: linear-gradient(90deg, transparent 35%, var(--text-muted) 50%, transparent 65%);');
+    // v277 §2.5: the skeleton keeps its shape and loses its shimmer.
+    expect(bar).toContain('background-color: var(--border-strong);');
+    expect(bar).not.toMatch(/animation|background-image|background-size|gradient/);
     expect(sourceCss.match(/\.skeleton-cell::before\s*\{[^}]*\}/)![0]).toContain('width: var(--bar-w, 60%);');
     expect(sourceCss.match(/\.skeleton-bar\.label\s*\{[^}]*\}/)![0]).toContain('width: 35%;');
     expect(sourceCss.match(/\.skeleton-bar\.value\s*\{[^}]*\}/)![0]).toContain('width: 60%;');
@@ -435,13 +443,13 @@ describe('one empty, loading and error style (v195 Phase 2)', () => {
     }
   });
 
-  it('renders its empty state through sb-empty-state, reason included, and styles no second one', () => {
+  it('renders its empty state through sb-empty-state, kind included, and styles no second one', () => {
     const { el } = render({ empty: true, reason: 'measured-zero' });
-    const reasons = [...el.querySelectorAll('.reason')];
-    expect(reasons).toHaveLength(1);
-    expect(reasons[0].closest('sb-empty-state')).not.toBeNull();
-    expect(reasons[0].textContent!.trim()).toBe('Result: 0');
-    expect(ASYNC_STYLES).not.toMatch(/\.empty-wrap|\.reason\b/);
+    const kinds = [...el.querySelectorAll('.empty-kind')];
+    expect(kinds).toHaveLength(1);
+    expect(kinds[0].closest('sb-empty-state')).not.toBeNull();
+    expect(kinds[0].textContent!.trim()).toBe('Result: 0');
+    expect(ASYNC_STYLES).not.toMatch(/\.empty-wrap|\.empty-kind\b|\.reason\b/);
   });
 
   it('paints skeleton bars in the strong rule colour and mixes none', () => {
@@ -527,6 +535,13 @@ describe('Async first load: top bar and size (v253 §3)', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
     expect(src).toContain('readonly shape = input.required<SkeletonShape>();');
     expect(src).not.toMatch(/skeleton(?:Rows|Cols)/);
+  });
+
+  it('requires the when-sentence: no caller can leave it out (v277 §2.5, source text)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
+    expect(src).toContain('readonly emptyWhen = input.required<string>();');
+    expect(src).not.toContain("input<string>('')");
+    expect(src).not.toContain('Optional only until V277-42');
   });
 
   it('draws n tiles, 4 by default', () => {

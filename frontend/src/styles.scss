@@ -75,6 +75,13 @@ a:hover {
   @include focus-ring;
 }
 
+/* v277 §2.5: a heading focused by the router or the as-of mark's Retry
+ * (focusHeading, tabindex="-1") keeps focus for screen readers but is not a
+ * control, so it draws no ring. */
+h1[tabindex='-1']:is(:focus, :focus-visible) {
+  outline: none;
+}
+
 /* Explanatory copy under a panel heading — the SPA's equivalent of the Jinja
  * pages' tip icons (SR59-SR63).
  *

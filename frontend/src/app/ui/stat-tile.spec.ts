@@ -49,6 +49,20 @@ describe('StatTile (v85 D23)', () => {
     expect(el.querySelector('.value')!.textContent).not.toContain('0');
   });
 
+  it('shows its text on first render and after a change, tinted neutrally (v277 §2.6, correction 10)', () => {
+    const f = TestBed.createComponent(StatTile);
+    f.componentRef.setInput('label', 'Win rate');
+    f.componentRef.setInput('value', '68%');
+    f.detectChanges();
+    const shown = (f.nativeElement as HTMLElement).querySelector('.value')!;
+    expect(shown.textContent!.trim()).toBe('68%');
+    f.componentRef.setInput('value', '71%');
+    f.detectChanges();
+    expect(shown.textContent!.trim()).toBe('71%');
+    expect(shown.classList).toContain('flash-change');
+    expect(shown.classList).not.toContain('flash-up');
+  });
+
   // Merged (v268) from "renders the sample size adjacent to the value", "says how many more
   // trades a thin figure needs" and "marks a thin figure for assistive tech, not by colour alone".
   it.each([

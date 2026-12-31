@@ -1,15 +1,17 @@
-import { DestroyRef, Directive, ElementRef, Injector, afterNextRender, computed, effect, inject, input, untracked } from '@angular/core';
+import {
+  ComponentRef, DestroyRef, Directive, ElementRef, EnvironmentInjector, Injector, afterNextRender, computed, createComponent,
+  effect, inject, input, untracked,
+} from '@angular/core';
 
-import { AttentionCue, AttentionKind, CHIP_TEXT, PERSISTENT_KINDS, seenKey } from './attention';
+import { Icon } from '../icon';
+import { AttentionCue, AttentionKind, CUE_LABEL, PERSISTENT_KINDS, seenKey } from './attention';
 import { AttentionService } from './attention.service';
 
-/** 3 x --dur-glow plus slack, for a halo whose animationend never comes. */
-export const HALO_MS = 5000;
-const REST: Partial<Record<AttentionKind, string>> = { new: 'att-dot', near: 'att-edge', stale: 'att-stale' };
-const restOf = (kind: AttentionKind) => REST[kind] ?? 'att-ring';
+/** v277 §2.6: near stop and an old price read --warn, so their label leads with the warning glyph (release 1's rule). */
+const WARNED: ReadonlySet<AttentionKind> = new Set<AttentionKind>(['near', 'stale']);
 const same = (a: AttentionCue | null, b: AttentionCue | null) => a?.kind === b?.kind && a?.id === b?.id && a?.chip === b?.chip;
 
-/** Spec v253 §2.2: classes, chip and halo for every cue; no component writes glow CSS. */
+/** Spec v253 §2.1, v277 §2.6: classes and label for every cue, all steady; no component writes cue CSS. */
 @Directive({ selector: '[sbAttention]' })
 export class SbAttention {
   readonly sbAttention = input<AttentionCue | null, AttentionCue | null | ''>(null, { transform: (v) => v || null });
@@ -18,16 +20,16 @@ export class SbAttention {
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
   private readonly attention = inject(AttentionService);
   private readonly injector = inject(Injector);
+  private readonly env = inject(EnvironmentInjector);
+  private glyph: ComponentRef<Icon> | null = null;
   private readonly cue = computed<AttentionCue | null>(() => {
     const kind = this.kind();
-    return this.sbAttention() ?? (kind ? { kind, id: '', chip: CHIP_TEXT[kind], announce: null, assertive: false } : null);
+    return this.sbAttention() ?? (kind ? { kind, id: '', chip: CUE_LABEL[kind], announce: null, assertive: false } : null);
   });
   private shown: AttentionCue | null = null;
   private chip: HTMLElement | null = null;
   private observer: IntersectionObserver | null = null;
   private cells: MutationObserver | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private haloing = false;
 
   constructor() {
     effect(() => {
@@ -42,13 +44,14 @@ export class SbAttention {
     this.clear();
     if (!next) return;
     this.shown = next;
-    this.host.classList.add('att', `att-${next.kind}`, restOf(next.kind));
+    this.host.classList.add('att', `att-${next.kind}`);
     this.attention.announce(next);
     this.chip = this.host.ownerDocument.createElement('span');
     this.chip.className = 'att-chip';
-    this.chip.textContent = next.chip;
+    if (WARNED.has(next.kind)) this.chip.append(this.warningGlyph());
+    this.chip.append(next.chip);
     this.placeChip();
-    if (PERSISTENT_KINDS.has(next.kind) && next.id && !this.attention.hasHaloed(next)) this.watch(next);
+    if (PERSISTENT_KINDS.has(next.kind) && next.id && !this.attention.hasNoticed(next)) this.watch(next);
   }
 
   /** A row's chip goes in its `[data-att-chip]` cell (a table's identity column), else its first cell.
@@ -78,46 +81,33 @@ export class SbAttention {
     this.cells.observe(this.host, { childList: true });
   }
 
-  /** Viewport only; no IntersectionObserver counts as visible. */
+  /** The release-1 glyph, `<sb-icon class="glyph" name="risk" title="" />`, made by hand: the label is built outside a template. */
+  private warningGlyph(): HTMLElement {
+    const host = this.host.ownerDocument.createElement('sb-icon');
+    const ref = createComponent(Icon, { environmentInjector: this.env, hostElement: host });
+    ref.setInput('name', 'risk');
+    ref.setInput('title', '');
+    ref.changeDetectorRef.detectChanges();
+    host.classList.add('glyph');
+    this.glyph = ref;
+    return host;
+  }
+
+  /** v277 §2.6: an unseen event's row counts as off screen ("N new ↓") until it has been in view once.
+   *  No IntersectionObserver counts as in view. */
   private watch(cue: AttentionCue): void {
-    const request = () => this.attention.requestHalo(cue, () => this.startHalo());
-    if (typeof IntersectionObserver === 'undefined') return request();
     const key = seenKey(cue);
+    if (typeof IntersectionObserver === 'undefined') return this.attention.notice(key);
     this.observer = new IntersectionObserver((entries) => {
+      if (this.observer === null) return;
       const visible = entries[entries.length - 1].isIntersecting;
-      this.attention.setOffscreen(key, visible || this.haloing ? null : this.host);
-      if (visible) request();
-      else if (!this.haloing) this.attention.releaseHalo(seenKey(cue), false);
+      this.attention.setOffscreen(key, visible ? null : this.host);
+      if (!visible) return;
+      this.attention.notice(key);
+      this.observer.disconnect();
+      this.observer = null;
     });
     this.observer.observe(this.host);
-  }
-
-  private startHalo(): void {
-    this.haloing = true;
-    this.host.classList.add('att-halo');
-    this.host.addEventListener('animationend', this.onEnd);
-    this.timer = setTimeout(() => this.endHalo(), HALO_MS);
-  }
-
-  private readonly onEnd = (event: Event) => {
-    const target = event.target as Element | null;
-    if (target?.closest('.att') !== this.host) return;
-    if ((event as AnimationEvent).animationName?.startsWith('sb-att-halo')) this.endHalo();
-  };
-
-  private endHalo(): void {
-    if (!this.haloing || !this.shown) return;
-    this.haloing = false;
-    this.host.classList.remove('att-halo');
-    this.stopHalo();
-    this.observer?.disconnect();
-    this.observer = null;
-    this.attention.releaseHalo(seenKey(this.shown), true);
-  }
-
-  private stopHalo(): void {
-    clearTimeout(this.timer);
-    this.host.removeEventListener('animationend', this.onEnd);
   }
 
   /** Final state on any change or removal (spec §4). */
@@ -125,17 +115,16 @@ export class SbAttention {
     const old = this.shown;
     if (old) {
       this.attention.setOffscreen(seenKey(old), null);
-      this.host.classList.remove('att', `att-${old.kind}`, restOf(old.kind), 'att-halo');
-      this.attention.releaseHalo(seenKey(old), this.haloing);
+      this.host.classList.remove('att', `att-${old.kind}`);
     }
+    this.glyph?.destroy();
+    this.glyph = null;
     this.chip?.remove();
     this.observer?.disconnect();
     this.cells?.disconnect();
     this.cells = null;
-    this.stopHalo();
     this.chip = null;
     this.observer = null;
-    this.haloing = false;
     this.shown = null;
   }
 }

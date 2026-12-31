@@ -286,7 +286,7 @@ export function beatLine(p: AnalyticsBenchmark): string {
         }
       </div>
       @if (p.benchmarks_status === 'empty') {
-        <sb-empty-state [title]="emptyBars" reason="measured-zero" hint="Index bars arrive after the refresher's first cycle." />
+        <sb-empty-state [title]="emptyBars" kind="measured-zero" reason="Index bars arrive after the refresher's first cycle." />
       }
       @if (p.benchmarks_status === 'stale') {
         <p class="stale" role="status">{{ staleBars }}@if (p.benchmarks_last_session) { · last stored session {{ p.benchmarks_last_session }} }</p>
@@ -308,8 +308,8 @@ export function beatLine(p: AnalyticsBenchmark): string {
 <sb-panel class="chart">
   <sb-panel-header title="Cumulative return" [n]="p.range.sessions_n"
     hint="Every line rebased to 0% at the close before the range starts. SPY and QQQ are total return; Nasdaq Comp. and Dow are price only. Tap or hover for each line's cumulative and day %." />
-  <sb-line-chart [series]="chart()" [valueFormat]="pctFmt" [hoverDetail]="true" [zeroLine]="true" />
-  <sb-exposure-strip [dates]="dates()" [bars]="bars()" />
+  <sb-line-chart #returnChart unit="Cumulative return (%)" [series]="chart()" [valueFormat]="pctFmt" [hoverDetail]="true" [zeroLine]="true" />
+  <sb-exposure-strip [inset]="returnChart.plotInset()" [dates]="dates()" [bars]="bars()" />
   <p class="exposure-caption">Exposure: share of equity in open trades per session (faded bars: approximate).</p>
   @if (markerNotes(p).length) { <ul class="markers">@for (m of markerNotes(p); track m) { <li>{{ m }}</li> }</ul> }
 </sb-panel>
@@ -317,7 +317,7 @@ export function beatLine(p: AnalyticsBenchmark): string {
   <sb-panel-header title="Daily comparison" [n]="p.range.sessions_n"
     hint="Newest first. Beat?: this session's return was higher, not evidence of edge. A row covering several sessions compares the same span on both sides; a missing bot session shows —." />
   <sb-data-table [rows]="p.daily" [columns]="dailyCols()" [visible]="dailyShown()" [rowKey]="dailyKey"
-    clientPaging="analytics.benchmark.daily" [emptyState]="{ title: 'No sessions in this range' }" />
+    clientPaging="analytics.benchmark.daily" [emptyState]="{ title: 'No sessions in this range', reason: 'A session appears here after it closes, from the first day the paper book was recorded.' }" />
   @if (p.daily_has_more) {
     <button sb-button type="button" class="more" [disabled]="store.benchmarkLoadingMore()" (click)="store.loadMoreBenchmarkDaily()">Load older sessions</button>
   }

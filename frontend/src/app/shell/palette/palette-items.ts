@@ -142,7 +142,7 @@ function epochOf(iso: string | null | undefined): number {
 /**
  * One item per trade or plan. An unfilled plan (`PENDING`) opens the plan
  * page (`/plans/:id`, v151); anything filled opens the trade record. Labelled
- * `NVDA #812`, like the breadcrumb's detail segment.
+ * `NVDA #812`, like the page heading's detail segment.
  */
 export function tradeItems(rows: readonly TradeRow[]): PaletteItem[] {
   return rows.map((row): PaletteItem => {

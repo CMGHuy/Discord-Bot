@@ -9,8 +9,11 @@ import { authInterceptor, errorInterceptor, loadingInterceptor } from '../../api
 import { LedgerRow, ResearchLedger, StrategyRow } from '../../api/models';
 import { ResearchStore, filtersFromParams } from '../../stores/research.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { routeHeading } from '../../testing/route-heading';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { DISCLAIMER, Research, VERDICT_TONE } from './research';
+import { ViewportService } from '../../ui/breakpoints';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 
 /* The page is a renderer over ResearchStore, so these tests look at what a
@@ -102,11 +105,16 @@ describe('Research', () => {
     expect(text(fixture)).toContain('No strategy has a registry entry');
   });
 
-  it('offers one chip per server verdict, each with its count', () => {
+  it('offers one toggle per server verdict, each with its count, as pressed secondary buttons (v277 §2.1)', () => {
     const { fixture } = create();
-    const chips = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button.verdict'));
-    expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, ' ').trim()))
+    const toggles = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.verdict'));
+    expect(toggles.map((t) => t.textContent?.replace(/\s+/g, ' ').trim()))
       .toEqual(['PASS 1', 'FAIL 1', 'SCREEN-FAIL 1']);
+    for (const toggle of toggles) {
+      expect(toggle.classList.contains('secondary')).toBe(true);
+      expect(toggle.classList.contains('chip')).toBe(false);
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    }
   });
 
   it('writes a verdict toggle to the URL, and the URL filters the rows', async () => {
@@ -124,6 +132,7 @@ describe('Research', () => {
     expect(ledger).toContain('e33-avwap');
     expect(ledger).not.toContain('v136-rs');
     expect(fail.getAttribute('aria-pressed')).toBe('true');
+    expect(fail.classList.contains('pressed')).toBe(true);
   });
 
   it('says what the q-value is, and over how many rows, in the drawer', () => {
@@ -209,13 +218,11 @@ describe('Research on a phone (v179 §3.1, §6b.2)', () => {
 /* -- v195 Phase 4 -- Research on sb-page ------------------------------------ */
 
 describe('Research on sb-page (v195 Phase 4)', () => {
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, through RouteTitleService', () => {
     const { fixture } = create();
-    TestBed.inject(RouteTitleService).set('Research', 'Every pre-registration and its verdict');
+    TestBed.inject(RouteTitleService).set('Research');
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Research');
+    expect(routeHeading()).toBe('Research');
   });
 
   it('keeps the registry above the ledger and the footer last, in one primary element', () => {
@@ -274,5 +281,65 @@ describe('Research ledger detail in sb-split-host (v254 §1.3)', () => {
     store.select('v140-screen');
     TestBed.tick();
     expect(copy().textContent!.trim()).toBe('Copy path');
+  });
+});
+
+describe('Research ledger filters as chips and Clear all (v277 §2.3)', () => {
+  const SM: Provider = { provide: ViewportService, useValue: viewportStub('sm') };
+  /** At sm the verdicts stay in the row; instrument and search are hidden. */
+  function filtered() {
+    const made = create(LEDGER, REGISTRY, [SM]);
+    made.store.hydrate(filtersFromParams(convertToParamMap({ verdict: 'FAIL', instrument: 'v1', q: 'avwap' })));
+    made.fixture.detectChanges();
+    const el = made.fixture.nativeElement as HTMLElement;
+    const chips = () => [...el.querySelectorAll<HTMLButtonElement>('sb-toolbar .toolbar-chips .filter-chip')];
+    return { ...made, el, chips };
+  }
+
+  it('names the hidden instrument and search as chips, and counts all three filters', () => {
+    const { el, chips } = filtered();
+    expect(chips().map((chip) => chip.textContent!.trim())).toEqual(['Instrument: v1', 'Search: avwap']);
+    expect(el.querySelector('.toolbar-sheet-button')!.textContent!.trim()).toBe('More filters (2)');
+    expect(el.querySelector('sb-toolbar > .toolbar-summary .toolbar-active')!.textContent!.trim()).toBe('3 active');
+  });
+
+  /** The same, with the URL already carrying the filters, so "gone" and "kept" both mean something. */
+  async function filteredUrl() {
+    const made = filtered();
+    await made.router.navigateByUrl('/?verdict=FAIL&instrument=v1&q=avwap');
+    for (const param of ['verdict=FAIL', 'instrument=v1', 'q=avwap']) expect(made.router.url).toContain(param);
+    return made;
+  }
+
+  it('removes one filter from the URL with its chip and keeps the others', async () => {
+    const { fixture, router, chips } = await filteredUrl();
+    chips()[0].click();
+    await fixture.whenStable();
+    expect(router.url).not.toContain('instrument=');
+    expect(router.url).toContain('verdict=FAIL');
+    expect(router.url).toContain('q=avwap');
+  });
+
+  it('removes the search with its own chip and keeps verdict and instrument', async () => {
+    const { fixture, router, chips } = await filteredUrl();
+    chips()[1].click();
+    await fixture.whenStable();
+    expect(router.url).not.toContain('q=');
+    expect(router.url).toContain('verdict=FAIL');
+    expect(router.url).toContain('instrument=v1');
+  });
+
+  it('clears every ledger filter from the URL in one click', async () => {
+    const { fixture, router, el } = await filteredUrl();
+    el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
+    await fixture.whenStable();
+    expect(router.url).not.toContain('verdict=');
+    expect(router.url).not.toContain('instrument=');
+    expect(router.url).not.toContain('q=');
+  });
+
+  it('shows no summary while the ledger is unfiltered', () => {
+    const { fixture } = create();
+    expect((fixture.nativeElement as HTMLElement).querySelector('sb-toolbar .toolbar-summary, sb-toolbar .toolbar-chips')).toBeNull();
   });
 });

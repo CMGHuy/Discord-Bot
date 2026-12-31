@@ -170,7 +170,7 @@ export class EventsTab {
   protected readonly tableId = TOP_ERRORS_TABLE;
   protected readonly errorVisible = ['exc_type', 'logger', 'count', 'last_seen'];
   protected readonly errorKey = (r: EventErrorRow): string => `${r.exc_type}|${r.logger}`;
-  protected readonly noErrors: EmptyState = { title: 'No errors in this range.' };
+  protected readonly noErrors: EmptyState = { title: 'No errors in this range.', reason: 'An error appears here when one is logged in this range.' };
   private readonly typeCell = viewChild.required<TemplateRef<RowContext<EventErrorRow>>>('typeCell');
   private readonly countCell = viewChild.required<TemplateRef<RowContext<EventErrorRow>>>('countCell');
   private readonly loggerCell = viewChild.required<TemplateRef<RowContext<EventErrorRow>>>('loggerCell');

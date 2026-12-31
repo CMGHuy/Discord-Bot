@@ -7,6 +7,7 @@ import { LiveValuesStore } from '../../stores/live-values.store';
 import { AsOfMark } from '../../ui/as-of-mark';
 import { Async, AsyncEmptyReason } from '../../ui/async';
 import { BarList, BarRow } from '../../ui/bar-list';
+import { Viewport } from '../../ui/breakpoints';
 import { Button, ButtonVariant } from '../../ui/button';
 import { ChartContainer } from '../../ui/chart-container';
 import { TimeSeries, TimeSeriesPoint } from '../../ui/chart/time-series';
@@ -36,7 +37,7 @@ import { DonutComponent } from '../../ui/donut';
 import { DotPlot, DotPoint } from '../../ui/dot-plot';
 import { EmptyStateComponent } from '../../ui/empty-state';
 import { Figure, FigureStrip } from '../../ui/figure';
-import { FilterBar, FilterChip, FilterChips } from '../../ui/filter-bar';
+import { FilterChip, FilterChips } from '../../ui/filter-bar';
 import { Flash } from '../../ui/flash';
 import { held, money, num, pct, rMultiple, signed } from '../../ui/format';
 import { Checkbox, Select, SelectOption, TextArea, TextInput } from '../../ui/form-controls';
@@ -56,7 +57,6 @@ import { Histogram, HistogramBin } from '../../ui/histogram';
 import { ICON_NAMES, Icon, IconName, IconSize } from '../../ui/icon';
 import { InlineMd } from '../../ui/inline-md';
 import { ControlRow, Drawer, Panel, Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { SelectionModel } from '../../ui/selection';
 import { SPLIT_DEFAULT, SplitDivider } from '../../ui/split-divider';
 import { SplitDetail, SplitHost } from '../../ui/split-host';
@@ -88,19 +88,25 @@ import { ScatterComponent } from '../../ui/scatter';
 import { LoadBar } from '../../ui/load-bar';
 import { AttentionCount } from '../../ui/attention/attention-count';
 import { MarketChip } from '../../ui/attention/market-chip';
+import { PHASE_WORDS } from '../../ui/attention/phase-words';
 import { Spinner } from '../../ui/spinner';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { StatStrip } from '../../ui/stat-strip';
 import { Status } from '../../ui/status';
 import { StatusCell, StatusCellRow } from '../../ui/status-cell';
+import { PriceLadder } from '../../ui/price-ladder';
+import { LadderGeometry, LadderInput, ladderGeometry } from '../../ui/price-ladder.geometry';
 import { PositionFigure, PositionPrice, PositionPriceRow } from '../../ui/position-price';
 import { StatusIndicator } from '../../ui/status-indicator';
 import { StripGroup, StripPlot } from '../../ui/strip-plot';
 import { Timeline, TimelineItem } from '../../ui/timeline';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
 import { Waterfall, WaterfallStep } from '../../ui/waterfall';
+import { ToastService } from '../../shell/toast.service';
 
 const SNAPSHOT_DEMO_AT = '2026-10-30T21:10:00Z';
+/** v277 §2.6: the gallery's toast, raised by its demo button (the layout audit's `toast` case presses it). */
+export const GALLERY_TOAST = 'A demo toast: it opens, counts down and leaves.';
 
 @Directive({
   selector: '[sbGallerySnapshotSession]',
@@ -181,6 +187,23 @@ interface ContractRow {
   heldHours: number;
 }
 
+/** The states the sb-async demo can show (v253 §3); one sb-segmented picks one (v277 §2.1). */
+type AsyncDemo = 'content' | 'refreshing' | 'stale' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero';
+
+const ASYNC_DEMOS: readonly SegmentOption[] = [
+  { value: 'content', label: 'content' },
+  { value: 'refreshing', label: 'refreshing' },
+  { value: 'stale', label: 'stale' },
+  { value: 'loading', label: 'loading' },
+  { value: 'error', label: 'error' },
+  { value: 'no-data-yet', label: 'empty: no-data-yet' },
+  { value: 'measured-zero', label: 'empty: measured-zero' },
+];
+
+/** v277 §2.4: the ladder's demo trade. Long: stop 96, entry 100, target 110; short: the mirror about 100. */
+const LADDER_LONG: LadderInput = { status: 'ACTIVE', direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, target: 110 };
+const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entry: 100, stop_loss: 104, risk_stop: 104, target: 90 };
+
 /**
  * `/ui` -- every shared primitive, every variant, side by side.
  *
@@ -234,7 +257,6 @@ interface ContractRow {
     EmptyStateComponent,
     Figure,
     FigureStrip,
-    FilterBar,
     FilterChips,
     Flash,
     Freshness,
@@ -277,7 +299,6 @@ interface ContractRow {
     RowLink,
     SectionHead,
     Segmented,
-    TabSlide,
     Select,
     ScatterComponent,
     ShareBar,
@@ -287,6 +308,7 @@ interface ContractRow {
     StatStrip,
     Status,
     StatusCell,
+    PriceLadder,
     PositionPrice,
     PositionFigure,
     StatusIndicator,
@@ -302,8 +324,8 @@ interface ContractRow {
   ],
   template: `
     <!-- v195 §5.1: the gallery is the reference for the page template too.
-         Every slot holds a demo of what belongs there; the route title is
-         the h1, as on every page. -->
+         Every slot holds a demo of what belongs there; the bar's h1 carries
+         the route title, as on every page. -->
     <sb-page>
       <!-- The header's actions: the only home for a destructive command,
            always behind its confirm (spec Phase 4). -->
@@ -328,16 +350,22 @@ interface ContractRow {
       <div page-primary class="reference">
 
     <!-- -- buttons ------------------------------------------------------ -->
-    <sb-section-head [heading]="'Buttons'" [level]="2" />
+    <sb-section-head [heading]="'Buttons'" />
     <sb-panel>
       <sb-control-row>
         @for (variant of buttonVariants; track variant) {
           <button sb-button [variant]="variant" type="button">{{ variant }}</button>
         }
       </sb-control-row>
+      <sb-control-row>
+        <button sb-button variant="secondary" type="button" [pressed]="false">toggle off</button>
+        <button sb-button variant="secondary" type="button" [pressed]="true">toggle on</button>
+      </sb-control-row>
       <p class="sb-help">
-        Hover any button above to see its hover state. <code>chip</code> and
-        <code>segment</code> are deprecated (v80 D4): use sb-segmented. <code>danger</code> (solid) is the killswitch's alone; every other destructive control is <code>danger-quiet</code>.
+        Hover or tab to any button above to see its reached state. One <code>primary</code> per page.
+        An independent toggle is <code>secondary</code> with <code>[pressed]</code>; a one-of-N choice is sb-segmented.
+        <code>danger</code> (solid) is the killswitch's alone; every other destructive control is <code>danger-quiet</code>,
+        red only when reached for.
       </p>
       <sb-control-row>
         <button sb-button variant="icon" type="button" aria-label="Menu"><sb-icon name="menu" /></button>
@@ -351,7 +379,7 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- destructive actions (v195 Phase 2, Phase 4) -------------------- -->
-    <sb-section-head [heading]="'Destructive actions'" [level]="2" />
+    <sb-section-head [heading]="'Destructive actions'" />
     <sb-panel heading="danger is the killswitch alone; danger-quiet is housekeeping">
       <sb-control-row>
         <button sb-button variant="danger" type="button" data-demo="killswitch"
@@ -367,7 +395,7 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- form controls -------------------------------------------------- -->
-    <sb-section-head [heading]="'Form controls'" [level]="2" />
+    <sb-section-head [heading]="'Form controls'" />
     <sb-panel>
       <sb-control-row>
         @for (type of textInputTypes; track type) {
@@ -397,7 +425,7 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- chips ----------------------------------------------------------- -->
-    <sb-section-head [heading]="'Chips'" [level]="2" />
+    <sb-section-head [heading]="'Chips'" />
     <sb-panel>
       <sb-chip-row>
         @for (tone of chipTones; track tone) {
@@ -410,7 +438,7 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- segmented (v80 D4) ------------------------------------------------ -->
-    <sb-section-head [heading]="'Segmented'" [level]="2" />
+    <sb-section-head [heading]="'Segmented'" />
     <sb-panel>
       <sb-segmented label="Status" [options]="segmentOptions" [(value)]="segmentValue" />
       <p class="sb-help">
@@ -423,28 +451,16 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- composites ------------------------------------------------------ -->
-    <sb-section-head [heading]="'Composites'" [level]="2" />
-    <sb-panel heading="sb-section-head, level 2 (level 1 is the page h1 sb-page renders), back and status slots">
-      <sb-section-head heading="Level 2 heading" [level]="2" />
-      <sb-section-head heading="AAPL" [level]="2">
+    <sb-section-head [heading]="'Composites'" />
+    <sb-panel heading="sb-section-head: an h2 under the bar's h1, back and status slots">
+      <sb-section-head heading="Section heading" />
+      <sb-section-head heading="AAPL">
         <sb-row-link back [link]="['/ui']">Trades</sb-row-link>
         <span status class="num">as of 14:02 · 3 open</span>
       </sb-section-head>
     </sb-panel>
     <sb-panel heading="sb-row-link">
       <sb-row-link [link]="['/ui']">AAPL</sb-row-link>
-    </sb-panel>
-    <sb-panel heading="sb-filter-bar -- counts, clear, two columns in a narrow box">
-      <sb-filter-bar [activeCount]="2" [shown]="12" [total]="40">
-        <sb-select label="Strategy" placeholder="Any strategy" [options]="selectOptions" />
-        <sb-text-input label="Ticker" placeholder="AAPL" />
-      </sb-filter-bar>
-      <div class="narrow-demo">
-        <sb-filter-bar [activeCount]="1">
-          <sb-select label="Horizon" placeholder="All horizons" [options]="selectOptions" />
-          <sb-checkbox label="Has note" [checked]="true" />
-        </sb-filter-bar>
-      </div>
     </sb-panel>
     <sb-panel heading="sb-filter-chips (deprecated, v80 D4: use sb-segmented)">
       <sb-filter-chips [chips]="filterChips" [selected]="'open'" />
@@ -482,12 +498,17 @@ interface ContractRow {
       <p class="sb-help"><sb-inline-md text="Cut losers **faster** on choppy days; the plan's stop is not a suggestion." /></p>
     </sb-panel>
     <sb-panel heading="sb-drawer">
-      <button sb-button variant="secondary" type="button" (click)="drawerOpen.set(true)">
+      <button sb-button variant="secondary" type="button" data-demo="drawer" (click)="drawerOpen.set(true)">
         Open drawer
       </button>
       <sb-drawer [open]="drawerOpen()" heading="Drawer" (closed)="drawerOpen.set(false)">
         <p>Drawer content.</p>
       </sb-drawer>
+    </sb-panel>
+    <sb-panel heading="sb-toast">
+      <button sb-button variant="secondary" type="button" data-demo="toast" (click)="showDemoToast()">
+        Show a toast
+      </button>
     </sb-panel>
     <sb-panel heading="sb-split-host: a pane beside the list from 1440, a drawer below">
       <sb-split-host [selection]="splitSelection" heading="Demo detail" pageKey="gallery">
@@ -528,7 +549,7 @@ interface ContractRow {
          (sb-panel's own .panel rule is scoped to its own component by
          Angular's style encapsulation and cannot be borrowed here), so all
          three are local demo-only styles built straight from the tokens. -->
-    <sb-section-head [heading]="'Elevation'" [level]="2" />
+    <sb-section-head [heading]="'Elevation'" />
     <sb-panel heading="L0-L3, judged as a ramp">
       <sb-control-row>
         <div class="elev-step level-0">L0<br />bg</div>
@@ -544,7 +565,7 @@ interface ContractRow {
          so a regression in any one (wrong glyph, absence rendered as zero)
          is visible at a glance rather than only in a unit test's assertion
          text. sb-magnitude sits beside R, its real home (Task 28). -->
-    <sb-section-head [heading]="'Numerics'" [level]="2" />
+    <sb-section-head [heading]="'Numerics'" />
     <sb-panel heading="num / pct / R / signed / money -- positive, negative, zero, absent">
       <div class="numerics-scroll">
       <table class="numerics-demo">
@@ -578,24 +599,10 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- sb-async: all four branches side by side ------------------------ -->
-    <sb-section-head [heading]="'sb-async -- all four states'" [level]="2" />
+    <sb-section-head [heading]="'sb-async -- all four states'" />
     <sb-panel>
-      <sb-control-row>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'content'"
-                (click)="asyncDemo.set('content')">content</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'refreshing'"
-                (click)="asyncDemo.set('refreshing')">refreshing</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'stale'"
-                (click)="asyncDemo.set('stale')">stale</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'loading'"
-                (click)="asyncDemo.set('loading')">loading</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'error'"
-                (click)="asyncDemo.set('error')">error</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'no-data-yet'"
-                (click)="asyncDemo.set('no-data-yet')">empty: no-data-yet</button>
-        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'measured-zero'"
-                (click)="asyncDemo.set('measured-zero')">empty: measured-zero</button>
-      </sb-control-row>
+      <sb-segmented label="sb-async state" [options]="asyncDemoOptions" [value]="asyncDemo()"
+                    (valueChange)="setAsyncDemo($event)" />
       <sb-async
         [loading]="asyncDemo() === 'loading'"
         [refreshing]="asyncDemo() === 'refreshing'"
@@ -605,6 +612,7 @@ interface ContractRow {
         [empty]="asyncDemo() === 'no-data-yet' || asyncDemo() === 'measured-zero'"
         [emptyReason]="asyncEmptyReason()"
         emptyTitle="No rows"
+        emptyWhen="Rows appear here once the demo is set to content."
         emptyHint="Try a different filter."
         shape="panel" [size]="{ rows: 3 }"
       >
@@ -613,22 +621,22 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- empty state ------------------------------------------------------ -->
-    <sb-section-head [heading]="'Empty state'" [level]="2" />
+    <sb-section-head [heading]="'Empty state'" />
     <sb-panel>
       <!-- Two grids, not one: cards that open with the 11px reason tag beside cards that open with the
            14px title put two first lines 4px apart in a shared row. -->
       <sb-panel-grid track="narrow">
-        <sb-empty-state title="No results" />
-        <sb-empty-state title="No results" hint="Widen the date range." />
+        <sb-empty-state title="No results" reason="Results appear as soon as a row matches." />
+        <sb-empty-state title="No results" reason="Results appear as soon as a row matches." hint="Widen the date range." />
       </sb-panel-grid>
       <sb-panel-grid track="narrow" style="margin-top: var(--space-14)">
-        <sb-empty-state title="No trades closed in range" reason="measured-zero" />
-        <sb-empty-state title="No quotes yet" hint="The feed has not reported." reason="no-data-yet" />
+        <sb-empty-state title="No trades closed in range" kind="measured-zero" reason="A trade appears here once it closes in range." />
+        <sb-empty-state title="No quotes yet" kind="no-data-yet" reason="Quotes appear once the feed reports." hint="The feed has not reported." />
       </sb-panel-grid>
     </sb-panel>
 
     <!-- -- data cells and status --------------------------------------------- -->
-    <sb-section-head [heading]="'Data cells and status'" [level]="2" />
+    <sb-section-head [heading]="'Data cells and status'" />
     <sb-panel>
       <sb-control-row>
         <sb-status-cell [row]="statusCellRow" />
@@ -637,6 +645,12 @@ interface ContractRow {
         <sb-direction-arrow direction="bearish" />
         <sb-confidence-cell [level]="4" [score]="81" direction="bullish" />
         <sb-plan-cell [entry]="100" [target]="120" [stop]="95" [trigger]="null" />
+      </sb-control-row>
+      <!-- v277 §2.4: the stop-to-target ladder, one per case the spec names (stop left, target right on both sides). -->
+      <sb-control-row>
+        @for (demo of ladderDemos; track demo.label) {
+          <span><span class="sb-label">{{ demo.label }}</span> <sb-price-ladder [geometry]="demo.geometry" [liveR]="demo.liveR" /></span>
+        }
       </sb-control-row>
       <!-- v248 shared position cells: NOW price (live / prev close / last
            close / none) and the P&L % or R figure beside it. -->
@@ -656,7 +670,7 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- figures (v80 D4) ------------------------------------------------- -->
-    <sb-section-head [heading]="'Figures'" [level]="2" />
+    <sb-section-head [heading]="'Figures'" />
     <sb-figure-strip>
       <sb-figure label="Expectancy" [value]="0.21" unit="R" tone="pnl" sub="n = 184 closed" />
       <sb-figure label="Win rate" [value]="54.2" unit="%" [decimals]="1" />
@@ -666,7 +680,7 @@ interface ContractRow {
     </sb-figure-strip>
 
     <!-- -- panel grid (v80 D4) ---------------------------------------------- -->
-    <sb-section-head [heading]="'Panel grid'" [level]="2" />
+    <sb-section-head [heading]="'Panel grid'" />
     <sb-panel-grid track="narrow">
       @for (n of [1, 2, 3, 4]; track n) {
         <sb-panel [heading]="'Narrow track ' + n"><p class="sb-help">220px minimum</p></sb-panel>
@@ -678,7 +692,7 @@ interface ContractRow {
       }
     </sb-panel-grid>
 
-    <sb-section-head [heading]="'Metrics and charts'" [level]="2" />
+    <sb-section-head [heading]="'Metrics and charts'" />
     <sb-panel>
       <p class="sb-help">sb-metric-card and sb-metric-chip are deprecated (v80 D4): use sb-figure.</p>
       <sb-control-row>
@@ -695,11 +709,11 @@ interface ContractRow {
         <sb-metric-chip label="Win rate" [value]="54.2" unit="%" [decimals]="1" />
       </sb-control-row>
       <sb-sparkline [points]="sparklinePoints" label="Trend" />
-      <sb-histogram [bins]="histogramBins" />
+      <sb-histogram [bins]="histogramBins" unit="trades" />
       <sb-bar-list [rows]="barListRows" mode="signed" [format]="barListFormat" />
       <sb-donut [slices]="[{label: 'A', count: 3}, {label: 'B', count: 1}, {label: 'Absent', count: 0}]" />
       <sb-scatter [points]="[{x: .2, y: 2, tone: 'pos'}, {x: 1, y: .4, tone: 'neg'}]" xLabel="MAE (R)" yLabel="MFE (R)" />
-      <sb-line-chart [series]="lineChartSeries" />
+      <sb-line-chart unit="Sample value" [series]="lineChartSeries" />
       <sb-time-series kind="area" [points]="timeSeriesEquity" [height]="160" label="Gallery equity curve" />
       <sb-time-series kind="baseline" [points]="timeSeriesDrawdown" valueFormat="r" [height]="120" label="Gallery drawdown in R" />
       <sb-exposure-strip [dates]="exposureDates" [bars]="exposureBars" />
@@ -709,7 +723,7 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- v85 shared primitives (R2-01..R2-06) --------------------------------- -->
-    <sb-section-head [heading]="'v85 primitives'" [level]="2" />
+    <sb-section-head [heading]="'v85 primitives'" />
     <sb-panel>
       <!-- v179 §3.3: the one stat tile -- label, value, secondary, N=, hint,
            stacked and left-aligned -- in an auto-fit grid whose rows share
@@ -770,32 +784,35 @@ interface ContractRow {
         <button filters sb-button variant="ghost" type="button">Open</button>
         <sb-select scope label="Range" placeholder="YTD" [options]="selectOptions" />
       </sb-control-bar>
-      <sb-date-range [from]="'2026-01-01'" [to]="'2026-09-12'" />
+      <sb-field label="Opened" size="auto">
+        <sb-date-range [from]="'2026-01-01'" [to]="'2026-09-12'" [presets]="true" />
+      </sb-field>
       <sb-field label="Strategy" size="m">
         <sb-select ariaLabel="Strategy" placeholder="All" [options]="selectOptions" />
       </sb-field>
     </sb-panel>
 
     <!-- -- charts -- one shared chrome (v54 D5) -------------------------------- -->
-    <sb-section-head [heading]="'Charts'" [level]="2" />
+    <sb-section-head [heading]="'Charts'" />
     <p class="section-help">
       The same eight-point series, drawn four ways. Not every chart draws every
       chrome element -- the sparkline deliberately has none (axis, grid, ticks and
-      tooltip all read as noise at that size), the line chart and histogram draw no
-      axis or grid line -- but wherever an element IS drawn, it reads from the same
+      tooltip all read as noise at that size), the histogram draws no axis or grid
+      line -- but wherever an element IS drawn, it reads from the same
       CHART_CHROME tokens: axis/tooltip border <code>--border-strong</code>, grid
-      <code>--border</code>, tick text <code>--text-muted</code> /
-      <code>--text-micro</code>, tooltip surface <code>--surface-overlay</code>.
-      Only the trade chart draws all four.
+      <code>--border</code>, tick text <code>--text-micro</code> (in
+      <code>--text-muted</code>; the line chart's ticks and unit in
+      <code>--text-secondary</code>), tooltip surface <code>--surface-overlay</code>.
+      The trade chart and the line chart draw all four.
     </p>
     <sb-panel heading="Sparkline (no chrome by design)">
       <sb-sparkline [points]="chartComparisonSeries" label="Comparison series" />
     </sb-panel>
     <sb-panel heading="Histogram (bin labels as axis text; counts stay body text)">
-      <sb-histogram [bins]="chartComparisonBins" />
+      <sb-histogram [bins]="chartComparisonBins" unit="trades" />
     </sb-panel>
-    <sb-panel heading="Line chart (tooltip only)">
-      <sb-line-chart [series]="chartComparisonLineSeries" />
+    <sb-panel heading="Line chart (axes, unit and tooltip)">
+      <sb-line-chart unit="Sample value" [series]="chartComparisonLineSeries" />
     </sb-panel>
     <sb-panel heading="Trade chart (axis, grid, tick text and tooltip)">
       <sb-chart-toolbar [chartKey]="'gallery'" [layers]="galleryLayers" [ranges]="galleryRanges" range="6M" />
@@ -812,6 +829,7 @@ interface ContractRow {
     </sb-panel>
     <sb-panel heading="Live price pill">
       <div class="live-pill-demo"><sb-live-pill [state]="demoLivePill" [price]="151.02" [y]="16" /></div>
+      <div class="live-pill-demo"><sb-live-pill [state]="demoClosedPill" [price]="151.02" [y]="16" /></div>
     </sb-panel>
 
     <sb-panel heading="Daily R heatmap">
@@ -828,7 +846,7 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- v94 analytics workspace primitives ----------------------------------- -->
-    <sb-section-head [heading]="'Analytics primitives (v94)'" [level]="2" />
+    <sb-section-head [heading]="'Analytics primitives (v94)'" />
     <sb-panel heading="Panel header, panel error and share bar">
       <sb-panel-header title="Sample panel" [n]="128" hint="Definition text for this metric." [tableable]="true" total="42 rows" />
       <sb-panel-error message="Request timed out" />
@@ -852,17 +870,17 @@ interface ContractRow {
       <sb-heat-grid [rows]="heatGridRows" [cols]="heatGridCols" [cells]="heatGridCells" />
     </sb-panel>
     <sb-panel heading="Small multiples -- one pane per strategy">
-      <sb-small-multiples [panes]="smallMultiplesPanes" />
+      <sb-small-multiples unit="Cumulative R" [panes]="smallMultiplesPanes" />
     </sb-panel>
     <sb-panel heading="Strip plot -- hold time by outcome">
-      <sb-strip-plot [groups]="stripPlotGroups" />
+      <sb-strip-plot [groups]="stripPlotGroups" unit="days held" />
     </sb-panel>
     <sb-panel heading="Waterfall -- contribution to total ExpR">
-      <sb-waterfall [steps]="waterfallSteps" />
+      <sb-waterfall [steps]="waterfallSteps" unit="ExpR (R)" />
     </sb-panel>
 
     <!-- -- icons -------------------------------------------------------------- -->
-    <sb-section-head [heading]="'Icons'" [level]="2" />
+    <sb-section-head [heading]="'Icons'" />
     <sb-panel>
       @for (size of iconSizes; track size) {
         <div class="icon-set">
@@ -874,13 +892,13 @@ interface ContractRow {
     </sb-panel>
 
     <!-- -- lifecycle diagram ---------------------------------------------------- -->
-    <sb-section-head [heading]="'Plan lifecycle'" [level]="2" />
+    <sb-section-head [heading]="'Plan lifecycle'" />
     <sb-panel>
       <sb-plan-lifecycle-diagram />
     </sb-panel>
 
     <!-- -- table, pagination, column picker --------------------------------------- -->
-    <sb-section-head [heading]="'Table, pagination, column picker'" [level]="2" />
+    <sb-section-head [heading]="'Table, pagination, column picker'" />
     <sb-panel>
       <sb-column-picker
         tableId="gallery-demo"
@@ -901,7 +919,7 @@ interface ContractRow {
     <!-- -- v95: content priority -- four states forced via viewportAt, ------
          the gallery's job is to show them, not to make the reader resize. -->
     <!-- -- v179: compact rows and the row drawer, forced via cardsAt ------- -->
-    <sb-section-head [heading]="'Compact rows and row drawer (v179)'" [level]="2" />
+    <sb-section-head [heading]="'Compact rows and row drawer (v179)'" />
     <sb-panel heading="Phone table -- spec §3.1" [flush]="true" class="compact-demo">
       <p class="section-help">
         Below 640px a table that declares compact slots shows each row as two
@@ -917,14 +935,12 @@ interface ContractRow {
       />
     </sb-panel>
 
-    <!-- -- v256: row and tab motion; the mid-motion layout audit (V256-17)
-         clicks Add row here, so keep the ids and data-demo hooks. -------- -->
-    <sb-section-head [heading]="'Row and tab motion (v256)'" [level]="2" />
-    <sb-panel heading="Rows enter and leave -- spec v256 §1" id="motion-demo">
+    <!-- -- v277 §2.6: rows and tabs change in place; the ids stay for the demo's spec. -------- -->
+    <sb-section-head [heading]="'Rows and tabs (v277)'" />
+    <sb-panel heading="Rows appear and leave at once -- spec v277 §2.6" id="motion-demo">
       <p class="section-help">
-        A new row slides down under a brief mint tint; a removed row fades while
-        its height closes, so the rows below glide up. Under reduced motion the
-        rows appear and vanish at once and only the tint stays.
+        A new row appears on top and a removed row goes, at once: nothing slides, sweeps or folds.
+        The row's cue and the price flash say what changed.
       </p>
       <sb-control-row>
         <button sb-button variant="secondary" type="button" data-demo="add-row" (click)="addDemoRow()">Add row</button>
@@ -942,26 +958,25 @@ interface ContractRow {
         [columns]="tableColumns"
         [visible]="['ticker', 'pnl']"
         [rowKey]="rowKey"
-        [rowMotion]="true"
         [fillPage]="false"
       />
       <sb-tab-bar [tabs]="demoTabs" [active]="demoTab()" (activeChange)="demoTab.set($event)" />
-      <div data-demo-body [sbTabSlide]="demoTab()" [slideOrder]="demoTabOrder">
+      <div data-demo-body>
         @switch (demoTab()) {
           @case ('history') {
-            <p class="section-help" data-demo-panel="two">History: the body slid in from the right, the side you moved towards.</p>
+            <p class="section-help" data-demo-panel="two">History: the body swaps in place; only the underline moved.</p>
           }
           @case ('notes') {
-            <p class="section-help" data-demo-panel="three">Notes: one indicator slid under the tab; the page never scrolls sideways.</p>
+            <p class="section-help" data-demo-panel="three">Notes: nothing slides; the selected tab carries the state.</p>
           }
           @default {
-            <p class="section-help" data-demo-panel="one">Positions: pick a tab to the right or the left and watch the direction.</p>
+            <p class="section-help" data-demo-panel="one">Positions: pick another tab and its content replaces this one at once.</p>
           }
         }
       </div>
     </sb-panel>
 
-    <sb-section-head [heading]="'Content priority (v95)'" [level]="2" />
+    <sb-section-head [heading]="'Content priority (v95)'" />
     <sb-panel heading="Toolbar sheet -- spec §4.2">
       <p class="section-help">
         A control below its declared floor moves into a labelled sheet
@@ -971,6 +986,32 @@ interface ContractRow {
         <button slot="always" sb-button variant="secondary" type="button">Always inline</button>
         <button slot="demoted" sb-button variant="secondary" type="button">Demoted below lg</button>
       </sb-toolbar>
+    </sb-panel>
+
+    <sb-panel heading="Toolbar filters -- More filters (n), removable chips, N active and Clear all (v277 §2.3)">
+      <p class="section-help">
+        A hidden filter that is on shows as a chip under the row; removing the
+        chip turns it off. "N active" and Clear all end the row whenever any
+        filter is on, inline or hidden.
+      </p>
+      <sb-toolbar
+        [controls]="filterDemoControls()"
+        [viewportAt]="'xs'"
+        [activeTotal]="filterDemoActive()"
+        (removed)="removeFilterDemo($event)"
+        (clearedAll)="filterDemo.set({})"
+      >
+        <sb-field slot="ticker" label="Ticker" size="l">
+          <sb-text-input placeholder="AAPL" [value]="filterDemo()['ticker'] ?? ''" />
+        </sb-field>
+        <sb-field slot="strategy" label="Strategy" size="m">
+          <sb-text-input placeholder="RSI" [value]="filterDemo()['strategy'] ?? ''" />
+        </sb-field>
+        <sb-field slot="horizon" label="Horizon" size="s">
+          <sb-text-input placeholder="4w" [value]="filterDemo()['horizon'] ?? ''" />
+        </sb-field>
+      </sb-toolbar>
+      <button sb-button variant="ghost" type="button" (click)="filterDemo.set(filterDemoDefaults)">Turn the demo filters back on</button>
     </sb-panel>
 
     <sb-panel
@@ -1022,7 +1063,7 @@ interface ContractRow {
     <ng-template #pnlCell let-row><sb-pnl-cell [pct]="row.pnlPct" [amount]="row.pnlAmount" currency="€" /></ng-template>
     <ng-template #confidenceCell let-row><sb-confidence-cell [level]="row.level" [score]="row.score" /></ng-template>
 
-    <sb-section-head [heading]="'Both registers, and the table cell contracts'" [level]="2" />
+    <sb-section-head [heading]="'Both registers, and the table cell contracts'" />
     <p class="sb-help">
       The same strip and table in each density. The rows follow the cell contracts: direction is
       one triangle; the plan is one column, entry → target / stop; P&L carries percent and amount;
@@ -1049,7 +1090,7 @@ interface ContractRow {
     }
 
     <!-- -- v54 _5: accessibility and motion ---------------------------------------- -->
-    <sb-section-head [heading]="'Accessibility and motion'" [level]="2" />
+    <sb-section-head [heading]="'Accessibility and motion'" />
     <sb-panel heading="[sbFlash] -- motion that means something">
       <p class="section-help">
         Fires only when the bound value actually changes -- not on first
@@ -1079,6 +1120,7 @@ interface ContractRow {
         [empty]="false"
         emptyReason="no-data-yet"
         emptyTitle="unused"
+        emptyWhen="Never shown: this demo is never empty."
         shape="panel"
         [announce]="announceDemo() > 0 ? announceDemo() + ' update(s) announced' : null"
       >
@@ -1171,6 +1213,7 @@ export class Gallery {
   ];
   protected readonly demoDay = signal<DailyRDay | null>(null);
   protected readonly demoLivePill: LivePillState = { text: '151.02', arrow: 'up', state: 'live', chip: null };
+  protected readonly demoClosedPill: LivePillState = { text: '151.02', arrow: null, state: 'closed', chip: PHASE_WORDS.closed.label };
   protected readonly demoRuler: RulerGeometry = {
     ticks: [
       { r: -1, pct: 0, label: '−1R' }, { r: 0, pct: 25, label: '0R' },
@@ -1183,7 +1226,7 @@ export class Gallery {
   protected readonly splitShare = signal(SPLIT_DEFAULT);
 
   protected readonly buttonVariants: ButtonVariant[] = [
-    'primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link', 'chip', 'segment',
+    'primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link',
   ];
 
   protected readonly textInputTypes: ('text' | 'search' | 'number' | 'password' | 'date')[] = [
@@ -1222,6 +1265,13 @@ export class Gallery {
    *  the KPI strip, built from the same rules the workspaces follow. */
   protected readonly headerConfirmOpen = signal(false);
   protected readonly haltConfirmOpen = signal(false);
+  private readonly toasts = inject(ToastService);
+
+  /** One info toast, nothing written: the layout audit holds its opening half-way (v277 §2.6). */
+  protected showDemoToast(): void {
+    this.toasts.show(GALLERY_TOAST, 'info');
+  }
+
   protected readonly quietConfirmOpen = signal(false);
   protected readonly scopeOptions: SegmentOption[] = [
     { value: 'all', label: 'All' },
@@ -1281,20 +1331,36 @@ export class Gallery {
     { label: 'Absent', value: null },
   ];
 
-  protected readonly asyncDemo = signal<'content' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero' | 'refreshing' | 'stale'>(
-    'content',
-  );
+  protected readonly asyncDemo = signal<AsyncDemo>('content');
+  protected readonly asyncDemoOptions: SegmentOption[] = [...ASYNC_DEMOS];
+
+  /** sb-segmented emits a string; only a listed state is taken. */
+  protected setAsyncDemo(value: string): void {
+    const option = ASYNC_DEMOS.find((o) => o.value === value);
+    if (option) this.asyncDemo.set(option.value as AsyncDemo);
+  }
   protected readonly asyncEmptyReason = signal<AsyncEmptyReason>('no-data-yet');
 
   protected readonly statusCellRow: StatusCellRow = {
-    status: 'active',
-    progress_pct: 40,
-    entry_pct: 20,
-    progress_band: 'normal',
-    blink_seconds: null,
-    status_label: 'Active',
-    current_price_stale: false,
+    status: 'ACTIVE', direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, target: 110,
+    current_price: 105, price_kind: 'live', progress_band: 'toward_target', current_price_stale: false, r_multiple: 1.25,
   };
+
+  /** v277 §2.4: every case the ladder is tested for, long and short. */
+  protected readonly ladderDemos: { label: string; geometry: LadderGeometry; liveR: number | null }[] = [
+    { label: 'Long, between', geometry: ladderGeometry(LADDER_LONG, 103, 'live'), liveR: 0.75 },
+    { label: 'Short, between', geometry: ladderGeometry(LADDER_SHORT, 97, 'live'), liveR: 0.75 },
+    { label: 'Past stop', geometry: ladderGeometry(LADDER_LONG, 94, 'live'), liveR: -1.5 },
+    { label: 'Past target', geometry: ladderGeometry(LADDER_LONG, 112, 'live'), liveR: 3 },
+    { label: 'Stop moved', geometry: ladderGeometry({ ...LADDER_LONG, status: 'PARTIAL', stop_loss: 100 }, 105, 'live'), liveR: 1.25 },
+    {
+      label: 'Trailing runner',
+      geometry: ladderGeometry({ ...LADDER_LONG, status: 'PARTIAL', bar_kind: 'trailing', stop_loss: 104, runner_best: 112 }, 108, 'live'),
+      liveR: null,
+    },
+    { label: 'Previous close', geometry: ladderGeometry(LADDER_LONG, 103, 'prev_close'), liveR: null },
+    { label: 'No price', geometry: ladderGeometry(LADDER_LONG, null, 'live'), liveR: null },
+  ];
 
   protected readonly positionPriceRows: PositionPriceRow[] = [
     { status: 'ACTIVE', current_price: 131.07, price_kind: 'live', price_as_of: '2026-11-25T14:46:00Z' },
@@ -1480,7 +1546,7 @@ export class Gallery {
     { key: 'pnl', header: 'P&L', value: (row) => row.pnl },
   ];
   protected readonly rowKey = (row: GalleryRow) => row.id;
-  /** v256 §1 motion demo: rows that enter on top and leave from the top. */
+  /** v277 §2.6 demo: rows that appear on top and leave from the top. */
   protected readonly demoRows = signal<GalleryRow[]>([
     { id: 'm1', ticker: 'AAPL', pnl: 42 },
     { id: 'm2', ticker: 'MSFT', pnl: -18 },
@@ -1492,7 +1558,7 @@ export class Gallery {
     this.demoAdded += 1;
     this.demoRows.update((rows) => [{ id: `m${3 + this.demoAdded}`, ticker, pnl: this.demoAdded * 5 }, ...rows]);
   }
-  /** The top row leaves; the last row stays, so every removal is a live change (Handoff 5). */
+  /** The top row leaves; the last row stays. */
   protected removeDemoRow(): void {
     this.demoRows.update((rows) => (rows.length > 1 ? rows.slice(1) : rows));
   }
@@ -1501,7 +1567,6 @@ export class Gallery {
     { id: 'history', label: 'History' },
     { id: 'notes', label: 'Notes' },
   ];
-  protected readonly demoTabOrder: readonly string[] = this.demoTabs.map((tab) => tab.id);
   protected readonly demoTab = signal('positions');
 
   /** v95: same rows as tableColumns, with a declared floor so the row
@@ -1521,6 +1586,21 @@ export class Gallery {
     { id: 'always', label: 'Always inline', inlineFrom: 'xs' },
     { id: 'demoted', label: 'Demoted below lg', inlineFrom: 'lg' },
   ];
+  /** v277 §2.3 demo: the filters that are on, by control id. */
+  protected readonly filterDemoDefaults: Readonly<Record<string, string>> = { ticker: 'AAPL', strategy: 'RSI', horizon: '4w' };
+  protected readonly filterDemo = signal<Readonly<Record<string, string>>>(this.filterDemoDefaults);
+  /** Ticker stays inline; Strategy and Horizon hide below lg, as on a phone. */
+  protected readonly filterDemoControls = computed<ToolbarControl[]>(() => {
+    const on = this.filterDemo();
+    const control = (id: string, label: string, inlineFrom: Viewport): ToolbarControl => ({
+      id, label, inlineFrom, active: id in on, chip: id in on ? `${label}: ${on[id]}` : null,
+    });
+    return [control('ticker', 'Ticker', 'xs'), control('strategy', 'Strategy', 'lg'), control('horizon', 'Horizon', 'lg')];
+  });
+  protected readonly filterDemoActive = computed(() => Object.keys(this.filterDemo()).length);
+  protected removeFilterDemo(id: string): void {
+    this.filterDemo.set(Object.fromEntries(Object.entries(this.filterDemo()).filter(([key]) => key !== id)));
+  }
   protected readonly pickableColumns = [
     { key: 'ticker', header: 'Ticker' },
     { key: 'pnl', header: 'P&L' },

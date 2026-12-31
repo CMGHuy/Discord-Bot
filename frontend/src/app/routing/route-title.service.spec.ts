@@ -1,9 +1,10 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { Router, TitleStrategy, provideRouter } from '@angular/router';
 import { describe, expect, it, beforeEach } from 'vitest';
 
-import { RouteTitleService, SubtitleTitleStrategy } from './route-title.service';
+import { RouteTitleService, HeadingTitleStrategy } from './route-title.service';
 
 class Blank {}
 
@@ -16,39 +17,31 @@ describe('route title service', () => {
       providers: [
         provideZonelessChangeDetection(),
         provideRouter([
-          { path: 'dashboard', component: Blank, title: 'Dashboard',
-            data: { subtitle: "What's happening right now" } },
-          { path: 'system/versions', component: Blank, title: 'Versions',
-            data: { subtitle: "What's deployed, and when it changed" } },
+          { path: 'dashboard', component: Blank, title: 'Dashboard' },
+          { path: 'system/versions', component: Blank, title: 'Versions' },
           { path: 'bare', component: Blank, title: 'Bare' },
-          { path: 'trades/:id', component: Blank, title: 'Trade detail',
-            data: { subtitle: 'One position, end to end' } },
+          { path: 'trades/:id', component: Blank, title: 'Trade detail' },
         ]),
-        { provide: TitleStrategy, useClass: SubtitleTitleStrategy },
+        { provide: TitleStrategy, useClass: HeadingTitleStrategy },
       ],
     });
     router = TestBed.inject(Router);
     titles = TestBed.inject(RouteTitleService);
   });
 
-  it('publishes the active route title and subtitle', async () => {
+  it('publishes the active route title', async () => {
     await router.navigateByUrl('/dashboard');
     expect(titles.title()).toBe('Dashboard');
-    expect(titles.subtitle()).toBe("What's happening right now");
   });
 
-  it('updates both on navigation', async () => {
+  it('updates it on navigation', async () => {
     await router.navigateByUrl('/dashboard');
     await router.navigateByUrl('/system/versions');
     expect(titles.title()).toBe('Versions');
-    expect(titles.subtitle()).toBe("What's deployed, and when it changed");
   });
 
-  it('clears the subtitle on a route that has none, rather than keeping the last', async () => {
-    await router.navigateByUrl('/dashboard');
-    await router.navigateByUrl('/bare');
-    expect(titles.title()).toBe('Bare');
-    expect(titles.subtitle()).toBeNull();
+  it('carries no subtitle: the static page subtitles are gone (v277 correction 19)', () => {
+    expect('subtitle' in titles).toBe(false);
   });
 
   describe('the breadcrumb detail segment (v195 Phase 3)', () => {
@@ -90,8 +83,71 @@ describe('route title service', () => {
 
     it('clears it on a direct set() that names no path', () => {
       titles.setDetail('NVDA #812');
-      titles.set('Somewhere', null);
+      titles.set('Somewhere');
       expect(titles.detail()).toBeNull();
+    });
+  });
+
+  describe('the heading (v277 §3.1, correction 1)', () => {
+    it('is the route title while no detail is set', async () => {
+      await router.navigateByUrl('/trades/812');
+      expect(titles.heading()).toBe('Trade detail');
+    });
+
+    it('is the detail once a page sets one, and the title again when it clears', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      expect(titles.heading()).toBe('NVDA #812');
+      titles.setDetail('');
+      expect(titles.heading()).toBe('Trade detail');
+    });
+
+    it('falls back to the route title on a move to another page', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      await router.navigateByUrl('/dashboard');
+      expect(titles.heading()).toBe('Dashboard');
+    });
+  });
+
+  describe('document.title follows the heading (v277 correction 1)', () => {
+    const tabTitle = (): string => TestBed.inject(Title).getTitle();
+
+    it('takes the route title on navigation', async () => {
+      await router.navigateByUrl('/dashboard');
+      expect(tabTitle()).toBe('Dashboard');
+    });
+
+    it('takes the detail a page sets after the router updated the title', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      TestBed.tick();
+      expect(tabTitle()).toBe('NVDA #812');
+    });
+
+    it('keeps the detail across a query-only navigation', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      TestBed.tick();
+      await router.navigateByUrl('/trades/812?tab=plan');
+      TestBed.tick();
+      expect(tabTitle()).toBe('NVDA #812');
+    });
+
+    it('goes back to the route title on a move to another record', async () => {
+      await router.navigateByUrl('/trades/812');
+      titles.setDetail('NVDA #812');
+      TestBed.tick();
+      await router.navigateByUrl('/trades/813');
+      TestBed.tick();
+      expect(tabTitle()).toBe('Trade detail');
+    });
+
+    it('leaves the last title in place for an empty heading', async () => {
+      await router.navigateByUrl('/dashboard');
+      titles.set('');
+      TestBed.tick();
+      expect(tabTitle()).toBe('Dashboard');
     });
   });
 });

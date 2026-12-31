@@ -25,7 +25,7 @@
   max-width: 100%;
 }
 /* v179 §3.3: the same button as sb-column-picker's .trigger -- one
-   height, one surface, the count as a badge. Without these rules the
+   height, one surface. Without these rules the
    browser's default grey button showed through ("Filters 13"). */
 .toolbar-sheet-button {
   display: inline-flex;
@@ -53,22 +53,78 @@
 .toolbar-sheet-button[aria-expanded='true'] {
   border-color: var(--accent);
 }
-/* v195 Phase 2: a count is not a state, so it takes no accent: an
-   outlined badge in the secondary text. sb-column-picker's .count is
-   this rule character for character (column-picker.spec.ts). */
-.count {
+/* Always rendered (it anchors the popover); the display above would beat the attribute. */
+.toolbar-sheet-button[hidden] {
+  display: none;
+}
+/* v277 §2.3: from 1024px More filters opens a popover. sbPopoverPanel gives
+   its surface, border, radius, shadow and place; the body sets out the hidden
+   fields as the sheet does, up to three L fields a line. */
+.toolbar-popover-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  max-width: calc(var(--field-l) * 3 + var(--space-10) * 2 + var(--space-12) * 2);
+}
+/* v277 §2.3: "N active" and Clear all end the toolbar row whenever a filter
+   is on, inline or hidden; margin-left: auto keeps them at the end of the
+   line they land on. */
+.toolbar-summary {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 1.5em;
-  padding: 0 var(--space-4);
+  gap: var(--space-8);
+  margin-left: auto;
+}
+.toolbar-active {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+}
+/* v277 §2.3: the hidden active filters, one removable chip each, on their
+   own wrapping line under the row. */
+.toolbar-chips {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--control-h);
+  max-width: 100%;
+  padding: 0 var(--space-8);
+  background: transparent;
   border: 1px solid var(--border-strong);
   border-radius: var(--chip-radius);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-table);
+  cursor: pointer;
+  @include transition(background-color);
+}
+.filter-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter-chip sb-icon {
+  flex: 0 0 auto;
   color: var(--text-secondary);
-  font-size: var(--text-chip);
+}
+.filter-chip:hover {
+  background: var(--surface-raised);
+}
+.filter-chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 /* Selects in the sheet share one width rule: equal columns, two on a
-   phone-width bar (the rule sb-filter-bar's container query already uses). */
+   phone-width bar (the old filter bar's rule, v179). */
 .toolbar-sheet {
   display: none;
   width: 100%;
@@ -92,8 +148,4 @@
   .toolbar-inline {
     display: contents;
   }
-}
-.active-dot::after {
-  content: attr(data-count);
-  color: var(--accent);
 }

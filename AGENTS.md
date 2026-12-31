@@ -214,16 +214,17 @@ Read the `docs/claude/` file:
 - `schema-evolution.md`: changing a table's shape or a stored record's fields;
   every revision states rollback safety (`ROLLBACK_SAFE`, `INCOMPATIBLE_BOUNDARIES`).
 - `skills-tools.md`: choosing repo-specific skills or automation.
-- `ui-design.md`: any screen, table or pager: designed for mobile, tablet and
-  desktop together and checked at all three widths; tables page
-  5/10/20/50/100/All (10 desktop, 5 tablet/phone); text >= 12.5px via tokens (the audit's check stays 11px), SB Desk Sans/Mono (a subset of IBM Plex), normal case, weights 400/500/600, --warn only with the glyph and words (warn-readers.spec.ts), mixed sizes
-  on one baseline, cells/icons vertically centred, 44px hit areas on phone/tablet
-  (`.sb-hit`), phone tables `compact`. Before merging a UI change,
-  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234` must (`--theme desk`; `--theme navy` too for a colour change)
-  exit 0, public: also `--session anonymous|viewer` (allow-list entries need reason and date; never `hint`,
-  `rail-label`, `dock`). A change that adds motion also runs it with
-  `--mid-transition` (route cross-fade and in-page motion held half-way).
-  UI: `shots --clip <css selector>`, one page per task.
+- `ui-design.md`: any screen, table or pager: phone, tablet and desktop
+  together; tables page 5/10/20/50/100/All (10 desktop, 5 tablet/phone); text
+  >= 12.5px via tokens, SB Desk Sans/Mono, normal case; `--warn` only with the
+  glyph and words; 44px targets on touch (`.sb-hit`); one top bar with the
+  page's only `<h1>`; states worded in `live-state.ts`; charts name their unit;
+  motion only the 17 §2.6 keyframes. Before merging a UI change
+  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234 --widths 390,640,768,1023,1024,1440` exits 0
+  (`--theme navy` for colour, `--session anonymous|viewer` for public pages,
+  `--mid-transition` for motion); allow-list entries need reason and date, never
+  `hint`, `rail-label`, `status`, `title`. UI: `shots --clip <css selector>`,
+  one page per task.
 
 ## Skills: the same ones Claude uses
 

@@ -1,0 +1,81 @@
+@use 'sb' as *;
+
+/* v277 §3.2: the status menu body. The popover (sbPopoverPanel) or the
+   drawer draws the surface, border and padding; this sets out the groups. */
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+  font-size: var(--text-table);
+}
+
+.status-states,
+.status-indices ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.status-state {
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+}
+
+/* Ranks 1-3: fills and stops are no longer tracked (good/bad status, not navigation). */
+.status-state.tone-neg {
+  color: var(--neg);
+}
+
+.status-trend p,
+.status-phase {
+  margin: 0;
+}
+
+.trend-lead {
+  font-weight: 500;
+}
+
+.trend-numbers,
+.trend-words,
+.trend-intraday,
+.status-phase {
+  color: var(--text-muted);
+}
+
+.status-index {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.index-age {
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+
+.status-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.status-row:hover {
+  color: var(--accent);
+}
+
+.status-activity {
+  align-self: flex-start;
+}

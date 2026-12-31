@@ -24,11 +24,10 @@
 .loss {
   background: var(--neg);
 }
-/* The blink survives from the old UI (spec 3 keeps it); it is the one
-   motion that carries meaning -- this trade is live right now. */
+/* v277 §2.6: an open trade's dot is the body-text colour beside the word
+   "open"; it holds still, the colour and the word carry the state. */
 .open {
   background: var(--text);
-  animation: sb-pulse-dim 2.2s ease-in-out infinite;
 }
 .inert {
   background: var(--text-faint);

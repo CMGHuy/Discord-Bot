@@ -32,14 +32,19 @@
   font-variant-numeric: tabular-nums;
   --spinner-size: 10px;
 }
-/* v277 §1.2: past the price limit the reader should not act on the figure: glyph and word. */
-.mv-stale {
-  display: inline-block;
-  white-space: nowrap;
-  color: var(--warn);
-}
-[data-tone='failed'] .mv-age {
+[data-tone='failed'] .mv-age:not(.price-old) {
   color: var(--neg);
+}
+/* v277 correction 4: an old price is the one age that changes what the reader does (the figure may no
+   longer match the broker), so it carries the warning glyph, its words and --warn. Every other age stays
+   in .mv-meta's muted colour. The failed rule above excludes it, so an old, failed price keeps --warn
+   (component scoping would otherwise rank that rule higher). */
+.mv-age.price-old {
+  color: var(--warn);
+  white-space: nowrap;
+}
+.price-old sb-icon {
+  vertical-align: middle;
 }
 .mv-err {
   color: var(--neg);
@@ -65,5 +70,11 @@
   :host(.mv-err-only) .mv,
   :host(.mv-has-err) .mv {
     white-space: normal;
+  }
+}
+/* §2.4: one line per row from 640px; the table scrolls rather than stacking the age under the figure. */
+@container table (min-width: 640px) {
+  .mv {
+    flex-wrap: nowrap;
   }
 }

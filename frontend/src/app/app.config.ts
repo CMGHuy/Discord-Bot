@@ -13,7 +13,6 @@ import {
   provideRouter,
   withComponentInputBinding,
   withRouterConfig,
-  withViewTransitions,
 } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 
@@ -28,8 +27,7 @@ import { pageMemoryInterceptor } from './routing/page-memory.interceptor';
 import { forbiddenInterceptor } from './auth/forbidden.interceptor';
 import { routes } from './app.routes';
 import { PwaUpdateService } from './pwa/pwa-update.service';
-import { SubtitleTitleStrategy } from './routing/route-title.service';
-import { onViewTransitionCreated } from './routing/view-transitions';
+import { HeadingTitleStrategy } from './routing/route-title.service';
 import { provideRouteFocus } from './shell/route-focus';
 import { SessionStore } from './stores/session.store';
 import { DensityService } from './ui/density.service';
@@ -61,16 +59,14 @@ export const appConfig: ApplicationConfig = {
     // withComponentInputBinding: :id and :symbol arrive as input() signals
     // rather than through ActivatedRoute, which keeps a detail component
     // testable without standing up a router.
-    // v253 §4 (D5): routes cross-fade (routing/view-transitions.ts).
     provideRouter(
       routes,
       withComponentInputBinding(),
       withRouterConfig({ onSameUrlNavigation: 'reload' }),
-      withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated }),
     ),
-    // v85 D4: publishes the active route's title/subtitle as signals for the
-    // shell's top bar, replacing Angular's default Title-only strategy.
-    { provide: TitleStrategy, useClass: SubtitleTitleStrategy },
+    // v85 D4, v277 §3.1: publishes the active route's title and heading as
+    // signals for the shell's top bar, and keeps document.title on the heading.
+    { provide: TitleStrategy, useClass: HeadingTitleStrategy },
     // In an SPA a route change moves nothing on its own: focus stays on the
     // nav link just activated and the new page is never announced. This
     // moves it to the new workspace's <h1> once it has actually rendered.

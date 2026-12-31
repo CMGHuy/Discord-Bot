@@ -6,7 +6,8 @@
   "states": [
     {"name": "profile-menu", "routes": ["dashboard"], "widths": [390, 1440], "steps": [{"click": "sb-profile-menu button.avatar"}]},
     {"name": "more-sheet", "routes": ["dashboard"], "widths": [390], "steps": [{"click": "sb-phone-tab-bar .tab.more"}]},
-    {"name": "live-sheet", "routes": ["dashboard"], "widths": [390], "steps": [{"click": "sb-live-strip button.live-strip"}]},
+    {"name": "activity", "routes": ["dashboard"], "widths": [390, 1440], "steps": [
+      {"click": "header.topbar button.status-trigger"}, {"click": "button.status-activity"}]},
     {"name": "row-actions", "routes": ["dashboard"], "widths": [390, 1440], "steps": [
       {"click": "sb-positions-table tbody tr.row, sb-positions-table button.compact-hit"},
       {"click": "sb-trade-drawer sb-row-actions .trigger"}]},

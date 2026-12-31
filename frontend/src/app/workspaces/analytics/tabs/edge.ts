@@ -29,10 +29,10 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Panel, PanelHeader, LineChart, SmallMultiples, Histogram, DataTable, Async],
   template: `<div class="panels">
-    <sb-panel><sb-panel-header title="Rolling win rate" [n]="store.scopeN()"/>@if(store.performance()===null && !store.performanceError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-line-chart [series]="rollingWr()" [referenceLine]="performance()?.win_rate ?? null" [valueFormat]="pct"/>}</sb-panel>
-    <sb-panel><sb-panel-header title="Rolling ExpR" [n]="store.scopeN()"/>@if(store.performance()===null && !store.performanceError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-line-chart [series]="rollingExpR()" [referenceLine]="0" [valueFormat]="r"/>}</sb-panel>
-    <sb-panel><sb-panel-header title="Strategy cumulative R" [n]="store.scopeN()"/>@if(store.strategies()===null && !store.strategiesError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-small-multiples [panes]="strategyPanes()" [valueFormat]="r"/>}</sb-panel>
-    <sb-panel><sb-panel-header title="Calibration deciles" [allTime]="true"/>@if(store.calibration()===null && !store.calibrationError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-histogram [bins]="decileBins()"/>}</sb-panel>
+    <sb-panel><sb-panel-header title="Rolling win rate" [n]="store.scopeN()"/>@if(store.performance()===null && !store.performanceError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />}@else{<sb-line-chart unit="Trades won (%)" [series]="rollingWr()" [referenceLine]="performance()?.win_rate ?? null" [valueFormat]="pct"/>}</sb-panel>
+    <sb-panel><sb-panel-header title="Rolling ExpR" [n]="store.scopeN()"/>@if(store.performance()===null && !store.performanceError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />}@else{<sb-line-chart unit="ExpR (R)" [series]="rollingExpR()" [referenceLine]="0" [valueFormat]="r"/>}</sb-panel>
+    <sb-panel><sb-panel-header title="Strategy cumulative R" [n]="store.scopeN()"/>@if(store.strategies()===null && !store.strategiesError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />}@else{<sb-small-multiples unit="Cumulative R" [panes]="strategyPanes()" [valueFormat]="r"/>}</sb-panel>
+    <sb-panel><sb-panel-header title="Calibration deciles" [allTime]="true"/>@if(store.calibration()===null && !store.calibrationError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />}@else{<sb-histogram [bins]="decileBins()" unit="trades won (%)"/>}</sb-panel>
     <sb-panel class="wide">
       <sb-panel-header title="Live loss watch" [hint]="liveLossHint"/>
       <p class="note">An alert means: {{ meaning }}.</p>
@@ -77,7 +77,7 @@ export class EdgeTab {
   readonly liveLossKey = (row: LiveLossRow) => liveLossLabel(row);
   readonly liveLossEmpty: EmptyState = {
     title: 'No live loss watch rows yet',
-    hint: 'The analytics snapshot predates this table; a snapshot older than an hour is rebuilt on the next request.',
+    reason: 'A row appears for each strategy registry entry once the analytics snapshot is rebuilt with this table.',
   };
   readonly countsLine = computed(() => liveLossCountsLine(this.store.liveLossCounts()));
 
@@ -90,6 +90,7 @@ export class EdgeTab {
   readonly driftKey = (row: DriftRow) => row.strategy;
   readonly driftEmpty: EmptyState = {
     title: 'No drift rows',
+    reason: 'A row appears once the strategy registry holds a validated strategy.',
     hint: 'badge_drift reports only validated registry rows.',
   };
 }

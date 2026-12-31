@@ -61,7 +61,7 @@ describe('injectRowCue and markOpened (spec v253 §2.2)', () => {
     setup();
     const conditions = cueOf(60, false);
     expect(conditions(row())).toBeNull();
-    expect(conditions(row({ price_as_of: ago(120) }))).toMatchObject({ kind: 'stale', chip: 'STALE 2m' });
+    expect(conditions(row({ price_as_of: ago(120) }))).toMatchObject({ kind: 'stale', chip: 'Old price, 2m' });
   });
 
   it('writes nothing for no row, a cue-less close, or an event already seen', () => {

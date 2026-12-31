@@ -27,7 +27,7 @@ import {
       @if (store.overrideFidelityError(); as error) {
         <sb-panel-error [message]="error" (retry)="store.reload('overrideFidelity')" />
       } @else if (data(); as d) {
-        @if (!d.rows.length) { <sb-empty-state [title]="emptyCopy" reason="measured-zero" /> }
+        @if (!d.rows.length) { <sb-empty-state [title]="emptyCopy" kind="measured-zero" reason="A row appears here once you close a trade by hand." /> }
         @else {
           <dl class="tiles">
             <div class="net" [attr.data-tone]="netToneValue()"><dt>Net effect vs engine</dt><dd>{{ net() }}</dd>@if (hint(); as h) { <small class="live">{{ h }}</small> }</div>

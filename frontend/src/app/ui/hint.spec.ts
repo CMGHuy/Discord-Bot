@@ -944,3 +944,12 @@ describe('placeAbove (v247)', () => {
     expect(placeAbove({ ...tab, left: 0, right: 78 }, { width: 100, height: 24 }, phone, 16).left).toBe(16);
   });
 });
+
+/* v277 §2.5: an sb-hint icon sits on the text baseline of the words it explains. */
+describe('Hint on the text baseline (v277 §2.5)', () => {
+  it('aligns its host on the baseline, not the middle', () => {
+    const host = SOURCE_CSS.match(/:host \{[^}]*\}/)![0];
+    expect(host).toContain('vertical-align: baseline;');
+    expect(host).not.toContain('middle');
+  });
+});

@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { BREAKPOINTS, FINE_POINTER_QUERY, ViewportService, viewportFor } from './breakpoints';
+import { BREAKPOINTS, FINE_POINTER_QUERY, LISTBOX_SELECT_QUERY, ViewportService, viewportFor } from './breakpoints';
 
 /* SR23. The arithmetic is tested at the boundaries and only at the
  * boundaries, because that is the only place it can be wrong: an off-by-one
@@ -76,10 +76,10 @@ describe('ViewportService.finePointer (v254 §1.2, §3)', () => {
   const original = window.matchMedia;
   let listeners: Map<string, Listener>;
 
-  function fakeMatchMedia(fine: boolean): void {
+  function fakeMatchMedia(fine: boolean, listbox = false): void {
     listeners = new Map();
     window.matchMedia = ((query: string) => ({
-      matches: query === FINE_POINTER_QUERY ? fine : false,
+      matches: query === FINE_POINTER_QUERY ? fine : query === LISTBOX_SELECT_QUERY ? listbox : false,
       media: query,
       addEventListener: (_type: string, listener: Listener) => listeners.set(query, listener),
       removeEventListener: () => undefined,
@@ -124,12 +124,74 @@ describe('ViewportService.finePointer (v254 §1.2, §3)', () => {
     expect(viewport.finePointer()).toBe(false);
   });
 
-  it('keeps the four width listeners and adds exactly one pointer listener', () => {
+  it('keeps the four width listeners, one pointer listener and one select-mode listener', () => {
     fakeMatchMedia(true);
     service();
     expect([...listeners.keys()]).toEqual([
       ...Object.values(BREAKPOINTS).map((value) => `(min-width: ${value}px)`),
       FINE_POINTER_QUERY,
+      LISTBOX_SELECT_QUERY,
     ]);
+  });
+});
+
+/* v277 §2.2, correction 3: one signal decides sb-select's mode -- the
+ * listbox on a fine pointer at 1024px and wider, the native select
+ * everywhere else. finePointer keeps its own meaning. */
+describe('ViewportService.listboxSelect (v277 §2.2)', () => {
+  type Listener = (event: { matches: boolean }) => void;
+  const original = window.matchMedia;
+  let listeners: Map<string, Listener>;
+
+  function fakeMatchMedia(matches: Record<string, boolean>): void {
+    listeners = new Map();
+    window.matchMedia = ((query: string) => ({
+      matches: matches[query] ?? false,
+      media: query,
+      addEventListener: (_type: string, listener: Listener) => listeners.set(query, listener),
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  function service(): ViewportService {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    return TestBed.inject(ViewportService);
+  }
+
+  afterEach(() => {
+    window.matchMedia = original;
+    TestBed.resetTestingModule();
+  });
+
+  it('asks for a fine pointer at the md floor and wider', () => {
+    expect(LISTBOX_SELECT_QUERY).toBe('(pointer: fine) and (min-width: 1024px)');
+    expect(LISTBOX_SELECT_QUERY).toContain(`(min-width: ${BREAKPOINTS.md}px)`);
+    expect(LISTBOX_SELECT_QUERY.startsWith(FINE_POINTER_QUERY)).toBe(true);
+  });
+
+  it('is false where matchMedia is missing, as in jsdom', () => {
+    (window as { matchMedia?: unknown }).matchMedia = undefined;
+    expect(service().listboxSelect()).toBe(false);
+  });
+
+  it.each([
+    { case: 'a mouse on a wide screen', fine: true, listbox: true, expected: true },
+    { case: 'a mouse below 1024px', fine: true, listbox: false, expected: false },
+    { case: 'touch on a wide screen', fine: false, listbox: false, expected: false },
+  ])('reads the query at start: $case', ({ fine, listbox, expected }) => {
+    fakeMatchMedia({ [FINE_POINTER_QUERY]: fine, [LISTBOX_SELECT_QUERY]: listbox });
+    const viewport = service();
+    expect(viewport.listboxSelect()).toBe(expected);
+    expect(viewport.finePointer()).toBe(fine);
+  });
+
+  it('follows the query when the window crosses 1024px or the pointer changes', () => {
+    fakeMatchMedia({ [FINE_POINTER_QUERY]: true, [LISTBOX_SELECT_QUERY]: true });
+    const viewport = service();
+    listeners.get(LISTBOX_SELECT_QUERY)!({ matches: false });
+    expect(viewport.listboxSelect()).toBe(false);
+    expect(viewport.finePointer()).toBe(true);
+    listeners.get(LISTBOX_SELECT_QUERY)!({ matches: true });
+    expect(viewport.listboxSelect()).toBe(true);
   });
 });

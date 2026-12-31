@@ -1,8 +1,10 @@
-import { fixed } from './format';
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { date, fixed } from './format';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, input, signal, viewChild } from '@angular/core';
 
 import { token } from './chart/chart-frame';
 import { SVG_CHART_TOKENS, themedToken } from './chart/chart-theme';
+import { chartWidth } from './chart/chart-width';
+import { axisGutter, lineChartTicks } from './chart/svg-axis';
 
 export interface LineChartPoint {
   date: string;
@@ -89,6 +91,22 @@ function seriesColour(index: number): string {
   return token(SERIES[index % SERIES.length]);
 }
 
+/** First-paint width (and jsdom's); the drawing then takes its box's own width. */
+const FALLBACK_W = 600;
+const H = 172, TOP = 20, BOTTOM = 22, RIGHT = 8;
+/** From this plot width a third date fits between the two ends. */
+const MID_DATE_MIN_W = 360;
+
+/** The dates the x axis names: both ends, and the one nearest the middle where it fits clear of them. */
+function axisDates(dates: readonly string[], xScale: (date: string) => number, plotWidth: number): string[] {
+  if (dates.length < 2) return [...dates];
+  const ends = [dates[0], dates[dates.length - 1]];
+  if (plotWidth < MID_DATE_MIN_W) return ends;
+  const off = (d: string) => Math.abs(xScale(d) - 0.5);
+  const mid = dates.reduce((best, d) => (off(d) < off(best) ? d : best));
+  return off(mid) <= 0.15 ? [ends[0], mid, ends[1]] : ends;
+}
+
 /**
  * A multi-series time chart with a shared axis, a legend past one series,
  * and an optional fixed reference line -- built once for the three "over
@@ -106,20 +124,32 @@ function seriesColour(index: number): string {
   host: { '[style.--chart-stroke-w]': 'chartStrokeW', '[style.--chart-stroke-thin]': 'chartStrokeThin' },
   template: `
     @if (hasData()) {
-      <svg viewBox="0 0 600 220" preserveAspectRatio="none" role="img"
+      <div class="plot" #plot>
+      <svg [attr.viewBox]="'0 0 ' + w() + ' ' + h" width="100%" [attr.height]="h" role="img"
+           [attr.aria-label]="unit() + ' over time'"
            (pointermove)="onPointerMove($event)" (pointerdown)="onPointerMove($event)" (pointerleave)="onPointerLeave($event)">
-        @if (referenceLine(); as ref) {
-          <line class="reference" [attr.x1]="0" [attr.x2]="600"
-                [attr.y1]="refY(ref)" [attr.y2]="refY(ref)" />
+        <text class="unit" x="0" y="12">{{ unit() }}</text>
+        @for (t of yTicks(); track t.value) {
+          <line class="grid" [attr.x1]="left()" [attr.x2]="w() - right" [attr.y1]="t.y" [attr.y2]="t.y" />
+          <text class="tick y" [attr.x]="left() - 6" [attr.y]="t.y + 4" text-anchor="end">{{ t.label }}</text>
         }
-        @if (zeroLine()) {
-          <line class="zero" [attr.x1]="0" [attr.x2]="600" [attr.y1]="refY(0)" [attr.y2]="refY(0)" />
+        <line class="axis" [attr.x1]="left()" [attr.x2]="left()" [attr.y1]="top" [attr.y2]="h - bottom" />
+        <line class="axis" [attr.x1]="left()" [attr.x2]="w() - right" [attr.y1]="h - bottom" [attr.y2]="h - bottom" />
+        @for (t of xTicks(); track t.date) {
+          <text class="tick x" [attr.x]="t.x" [attr.y]="h - 6" [attr.text-anchor]="t.anchor">{{ t.label }}</text>
+        }
+        @if (referenceY(); as y) {
+          <line class="reference" [attr.x1]="left()" [attr.x2]="w() - right" [attr.y1]="y" [attr.y2]="y" />
+        }
+        @if (zeroY(); as y) {
+          <line class="zero" [attr.x1]="left()" [attr.x2]="w() - right" [attr.y1]="y" [attr.y2]="y" />
         }
         @for (series of series(); track series.name; let i = $index) {
           <path class="series" [attr.d]="pathFor(series)"
                 [attr.stroke]="colorOf(series, i)" [attr.stroke-dasharray]="series.dashed ? '6 4' : null" fill="none" />
         }
       </svg>
+      </div>
       @if (tooltipRows().length) {
         <div class="tooltip">
           <strong>{{ tooltipDate() }}</strong>
@@ -173,15 +203,57 @@ export class LineChart {
     lineChartYScale(this.allValues(), this.yDomain() ?? undefined),
   );
 
-  protected pathFor(series: LineChartSeries): string {
-    const path = seriesPath(series, this.xScale(), this.yScale());
-    // Scale the 0-1 path up into the 600x220 viewBox.
-    return path.replace(/([ML]) ([\d.]+) ([\d.]+)/g, (_, cmd, x, y) =>
-      `${cmd} ${(Number(x) * 600).toFixed(2)} ${(Number(y) * 220).toFixed(2)}`);
+  /** What the y axis counts, in words: "ExpR (R)", "Trades won (%)". */
+  readonly unit = input.required<string>();
+
+  private readonly plot = viewChild<ElementRef<HTMLElement>>('plot');
+  protected readonly w = chartWidth(() => this.plot()?.nativeElement, FALLBACK_W);
+  protected readonly h = H;
+  protected readonly top = TOP;
+  protected readonly bottom = BOTTOM;
+  protected readonly right = RIGHT;
+
+  private readonly domain = computed(() =>
+    this.yDomain() ?? { min: Math.min(...this.allValues()), max: Math.max(...this.allValues()) });
+  /** A range finer than the caller's format repeats a figure: one tick per figure. */
+  protected readonly yTicks = computed(() => {
+    const ticks = lineChartTicks(this.domain().min, this.domain().max)
+      .map((value) => ({ value, y: this.y(value), label: this.valueFormat()(value) }));
+    return ticks.filter((t, i) => t.label !== ticks[i - 1]?.label);
+  });
+  protected readonly left = computed(() => axisGutter(this.yTicks().map((t) => t.label)));
+  /** The px each side of the plot, for a strip that shares its dates (`sb-exposure-strip`). */
+  readonly plotInset = computed(() => ({ left: this.left(), right: RIGHT }));
+
+  private readonly sortedDates = computed(() =>
+    [...new Set(this.allDates())].sort((a, b) => new Date(a).getTime() - new Date(b).getTime()));
+  protected readonly xTicks = computed(() => {
+    const dates = axisDates(this.sortedDates(), this.xScale(), this.w() - this.left() - RIGHT);
+    return dates.map((d, i) => ({
+      date: d, label: date(d), x: this.x(this.xScale()(d)),
+      anchor: i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle',
+    }));
+  });
+
+  protected readonly referenceY = computed(() => this.lineY(this.referenceLine()));
+  protected readonly zeroY = computed(() => this.lineY(this.zeroLine() ? 0 : null));
+
+  private x(fraction: number): number {
+    return this.left() + fraction * (this.w() - this.left() - RIGHT);
+  }
+  private y(value: number): number {
+    return TOP + (1 - this.yScale()(value)) * (H - TOP - BOTTOM);
+  }
+  /** A fixed line's height, or null when the axis does not reach its value. */
+  private lineY(value: number | null): number | null {
+    const { min, max } = this.domain();
+    return value === null || value < min || value > max ? null : this.y(value);
   }
 
-  protected refY(value: number): number {
-    return (1 - this.yScale()(value)) * 220;
+  protected pathFor(series: LineChartSeries): string {
+    const plotHeight = H - TOP - BOTTOM;
+    return seriesPath(series, this.xScale(), this.yScale()).replace(/([ML]) ([\d.]+) ([\d.]+)/g, (_, cmd, x, y) =>
+      `${cmd} ${this.x(Number(x)).toFixed(2)} ${(TOP + Number(y) * plotHeight).toFixed(2)}`);
   }
 
   /** An explicit token wins; a lone series is the neutral line (v246 §A3,
@@ -193,26 +265,19 @@ export class LineChart {
 
   protected readonly hoverIndex = signal<number | null>(null);
 
-  private readonly nearestDates = computed(() => {
-    const dates = [...new Set(this.allDates())].sort(
-      (a, b) => new Date(a).getTime() - new Date(b).getTime(),
-    );
-    return dates;
-  });
-
   // getBoundingClientRect() is unavailable in jsdom's layout-less
   // environment (same trap this repo already documents for width-dependent
   // tests elsewhere), so this reads clientX relative to the element's own
   // bounding box at pointer time -- the spec only asserts the tooltip's
   // PRESENCE and CONTENT, never a pixel position, for exactly that reason.
   protected onPointerMove(event: PointerEvent): void {
-    const dates = this.nearestDates();
+    const dates = this.sortedDates();
     if (dates.length === 0) return;
-    const svg = event.currentTarget as SVGSVGElement;
-    const rect = svg.getBoundingClientRect();
-    const fraction = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0;
-    const index = Math.round(fraction * (dates.length - 1));
-    this.hoverIndex.set(Math.max(0, Math.min(dates.length - 1, index)));
+    const rect = (event.currentTarget as SVGSVGElement).getBoundingClientRect();
+    const plotWidth = rect.width - this.left() - RIGHT;
+    const fraction = rect.width > 0 ? (event.clientX - rect.left - this.left()) / plotWidth : 0;
+    const off = (d: string) => Math.abs(this.xScale()(d) - fraction);
+    this.hoverIndex.set(dates.reduce((best, d, i) => (off(d) < off(dates[best]) ? i : best), 0));
   }
 
   protected onPointerLeave(event: PointerEvent): void {
@@ -221,15 +286,15 @@ export class LineChart {
 
   protected readonly tooltipDate = computed(() => {
     const index = this.hoverIndex();
-    return index === null ? null : this.nearestDates()[index];
+    return index === null ? null : this.sortedDates()[index];
   });
 
   protected readonly tooltipRows = computed(() => {
-    const date = this.tooltipDate();
-    if (date === null) return [];
+    const hovered = this.tooltipDate();
+    if (hovered === null) return [];
     const detail = this.hoverDetail();
     return this.series().flatMap((series) => {
-      const point = series.points.find((p) => p.date === date);
+      const point = series.points.find((p) => p.date === hovered);
       if (!detail && (point === undefined || point.value === null)) return [];
       let text = `${series.name}: ${point?.value == null ? '—' : this.valueFormat()(point.value)}`;
       if (detail && typeof point?.day === 'number') text += ` (day ${this.valueFormat()(point.day)})`;

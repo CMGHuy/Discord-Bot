@@ -505,3 +505,19 @@ describe('PlanCell beside an open trade (v277)', () => {
     expect(css).toMatch(/:host-context\(\.split\.open\) \.moves \{\s*display: block;/);
   });
 });
+
+describe('PlanCell in a table: no distance percentages (v277 §2.4, width decision)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+
+  it.each([[null], [105]])('drops them with [moves]="false" (runner TP1 %s), keeping the prices', (planTp1) => {
+    const f = TestBed.createComponent(PlanCell);
+    for (const [key, value] of Object.entries({ entry: 100, target: 110, stop: 95, planTp1, planStop: 95, moves: false })) {
+      f.componentRef.setInput(key, value);
+    }
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.moves')).toBeNull();
+    expect(el.textContent).not.toContain('%');
+    expect(el.querySelector('.stop')!.textContent!.trim()).toBe('95.00');
+  });
+});

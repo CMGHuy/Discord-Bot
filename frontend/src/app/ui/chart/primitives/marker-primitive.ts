@@ -10,7 +10,7 @@ import type {
   UTCTimestamp,
 } from 'lightweight-charts';
 
-import { token, tokenPx } from '../chart-theme';
+import { TICK_FALLBACK_PX, token, tokenPx } from '../chart-theme';
 import { stackLabels } from '../fill-markers';
 
 /**
@@ -48,7 +48,7 @@ export interface MarkerSpec {
   outline?: string;
   /** Half-diagonal, in CSS pixels. */
   size?: number;
-  /** v255 §1.2: the fill's text (`BUY 142.10`, `TP1 ½ +2.0R`). */
+  /** v255 §1.2: the fill's text (`Buy 142.10`, `Target 1 ½ +2.0R`). */
   text?: string;
   /** False hides the text, keeps the diamond (phone, D5). Default true. */
   textVisible?: boolean;
@@ -62,6 +62,16 @@ export interface MarkerSpec {
 const DEFAULT_SIZE = 5;
 /** One label line, in CSS px: the default offset and the stacking gap. */
 const LABEL_PX = 14;
+/** The label's outline stroke, in CSS px. */
+const HALO_PX = 3;
+
+/** A label centred on its bar, pulled inside the pane so the price axis cannot
+ *  cut it. A marker outside the pane keeps its label with it. */
+function labelX(x: number, textWidth: number, paneWidth: number): number {
+  if (x < 0 || x > paneWidth) return x;
+  const half = textWidth / 2 + HALO_PX;
+  return Math.min(Math.max(x, half), paneWidth - half);
+}
 
 class MarkerRenderer implements IPrimitivePaneRenderer {
   constructor(
@@ -78,7 +88,9 @@ class MarkerRenderer implements IPrimitivePaneRenderer {
         verticalPixelRatio: number;
       }) => void,
     ) => void;
-    useMediaCoordinateSpace: (cb: (scope: { context: CanvasRenderingContext2D }) => void) => void;
+    useMediaCoordinateSpace: (
+      cb: (scope: { context: CanvasRenderingContext2D; mediaSize: { width: number } }) => void,
+    ) => void;
   }): void {
     const chart = this.chart();
     const series = this.series();
@@ -118,18 +130,19 @@ class MarkerRenderer implements IPrimitivePaneRenderer {
     const text = this.spec.text;
     if (!text || this.spec.textVisible === false) return;
     const labelY = this.labelY(series, y);
-    target.useMediaCoordinateSpace(({ context }) => {
+    target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       context.save();
-      context.font = `${tokenPx('--text-micro', 11)}px ${token('--font-sans') || 'sans-serif'}`;
+      context.font = `${tokenPx('--text-micro', TICK_FALLBACK_PX)}px ${token('--font-sans') || 'sans-serif'}`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
+      const textX = labelX(x, context.measureText(text).width, mediaSize.width);
       if (this.spec.outline) {
         context.strokeStyle = this.spec.outline;
-        context.lineWidth = 3;
-        context.strokeText(text, x, labelY);
+        context.lineWidth = HALO_PX;
+        context.strokeText(text, textX, labelY);
       }
       context.fillStyle = this.spec.color;
-      context.fillText(text, x, labelY);
+      context.fillText(text, textX, labelY);
       context.restore();
     });
   }

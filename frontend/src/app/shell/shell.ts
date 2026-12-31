@@ -3,7 +3,6 @@ import {
   Component,
   computed,
   effect,
-  ElementRef,
   inject,
   signal,
   untracked,
@@ -35,36 +34,35 @@ import { LongPress } from '../ui/long-press';
 import { ProfileMenu } from './profile-menu';
 import { RouteLoadingService } from '../routing/route-loading.service';
 import { RouteRefreshService } from '../routing/route-refresh.service';
+import { RouteTitleService } from '../routing/route-title.service';
 import { SessionStore } from '../stores/session.store';
-import { Breadcrumb } from './breadcrumb';
-import { KillswitchChip } from './killswitch-chip';
+import { ParentLink } from './parent-link';
 import { MoreSheet } from './more-sheet';
 import { TabBarEditor } from './tab-bar-editor';
 import { CommandPalette, isPaletteShortcut, shortcutLabel } from './palette/command-palette';
 import { PhoneTabBar } from './phone-tab-bar';
 import { RefresherBanner } from './refresher-banner';
-import { RegimeBannerComponent } from './regime-banner';
-import { AlarmChip } from './alarm-chip';
-import { IntradayPill } from './intraday-pill';
-import { ShockPill } from './shock-pill';
 import { navEntriesFor, navEntryFor } from './nav';
 import { ReadOnlyBadge } from './read-only-badge';
 import { SectionTabs } from './section-tabs';
 import { ScanProgressStrip } from './scan-progress';
 import { LoadBar } from '../ui/load-bar';
 import { LiveStore } from '../stores/live.store';
-import { DockState } from './live/dock-state';
 import { LiveDock } from './live/live-dock';
-import { LiveEdgeTab } from './live/live-edge-tab';
-import { LiveFoldStrip } from './live/live-fold-strip';
-import { LiveSheet } from './live/live-sheet';
-import { LiveStrip } from './live/live-strip';
-import { alarmFor, heatStripText, liveWarnings } from './live/live-state';
+import { KillswitchState, phaseOf, statusEntries as rankedStatus } from './live/live-state';
+import { Drawer } from '../ui/layout';
+import { closePopovers } from '../ui/popover-panel';
+import { StatusBanners } from './status/status-banners';
+import { StatusButton } from './status/status-button';
+import { LiveValuesStore } from '../stores/live-values.store';
+import { RegimeStore } from '../stores/regime.store';
 import { Tape } from './tape/tape';
+import { BarIndices } from './bar-indices';
 import { AttentionToasts } from './attention-toasts';
 import { ToastHost } from './toast-host';
-import { VoiceChip } from './voice-chip';
+import { VoiceChip, voiceWaitsForTap } from './voice-chip';
 import { VoiceNotifier } from '../voice/voice-notifier';
+import { VoiceSpeaker } from '../voice/voice-speaker';
 
 /**
  * Labelled rail, top bar, connection status, toast host, outlet -- v195 Phase 3.
@@ -85,8 +83,11 @@ import { VoiceNotifier } from '../voice/voice-notifier';
  * that could disagree; the design system moves them to the shell precisely
  * so a workspace cannot own a second copy. Do not add them to Dashboard.
  *
- * **No heading.** The top bar leads with `sb-breadcrumb`, a labelled list;
- * the page's one `<h1>` is `sb-page`'s (correction 9).
+ * **The parent link.** On a detail page the bar leads with `sb-parent-link`
+ * ("‹ Trades"), from 640px (v277 §3.1, correction 18).
+ *
+ * **The one heading.** The bar's `h1.bar-title` is the page's only `<h1>`:
+ * `sb-page` draws none (v277 §3.1).
  */
 /** The zoom steps the control offers, as root-font percentages. A closed
  *  set so a stored value can be validated against it. */
@@ -96,10 +97,10 @@ const ZOOM_DEFAULT = 100;
 @Component({
   selector: 'sb-shell',
   imports: [
-    RouterOutlet, RouterLink, AlarmChip, ToastHost,
-    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
-    Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
-    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill, IntradayPill,
+    RouterOutlet, RouterLink, StatusButton, ToastHost,
+    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, ParentLink, StatusBanners, VoiceChip, ProfileMenu, Tape,
+    BarIndices, Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, SectionTabs,
+    LiveDock, Drawer, ReadOnlyBadge,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
@@ -117,12 +118,13 @@ export class Shell {
   private readonly routeRefresh = inject(RouteRefreshService);
   private readonly tape = inject(TapeStore);
   private readonly marketIndex = inject(MarketIndexStore);
+  /** The status reads these (v277 §3.2); no surface of their own any more. */
   protected readonly shock = inject(TapeFeed).shock;
   protected readonly intradaySegment = inject(IntradayTrendStore).segment;
   protected readonly clock = inject(CLOCK);
 
   /** The rail's five work destinations and its foot (System), from the one
-   *  nav model the phone bar, More sheet, palette and breadcrumb read
+   *  nav model the phone bar, More sheet, palette and parent link read
    *  (v202 §1). The /ui gallery is not on it: a developer surface. */
   protected readonly railWork = computed(() => navEntriesFor(this.session.isAdmin()).filter((entry) => !entry.foot));
   protected readonly railFoot = computed(() => navEntriesFor(this.session.isAdmin()).filter((entry) => entry.foot));
@@ -144,8 +146,15 @@ export class Shell {
    *  the section tabs read it, and the rail (V203-1) lights its entry. */
   protected readonly navHere = computed(() => navEntryFor(this.url()));
 
+  /** v277 §3.1: the page's one h1, in the bar -- the route title, or the
+   *  record a detail page names (RouteTitleService.heading). */
+  protected readonly heading = inject(RouteTitleService).heading;
+
   /** The destination the rail lights: one entry, or none off the nav model. */
   protected readonly activePath = computed(() => this.navHere()?.entry.path ?? null);
+
+  /** The tape is the Dashboard's alone (v277 §3.1). */
+  readonly onDashboard = computed(() => this.activePath() === '/dashboard');
 
   /** The rail foot's version hint: the words the old footer block showed,
    *  on one line. Empty until the first /health answer; the template
@@ -160,7 +169,19 @@ export class Shell {
   /* -- v195 Phase 3: the phone shell ---------------------------------- */
 
   /** Below 640px the rail gives way to the bottom tab bar and More sheet. */
-  protected readonly isPhone = inject(ViewportService).isPhone;
+  private readonly viewport = inject(ViewportService);
+  protected readonly isPhone = this.viewport.isPhone;
+  /** The search field from 1024px, its icon below (v277 §3.1). */
+  protected readonly searchField = computed(() => !this.viewport.isNarrow());
+  /** Below 1024px the bar is compact (partner 2026-12-31). */
+  protected readonly isNarrow = this.viewport.isNarrow;
+  /** The speaker alone below 1024px, and for a viewer up to 1919px (words from 1920),
+   *  where the worded badge would squeeze the title under its 96px floor. */
+  protected readonly voiceIconOnly = computed(
+    () => this.viewport.isNarrow() || (this.session.isViewer() && this.viewport.viewport() !== 'xl'),
+  );
+  /** The viewer badge adds the account name only where the bar has room for it (v277 §3.1). */
+  protected readonly badgeCompact = computed(() => this.viewport.viewport() !== 'xl');
 
   /** The More sheet's open state. The shell owns it: the tab bar asks, the
    *  sheet reports a close, and a wider window forgets it. */
@@ -217,6 +238,8 @@ export class Shell {
    * focus back before the palette records where to return it.
    */
   protected openPalette(): void {
+    // Before the palette records where to return focus.
+    closePopovers();
     this.closeMore();
     this.paletteOpen.set(true);
   }
@@ -299,14 +322,10 @@ export class Shell {
    *  `data-density` attribute on <html>. */
   protected readonly density = inject(DensityService);
 
-  /** Trading desk or Dark blue for this browser (specs v225, v277): the bar button and the
-   *  profile menu's Theme row both write through ThemeService, which owns
-   *  `ui.theme`, `data-theme` and the theme-color meta. */
+  /** Trading desk or Dark blue for this browser (specs v225, v277): the profile menu's Theme
+   *  row writes through ThemeService, which owns `ui.theme`, `data-theme` and the theme-color
+   *  meta. */
   protected readonly theme = inject(ThemeService);
-
-  /** The bar button's element, for its anchored hint: `#themeToggle` on a
-   *  `button[sb-button]` names the Button component, not the element. */
-  protected readonly themeToggleRef = viewChild('themeToggle', { read: ElementRef<HTMLElement> });
 
   /**
    * Killswitch state, owned by the shell rather than by RiskStore.
@@ -316,45 +335,80 @@ export class Shell {
    * looking at Trades. This is one observation re-read on a `risk` event, not a
    * second copy of the risk workspace's state.
    *
-   * Three-valued (v195): `null` until the first answer, so the top bar's
-   * killswitch chip says nothing rather than a guessed "Armed".
+   * Three-valued (v195): `null` until the first answer, so the status button
+   * raises no killswitch state before the first answer.
    */
   protected readonly killObservation = signal<Killswitch | null>(null);
   protected readonly killswitchOn = computed(() => this.killObservation()?.on ?? null);
-  protected readonly killswitchStale = computed(() => this.killObservation()?.availability?.state === 'unavailable');
 
-  /* -- v203: the Live dock (spec v202 §4) ------------------------------ */
+  /* -- v277 §3.2: "Open activity" -- the Live panel in a drawer ---------- */
 
-  /** Where the dock is and whether it is open, per destination. */
-  protected readonly dock = inject(DockState);
-  /** /live: the dock's, the edge tab's and the strip's only data. */
+  /** /live: the heat the status ranks (rank 7); the Live panel reads the store itself. */
   protected readonly live = inject(LiveStore);
-  /** The shell clock as a Date, so every live surface ages on one tick. */
-  protected readonly liveNow = computed(() => new Date(this.clock()));
-  /** Every warning that applies, worded once in live-state.ts. The
-   *  killswitch reading is the chip's own, so the bar and the tab agree. */
-  protected readonly dockWarnings = computed(() => liveWarnings({
-    utilisationPct: this.live.heat()?.utilisation_pct ?? null,
-    lastSuccess: this.connection.botLastSuccess(),
-    now: this.liveNow(),
-    streamState: this.connection.state(),
-    botAlive: this.connection.botAlive(),
-    sessionActive: this.connection.botSessionActive(),
-    killswitchOn: this.killswitchOn(),
-  }));
-  protected readonly heatText = computed(() => heatStripText(this.live.heat(), this.connection.currency()));
-  protected readonly awaitingCount = computed(() => this.live.awaiting()?.count ?? null);
 
-  /** The top bar's alarm (spec v202 §3): bot down, stream down or stale data,
-   *  worded once by alarmFor. Null while all is well and before /health
-   *  answers, so a healthy bar carries no alarm. */
-  protected readonly alarm = computed(() => alarmFor({
-    lastSuccess: this.connection.botLastSuccess(),
-    now: this.liveNow(),
-    streamState: this.connection.state(),
+  /** The activity drawer's open state. The shell owns it: the status menu's
+   *  "Open activity" asks, the drawer reports its close, leaving the page closes it. */
+  readonly activityOpen = signal(false);
+  /** The page, without query or fragment: a filter change or RouteRefreshService's
+   *  same-URL refresh must not shut a drawer the trader has just opened. */
+  private readonly pagePath = computed(() => this.url().split(/[?#]/, 1)[0]);
+  private readonly closeActivityOffPage = effect(() => {
+    this.pagePath();
+    untracked(() => this.activityOpen.set(false));
+  });
+
+  openActivity(): void {
+    this.activityOpen.set(true);
+  }
+
+  private readonly statusButton = viewChild.required(StatusButton);
+
+  /** The drawer's button, Escape, backdrop or a link in it: focus goes back to the status button.
+   *  Leaving the page has already shut it, so the drawer's late (closed) does nothing here. */
+  closeActivity(): void {
+    if (!this.activityOpen()) return;
+    this.activityOpen.set(false);
+    this.statusButton().focusTrigger();
+  }
+
+  /** A link in the drawer closes it: one that only changes the query of this page
+   *  keeps the page, and the modal drawer would stay over the result. */
+  protected onActivityTap(event: Event): void {
+    if ((event.target as Element).closest('a[href]')) this.closeActivity();
+  }
+
+  /* -- v277 §3.2: the status button and its banners -------------------- */
+
+  private readonly liveValues = inject(LiveValuesStore);
+  private readonly regime = inject(RegimeStore).banner;
+
+  /** Engaged on an answer that says so; unknown once a read has failed; off before the first answer. */
+  readonly killswitchState = computed<KillswitchState>(() => {
+    const observed = this.killObservation();
+    if (observed?.on === true) return 'engaged';
+    return observed?.availability?.state === 'unavailable' ? 'unknown' : 'off';
+  });
+
+  /** Every state that applies, worst first, worded once in live-state.ts; the
+   *  button, its menu and the banners all read this one list. */
+  readonly statusEntries = computed(() => rankedStatus({
+    killswitch: this.killswitchState(),
     botAlive: this.connection.botAlive(),
-    sessionActive: this.connection.botSessionActive(),
+    streamState: this.connection.state(),
+    lastSuccess: this.connection.botLastSuccess(),
+    now: this.clock(),
+    sessionActive: this.connection.botSessionActive() ?? true,
+    utilisationPct: this.live.heat()?.utilisation_pct ?? null,
+    shock: this.shock(),
+    pricesPaused: this.liveValues.stalled(),
+    regime: this.regime(),
+    intraday: this.intradaySegment(),
+    phase: phaseOf(this.liveValues.status()),
   }));
+
+  private readonly voice = inject(VoiceSpeaker);
+  /** The voice chip sits in the bar only while voice waits for its tap (v277 §3.2). */
+  protected readonly voiceInBar = computed(() => voiceWaitsForTap(this.voice.state()));
 
   constructor() {
     // Read once, here rather than in an app initializer: preferences are

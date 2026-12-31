@@ -67,7 +67,7 @@ export function botRows(i: BotSectionInput): BotRow[] {
 let nextId = 0;
 
 /**
- * The Live dock's Bot section -- v203 (spec v202 §4.1). It absorbs the top
+ * The Live panel's Bot section -- v203 (spec v202 §4.1). It absorbs the top
  * bar's freshness and connection chips and the clock. Pure inputs: the
  * dock (V203-7) wires ConnectionStore, LiveStore.killswitch() and the shell
  * clock, so every state is a one-line test. Wording lives in botRows.

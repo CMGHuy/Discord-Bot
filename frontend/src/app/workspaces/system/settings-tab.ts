@@ -64,6 +64,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
       [refreshing]="settingsAsync().refreshing" [stale]="settingsAsync().stale" [asOf]="settingsAsync().asOf"
       emptyReason="no-data-yet"
       emptyTitle="No settings loaded"
+      emptyWhen="Settings appear here once the server has read its configuration."
       shape="panel" [size]="{ rows: 10 }"
       (retry)="store.loadSettings()"
     >

@@ -117,8 +117,8 @@ export function givebackBins(values: readonly number[]): HistogramBin[] {
 export function holdGroups(p: AnalyticsPartials): StripGroup[] {
   return HOLDS.map(([stage, label]) => {
     const h = p.holds[stage];
-    const iqr = h.p25 === null ? '' : ` (IQR ${h.p25}–${h.p75})`;
-    return { label: `${label}${iqr}`, values: h.points, tone: 'accent' as const };
+    const figure = h.p25 === null ? undefined : `IQR ${h.p25}–${h.p75}`;
+    return { label, figure, values: h.points, tone: 'accent' as const };
   });
 }
 
@@ -139,8 +139,9 @@ export function monthTrend(rows: readonly PartialsBreakdownRow[]): LineChartSeri
       <sb-panel-error [message]="error" (retry)="store.reload('partials')" />
     } @else if (data(); as p) {
       @if (p.population.partial === 0) {
-        <sb-empty-state title="No partial trades in this scope" reason="measured-zero"
-          hint="No filled trade reached TP1 here. Widen the date range or clear a filter." />
+        <sb-empty-state title="No partial trades in this scope" kind="measured-zero"
+          reason="A trade appears here once it fills and reaches TP1 in this scope."
+          hint="Widen the date range or clear a filter." />
       } @else {
         <div class="kpis">@for (tile of tiles(); track tile.label) {
           <div class="tile" [class.hero]="tile.hero">
@@ -151,7 +152,7 @@ export function monthTrend(rows: readonly PartialsBreakdownRow[]): LineChartSeri
           <sb-panel><sb-panel-header [titleTip]="true" title="Funnel" [n]="p.n" hint="Share of filled trades reaching each stage." />
             <sb-bar-list [rows]="funnel()" mode="rate" [format]="pctFmt" /></sb-panel>
           <sb-panel><sb-panel-header [titleTip]="true" title="Does the runner pay?" [n]="p.kpis.beat_all_out_n" [hint]="runnerPayHint" />
-            <sb-waterfall [steps]="waterfall()" [format]="rFmt" totalLabel="Actual ExpR" /></sb-panel>
+            <sb-waterfall unit="ExpR (R)" [steps]="waterfall()" [format]="rFmt" totalLabel="Actual ExpR" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Runner endings" [n]="p.runner_endings.n" [hint]="runnerEndingsHint" />
             <sb-runner-endings [block]="p.runner_endings" [thinN]="p.thin_n" /></sb-panel>
           <sb-panel><sb-panel-header [titleTip]="true" title="TP2 ladder" [n]="ladderN()" [hint]="ladderHint" />
@@ -160,12 +161,12 @@ export function monthTrend(rows: readonly PartialsBreakdownRow[]): LineChartSeri
           <sb-panel><sb-panel-header [titleTip]="true" title="Split what-if" [n]="p.kpis.beat_all_out_n" [hint]="splitHint" />
             <sb-bar-list [rows]="split()" [format]="rFmt" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Giveback" [n]="p.counterfactuals.giveback.length" [hint]="givebackHint()" />
-            <sb-histogram [bins]="giveback()" /></sb-panel>
+            <sb-histogram [bins]="giveback()" unit="trades" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Hold times" [n]="p.population.partial" hint="Trading sessions per stage; open runners count only before TP1." />
-            <sb-strip-plot [groups]="holds()" unit=" sessions" /></sb-panel>
+            <sb-strip-plot [groups]="holds()" unit="sessions held" suffix=" sessions" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Breakdown" [n]="p.population.partial" [hint]="thinHint()" />
             <sb-segmented label="Group by" [options]="dimensions" [value]="dimension()" (valueChange)="dimension.set($any($event))" />
-            @if (dimension() === 'month') { <sb-line-chart [series]="trend()" [valueFormat]="pctFmt" /> }
+            @if (dimension() === 'month') { <sb-line-chart unit="Runner beat all-out (%)" [series]="trend()" [valueFormat]="pctFmt" /> }
             <div class="table-scroll"><table class="breakdown">
               <thead><tr><th>{{ dimensionLabel() }}</th><th>N</th><th>TP1 rate</th><th>TP1 → TP2</th><th>Beat all-out</th><th>Mean ΔR</th><th>Median TP1 → exit</th></tr></thead>
               <tbody>@for (row of rows(); track row.key) {

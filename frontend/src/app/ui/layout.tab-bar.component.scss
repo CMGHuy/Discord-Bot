@@ -42,11 +42,11 @@
   outline: 1px solid var(--accent);
   outline-offset: -2px;
 }
+/* v277 §2.5: the underline is the active tab's own 2px border, static. */
 .active {
   color: var(--text);
+  border-bottom-color: var(--accent);
 }
-/* v256 §1: the one underline; the global .sb-indicator rule positions it and slides it. */
-.tab-indicator { bottom: 0; height: 2px; background: var(--accent); }
 .count {
   display: none;
 }

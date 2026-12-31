@@ -82,6 +82,23 @@ describe('Login: "About the author" (v275, spec v274 B1)', () => {
   });
 });
 
+describe('Login: the wordmark heads the page (v277 correction 2)', () => {
+  it('draws one h1 showing the wordmark, named swingbot', () => {
+    const headings = el().querySelectorAll('h1');
+    expect(headings).toHaveLength(1);
+    expect(headings[0].matches('form.panel > h1.mark')).toBe(true);
+    expect(headings[0].getAttribute('aria-label')).toBe('swingbot');
+    expect(headings[0].querySelector('sb-wordmark')!.textContent!.trim()).toBe('Bomeo Capital');
+  });
+
+  it('sets the mark at title size in the sans face: a wordmark holds no figures', () => {
+    const body = ruleBody(componentCss('app/shell/login/login.ts'), '.mark');
+    expect(body).toContain('font-size: var(--text-title);');
+    expect(body).toContain('letter-spacing: -0.02em;');
+    expect(body).not.toMatch(/--font-mono|tabular-nums/);
+  });
+});
+
 describe('Login styles (v275)', () => {
   it('keeps the form and the link together in the middle of the page', () => {
     const css = componentCss('app/shell/login/login.ts');

@@ -1,9 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, InjectionToken, Signal, computed, inject, signal } from '@angular/core';
 
-import { ATTENTION_PRIORITY, AttentionCue, PERSISTENT_KINDS, seenKey } from './attention';
+import { AttentionCue, PERSISTENT_KINDS, seenKey } from './attention';
 import { MotionService } from '../motion/motion.service';
-import { HaloQueue } from './halo-queue';
 
 export const SEEN_STORE_KEY = 'sb.attention.seen';
 export const SEEN_LIMIT = 500;
@@ -66,26 +65,20 @@ export class AttentionService {
     if (this.firstRun && this.usable) this.commit(cues.filter((cue) => PERSISTENT_KINDS.has(cue.kind)).map(seenKey));
   }
 
-  private readonly halos = new HaloQueue();
-  private readonly haloed = new Set<string>();
+  private readonly noticed = new Set<string>();
 
-  /** Played this page load: a re-render never replays it. */
-  hasHaloed(cue: AttentionCue): boolean {
-    return this.haloed.has(seenKey(cue));
+  /** v277 §2.6: this cue's row has been on screen once in this page load, so it no longer counts as off screen. */
+  hasNoticed(cue: AttentionCue): boolean {
+    return this.noticed.has(seenKey(cue));
   }
 
-  requestHalo(cue: AttentionCue, start: () => void): void {
-    if (!this.hasHaloed(cue)) this.halos.request(seenKey(cue), ATTENTION_PRIORITY[cue.kind], start);
-  }
-
-  releaseHalo(key: string, played: boolean): void {
-    if (played) this.haloed.add(key);
-    this.halos.release(key);
+  notice(key: string): void {
+    this.noticed.add(key);
   }
 
   private readonly motion = inject(MotionService);
   private readonly away = signal<ReadonlyMap<string, Element>>(new Map());
-  /** Persistent cues whose halo waits for their row to scroll in (spec §2.2). */
+  /** Unseen event cues whose row has not been on screen yet this page load (spec §2.2, v277 §2.6). */
   readonly offscreen: Signal<ReadonlyMap<string, Element>> = this.away.asReadonly();
   private readonly announced = new Set<string>();
   private readonly polite = signal('');

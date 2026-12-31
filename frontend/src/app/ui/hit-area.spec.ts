@@ -75,6 +75,9 @@ describe('v179: controls that grow to the hit size', () => {
     ['src/app/ui/segmented.component.scss', ':host(.many) .segment', 'min-width: var(--hit-min)'],
     ['src/app/ui/form-controls.checkbox.component.scss', '.box', 'min-width: var(--hit-min)'],
     ['src/app/workspaces/system/settings-tab.component.scss', '.import-file input', 'min-height: var(--control-h)'],
+    // v277 §3.2: the status button sits in the bar; one control tall, never under the hit size.
+    ['src/app/shell/status/status-button.component.scss', '.status-trigger', 'min-height: var(--control-h)'],
+    ['src/app/shell/status/status-button.component.scss', '.status-trigger', 'min-width: var(--hit-min)'],
   ];
 
   it.each(GROWN)('%s %s sets %s', (file, selector, declaration) => {
@@ -96,15 +99,14 @@ describe('v179: controls that keep their look and take .sb-hit', () => {
     ['src/app/workspaces/system/settings-tab.ts', /<summary class="sb-hit">/],
     // The rail's brand mark pads with .sb-hit rather than grow.
     ['src/app/shell/shell.html', /<a class="rail-brand sb-hit" routerLink="\/dashboard"/],
-    // v203: the top bar's wordmark link and its alarm chip keep their size and pad with .sb-hit.
-    ['src/app/shell/shell.html', /<a class="brand sb-hit" routerLink="\/dashboard"/],
-    ['src/app/shell/alarm-chip.ts', /<button type="button" class="alarm-chip sb-hit"/],
+    // v277 §3.1: the bar's parent link keeps its size and pads with .sb-hit.
+    ['src/app/shell/parent-link.ts', /<a class="parent-link sb-hit"/],
     // Tooltip-only chart marks and the Versions timeline (v179 audit): thin by data, padded by .sb-hit.
     ['src/app/ui/bar-list.ts', /<li class="sb-hit" tabindex="0"/],
     ['src/app/ui/histogram.ts', /<li class="sb-hit" tabindex="0"/],
     ['src/app/ui/share-bar.ts', /<span class="seg sb-hit"/],
     ['src/app/ui/heat-grid.ts', /<td class="sb-hit" \[class\.withheld\]="cell\?\.value==null"/],
-    ['src/app/workspaces/versions/versions.ts', /class="segment sb-hit"/],
+    ['src/app/workspaces/versions/versions.ts', /class="timeline-block sb-hit"/],
     // SVG shapes draw no ::after: the waterfall's transparent 44px row rect and the dot plot's r=22 circle are the hit area.
     ['src/app/ui/waterfall.ts', /<rect class="hit"[^>]*height="44" tabindex="0"/],
     ['src/app/ui/dot-plot.ts', /<circle class="hit"[^>]*r="26" tabindex="0"/],

@@ -144,8 +144,16 @@ describe('Icon', () => {
   });
 
   it('appends the Guide book after them, the 37th name (v274 A1)', () => {
-    expect(ICON_NAMES).toHaveLength(37);
     expect(ICON_NAMES[36]).toBe('guide');
+  });
+
+  it('appends the padlock after it, the 38th name (v277 correction 11)', () => {
+    expect(ICON_NAMES).toHaveLength(38);
+    expect(ICON_NAMES[37]).toBe('lock');
+    const el = render('lock');
+    expect(el.getAttribute('title')).toBe('Locked');
+    expect(el.querySelector('svg path')!.getAttribute('d'))
+      .toBe('M6 10.5h12V20H6z M8.5 10.5v-3a3.5 3.5 0 0 1 7 0v3 M12 14v2.5');
   });
 
   it.each([

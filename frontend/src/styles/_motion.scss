@@ -14,20 +14,21 @@
  * file (and by MotionService.animate for motion driven from TypeScript),
  * drops movement -- slides, scale, clip-path reveals, sweeps, size
  * transitions -- and keeps fades and colour: the cell flash, the backdrop
- * fade, the status pulses and blinks. Spinners slow to 2.4s, never stop.
+ * fade. Spinners slow to 2.4s, never stop.
  *
  * v195 §1.2 (Graphite) shrank this file to what carries information or
  * marks a state change: the price flash, dialog/sheet open and close, the
- * chart draw-in, the status pulses and spinners, the tape and the nav
- * indicator, each with its Off and Reduced guard. The route entrance and
+ * chart draw-in, the spinners and the tape, each with its Off and Reduced
+ * guard. v277 §2.6 took out the status pulses and blinks: live dots and
+ * labels hold still. The route entrance and
  * panel stagger, the hover lift, the primary-button glow and the ambient
  * drift are gone. Colour, opacity and border transitions live in each
  * component as var(--transition), 120ms (_tokens.scss --dur-ui).
  *
  * Specificity: every rule in the reduced-motion block starts at :root,
  * which weighs (0,1,0) -- what the retired mode attribute weighed -- so
- * `:root sb-async .skeleton-bar` (0,2,1) still beats a component's emulated
- * `.skeleton-bar[_ngcontent-…]` (0,2,0). Rules that fight a selector a
+ * `:root sb-tape .track` (0,2,1) still beats a component's emulated
+ * `.track[_ngcontent-…]` (0,2,0). Rules that fight a selector a
  * component qualifies twice keep !important.
  *
  * New animations move only transform, opacity, filter, clip-path and
@@ -39,10 +40,6 @@
 @use 'sb' as *;
 
 /* -- moved keyframes: one copy each, every call site keeps its duration ----- */
-/* `pulse` was declared four times in three shapes (spec amendment 7); the
-   skeleton's soft one became the shimmer (MO9), pulsed in v186, and shimmers again (v253), so two shapes remain. */
-@keyframes sb-pulse-dim { 50% { opacity: 0.35; } }                             /* live dot, open-trade dot */
-@keyframes sb-pulse-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }  /* status-cell dot */
 /* `spin` was declared twice (data-table, chart-container), identically. */
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 @keyframes sb-scan-sweep {
@@ -53,10 +50,6 @@
   from { opacity: 0; }
   to   { opacity: 1; }
 }
-@keyframes sb-row-blink {
-  0%, 100% { background-color: transparent; }
-  50% { background-color: color-mix(in srgb, var(--warn) 16%, transparent); }
-}
 @keyframes sb-tape-slide {
   from { transform: translateX(0); }
   to   { transform: translateX(-50%); }
@@ -66,12 +59,14 @@
  * Scoped to the cell whose value changed, never the card: under real-time
  * push a card flash on every event would be a permanent flicker. ui/flash.ts
  * adds and removes these classes (the class names are asserted by
- * flash.spec.ts and pnl-cell.spec.ts). The tint fades over 1.1s (was
- * --dur-base) and the text briefly takes the tier-3 flash colour. */
-@keyframes sb-flash-up { from { background: var(--pos-soft); color: var(--flash-up-text); } to { background: transparent; } }
+ * flash.spec.ts and pnl-cell.spec.ts). The tint fades over --dur-flash
+ * (900ms, v277 §2.6) and the text briefly takes the tier-3 flash colour. */
+@keyframes sb-flash-up { from { background: var(--flash-bg); color: var(--flash-fg); } to { background: transparent; } }
 @keyframes sb-flash-down { from { background: var(--neg-soft); color: var(--flash-down-text); } to { background: transparent; } }
-.flash-up { animation: sb-flash-up 1100ms var(--ease-out); }
-.flash-down { animation: sb-flash-down 1100ms var(--ease-out); }
+.flash-up { --flash-bg: var(--pos-soft); --flash-fg: var(--flash-up-text); animation: sb-flash-up var(--dur-flash) var(--ease-out); }
+.flash-down { animation: sb-flash-down var(--dur-flash) var(--ease-out); }
+/* v277 §2.6: a changed text (sb-stat-tile) has no direction, so it reuses sb-flash-up with neutral colours. */
+.flash-change { --flash-bg: var(--accent-soft); --flash-fg: var(--text); animation: sb-flash-up var(--dur-flash) var(--ease-out); }
 
 /* -- new keyframes (spec v168 §3) ------------------------------------------- */
 @keyframes sb-fade-in { from { opacity: 0; } }
@@ -81,203 +76,65 @@
 @keyframes sb-sheet-in { from { transform: translateY(100%); } }
 @keyframes sb-sheet-out { from { transform: translateY(var(--sb-pull, 0px)); } to { transform: translateY(100%); } }
 @keyframes sb-fade-out { to { opacity: 0; } }
-@keyframes sb-halo-blink { 50% { opacity: 0.15; } }                               /* bot-status halo */
-@keyframes sb-ping { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
-@keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }        /* sb-async skeleton bars (v253 §3) */
 @keyframes sb-load-bar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }  /* sb-load-bar segment (v253 §3) */
 @keyframes sb-draw-inset { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes sb-draw-circle { from { clip-path: circle(0); } to { clip-path: circle(75%); } }
 @keyframes sb-canvas-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }  /* v255 §4: ui/motion/draw-in.ts */
 
-/* ===== Attention cues (spec v253 §2), drawn by [sbAttention] only =========
- * Rings 2px and inset; the halo is §1's box-shadow exception. A trade row or card never rests in a
- * ring (partner, 2026-12-07: nearly every open trade was boxed) -- its chip carries the cue. */
-.att-new, .att-filled { --att-color: var(--accent); }
-.att-tp1, .att-tp2 { --att-color: var(--pos); }
-.att-stop, .att-gap, .att-near { --att-color: var(--neg); }
-/* v277 §1.2: release 2 re-classifies these cues (spec §2.6); warn-readers.spec.ts exempts this file until then. */
-.att-expired, .att-stale { --att-color: var(--warn); }
-.att-ring:not(tr, .compact-row) { box-shadow: inset 0 0 0 2px var(--att-color); }
-.att-edge:not(tr), tr.att-edge > td:first-child { box-shadow: inset 2px 0 0 var(--att-color); }
-.att-stale { opacity: .55; }
-.att-stale:not(tr) { outline: 1px dashed var(--att-color); outline-offset: -1px; }
-tr.att-stale > td { border-block: 1px dashed var(--att-color); }
-.att-halo:not(tr) { animation: sb-att-halo var(--dur-glow) var(--ease-out) 3; }
-tr.att-halo > td { animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3; }
-/* One outline round the row: every cell draws top and bottom, only the end cells a side. */
-tr.att-halo > td:first-child { --att-left: 2px; }
-tr.att-halo > td:last-child { --att-right: -2px; }
+/* ===== Attention cues (spec v253 §2.1, v277 §2.6), drawn by [sbAttention] only =====
+ * Steady: a cued row draws a 3px edge on its ticker cell (a list card on its left
+ * side) and its worded label (.att-chip) in the same cell, its own line on a
+ * phone card. The edge is an inset box-shadow: it adds no width and stays on the
+ * pinned cell's opaque background. A selected row is a background tint
+ * (data-table.component.scss), so the two share no property and can coexist.
+ * Stop and gap are --neg; near stop and an old price --warn, their label led by
+ * the warning glyph the directive draws; the rest --accent. Nothing dims, rings
+ * or dashes. */
+.att-new, .att-filled, .att-tp1, .att-tp2, .att-expired { --att-color: var(--accent); }
+.att-stop, .att-gap { --att-color: var(--neg); }
+.att-near, .att-stale { --att-color: var(--warn); }
+/* V277-53b: on the pinned symbol cell, so the edge stays while the table scrolls; a row with no symbol cell
+ * takes it on its first cell. */
+tr.att > td[data-att-chip], tr.att:not(:has(> td[data-att-chip])) > td:first-child { box-shadow: inset 3px 0 0 var(--att-color); }
+/* A card's button fills it and paints a hover background, so it draws the edge again on top. */
+li.att, li.att > .compact-hit { box-shadow: inset 3px 0 0 var(--att-color); }
 .att-chip {
   display: inline-flex; align-items: center; gap: var(--space-4);
   margin-inline-start: var(--space-6); padding: 0 var(--space-6);
   border: 1px solid currentColor; border-radius: var(--radius-sm);
   color: var(--att-color); font: 600 var(--text-chip)/1.5 var(--font-mono);
   font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;
+  --glyph-gap: 0; /* the label's own flex gap spaces the warning glyph */
 }
 /* V253-14: on a list card the chip is its own line under the card's button (data-table compact rows). */
 li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
-.att-dot:not(.att-halo) .att-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-@keyframes sb-att-halo { from { box-shadow: 0 0 0 0 var(--att-color); } to { box-shadow: 0 0 0 10px transparent; } }
-@keyframes sb-att-halo-cell { from { box-shadow: inset var(--att-left, 0) 0 0 var(--att-color), inset var(--att-right, 0) 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); } to { box-shadow: inset var(--att-left, 0) 0 0 transparent, inset var(--att-right, 0) 0 0 transparent, inset 0 2px 0 transparent, inset 0 -2px 0 transparent; } }
-
-/* v256 §1 page enter: a new route's sb-page sections fade up 8px in DOM
- * order, --stagger apart. The shell sets [data-route-enter] on the outlet
- * host while RouteLoadingService.entering() (750ms) -- never for a
- * background refresh, a same-URL reload or a tab switch. `backwards` holds
- * each section at the `from` state through its delay, so no section shows
- * at full opacity first; nothing is left on the element afterwards. */
-@keyframes sb-enter-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
-[data-route-enter] sb-page > :is(.bar, .scope, .kpis, .primary, .secondary) { animation: sb-enter-up var(--dur-enter) var(--ease-out) backwards; }
-[data-route-enter] sb-page > .bar { animation-delay: calc(var(--stagger) * 0); }
-[data-route-enter] sb-page > .scope { animation-delay: calc(var(--stagger) * 1); }
-[data-route-enter] sb-page > .kpis { animation-delay: calc(var(--stagger) * 2); }
-[data-route-enter] sb-page > .primary { animation-delay: calc(var(--stagger) * 3); }
-[data-route-enter] sb-page > .secondary { animation-delay: calc(var(--stagger) * 4); }
-
-/* v256 §1 tab and segment switch. One indicator per strip: a 1px span the
- * component moves with translateX(left) scaleX(width). It transitions only
- * once it carries .ready, which the component adds after its first measure,
- * so it never slides in from 0 on mount. */
-.sb-indicator {
-  position: absolute;
-  left: 0;
-  width: 1px;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-.sb-indicator.ready { transition: transform var(--dur-slow) var(--ease-out); }
-
-/* The tab body ([sbTabSlide]) clips its sliding children: overflow: clip
- * adds no scroll width and is not a scroll container, so thead th sticky
- * still works; the 10px margin keeps v253's halo and focus rings visible. */
-.sb-tab-slide {
-  --slide-dx: 16px;
-  overflow: clip;
-  overflow-clip-margin: var(--space-10);
-}
-@include phone {
-  .sb-tab-slide { --slide-dx: 12px; }
-}
-@keyframes sb-slide-from-right {
-  from { opacity: 0; transform: translateX(var(--slide-dx)); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes sb-slide-from-left {
-  from { opacity: 0; transform: translateX(calc(-1 * var(--slide-dx))); }
-  to { opacity: 1; transform: none; }
-}
-.sb-tab-slide > .slide-right { animation: sb-slide-from-right var(--dur-slow) var(--ease-out); }
-.sb-tab-slide > .slide-left { animation: sb-slide-from-left var(--dur-slow) var(--ease-out); }
-
-/* v256 §1 list insert and remove, for sb-data-table [rowMotion] (V256-13).
- * Insert: .row-enter on the tr / li (never a td, so v253's cell halo keeps
- * its animation) slides it down 6px and sweeps a mint tint away by
- * background-position; it comes off at sb-row-tint's animationend.
- * Remove: .row-leave fades the row while every .row-fold inside it closes
- * its grid track; .row-fold-inner has no padding or min-height so the 0fr
- * track reaches 0, and .row-fold-pad carries the cell's measured padding.
- * sb-row-out is the only grid-template-rows animation (COLLAPSE_KEYFRAMES). */
-@keyframes sb-row-in {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes sb-row-tint {
-  from { background-position: 0 0; }
-  to { background-position: 0 100%; }
-}
-@keyframes sb-row-out {
-  from { opacity: 1; grid-template-rows: 1fr; }
-  to { opacity: 0; grid-template-rows: 0fr; }
-}
-.row-enter {
-  animation: sb-row-in var(--dur-slow) var(--ease-out), sb-row-tint 600ms var(--ease-out);
-  background-image: linear-gradient(to bottom, color-mix(in srgb, var(--pos) 18%, transparent) 50%, transparent 50%);
-  background-size: 100% 200%;
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-}
-/* v253's .att-halo:not(tr) outranks .row-enter: list all three on a card. */
-li.row-enter.att-halo {
-  animation: sb-row-in var(--dur-slow) var(--ease-out), sb-row-tint 600ms var(--ease-out), sb-att-halo var(--dur-glow) var(--ease-out) 3;
-}
-.row-leave {
-  animation: sb-row-out var(--dur-slow) var(--ease-out) forwards;
-  pointer-events: none;
-}
-/* The halo and the table's .blink pulse outrank .row-enter and .row-leave:
- * name the pairs so a cued row still slides, tints and fades. */
-li.row-leave.att-halo { animation: sb-row-out var(--dur-slow) var(--ease-out) forwards; }
-:root .row-enter.blink { animation: sb-row-in var(--dur-slow) var(--ease-out), sb-row-tint 600ms var(--ease-out), sb-row-blink 1.6s ease-in-out infinite; }
-:root .row-leave.blink { animation: sb-row-out var(--dur-slow) var(--ease-out) forwards; }
-/* !important: the component's emulated tbody tr.row > td[_ngcontent-…]
- * height and padding would otherwise hold the row open. */
-:root sb-data-table tr.row-leave > td,
-:root sb-data-table li.row-leave {
-  padding: 0 !important;
-  height: auto !important;
-}
-.row-fold {
-  display: grid;
-  grid-template-rows: 1fr;
-}
-.row-leave .row-fold { animation: sb-row-out var(--dur-slow) var(--ease-out) forwards; }
-.row-fold-inner {
-  min-height: 0;
-  overflow: hidden;
-}
-.row-fold-pad { box-sizing: border-box; }
-li.att .row-fold-pad > .att-chip { margin: 0 var(--space-10) var(--space-8); }
-
-/* v256 §1 count-change glow. CountUp (ui/motion/count-up.ts) puts
- * .count-glow-up / .count-glow-down on its host for every later value change,
- * motion on or off, and takes it off at animationend. filter: drop-shadow,
- * not text-shadow, keeps the compositor gate (index Handoff 1); it runs for
- * --dur-count, the count's own 900ms, and leaves no fill behind. */
-@keyframes sb-count-glow-up {
-  from { filter: drop-shadow(0 0 6px var(--pos)); }
-  to { filter: drop-shadow(0 0 0 transparent); }
-}
-@keyframes sb-count-glow-down {
-  from { filter: drop-shadow(0 0 6px var(--neg)); }
-  to { filter: drop-shadow(0 0 0 transparent); }
-}
-.count-glow-up { animation: sb-count-glow-up var(--dur-count) var(--ease-out); }
-.count-glow-down { animation: sb-count-glow-down var(--dur-count) var(--ease-out); }
-
-/* -- press ------------------------------------------------------------------
- * v195 §1.2 deleted the panel hover lift (.sb-lift, --panel-shadow-lift)
- * and the primary button's hover glow (--glow-accent). The button's own
- * press scale stays (button.ts); under OS reduced motion it does not scale (the block at the end). */
 
 /* -- #7 drawer, dialog, toast ------------------------------------------------
- * In: 450ms on the spring; out: 200ms, held at the last frame until the
- * component closes the <dialog> on animationend (MO12) or Angular removes the
- * toast (MO13). Below 640px the drawer is a bottom sheet (MO12's geometry),
+ * In and out over --dur-overlay (200ms, v277 §2.6), on --ease-out; out is held
+ * at the last frame until the component closes the <dialog> on animationend
+ * (MO12) or Angular removes the toast (MO13). Below 640px the drawer is a bottom sheet (MO12's geometry),
  * so it rises and sinks instead of sliding. */
-.sb-pop-in { animation: sb-pop-in 450ms var(--ease-spring) backwards; }
+.sb-pop-in { animation: sb-pop-in var(--dur-overlay) var(--ease-out) backwards; }
 .sb-drawer-in {
-  animation: sb-drawer-in 450ms var(--ease-spring) backwards;
+  animation: sb-drawer-in var(--dur-overlay) var(--ease-out) backwards;
   will-change: transform;
 }
 .sb-sheet-in {
-  animation: sb-sheet-in 450ms var(--ease-spring) backwards;
+  animation: sb-sheet-in var(--dur-overlay) var(--ease-out) backwards;
   will-change: transform;
 }
 .sb-drawer-out {
-  animation: sb-drawer-out 200ms var(--ease-out) forwards;
+  animation: sb-drawer-out var(--dur-overlay) var(--ease-out) forwards;
   will-change: transform;
 }
-.sb-fade-out { animation: sb-fade-out 200ms var(--ease-out) forwards; }
+.sb-fade-out { animation: sb-fade-out var(--dur-overlay) var(--ease-out) forwards; }
 @media (max-width: 639px) {
   sb-drawer dialog.sb-drawer-in { animation-name: sb-sheet-in; }
   sb-drawer dialog.sb-drawer-out { animation-name: sb-sheet-out; }
 }
 sb-drawer dialog[open]::backdrop,
 sb-confirm-dialog dialog[open]::backdrop {
-  animation: sb-fade-in 200ms var(--ease-out) backwards;
+  animation: sb-fade-in var(--dur-overlay) var(--ease-out) backwards;
 }
 /* v254 §3 (D6): blur only where it is cheap and wanted -- a fine pointer on a
  * browser that supports it. Touch keeps the plain dim (a blur costs frames on
@@ -299,13 +156,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   }
 }
 
-/* Route cross-fade (v253 §4). The route bar: no old image, a live new one. */
-::view-transition-old(root),
-::view-transition-new(root) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
-::view-transition-group(route-bar) { animation: none; z-index: 2; }
-::view-transition-old(route-bar) { display: none; }
-::view-transition-new(route-bar) { animation: none; }
-
 /* -- #9 chart draw-in --------------------------------------------------------
  * A clip-path reveal on the chart's host, the same for SVG and canvas
  * (sbDrawIn, MO15); the radial variant is for the gauge and the donut. */
@@ -317,9 +167,9 @@ sb-confirm-dialog dialog[open]::backdrop {
   animation: sb-draw-circle var(--dur-draw) var(--ease-out) backwards;
   will-change: clip-path;
 }
-/* v255 §4: a lightweight-charts plot; as long as DRAW_IN_CANVAS_MS. */
+/* v255 §4: a lightweight-charts plot, over --dur-draw like the SVG charts (DRAW_IN_CANVAS_MS mirrors it). */
 .sb-draw-in-canvas {
-  animation: sb-canvas-reveal 600ms var(--ease-out) backwards;
+  animation: sb-canvas-reveal var(--dur-draw) var(--ease-out) backwards;
   will-change: clip-path;
 }
 
@@ -328,25 +178,12 @@ sb-confirm-dialog dialog[open]::backdrop {
  * per-site Off fallbacks. Movement goes, fades and colour stay:
  *   dialogs, drawer, sheet   fade instead of scaling or sliding
  *   chart draw-in            none (a clip-path reveal)
- *   skeleton bars            a static tint, no sweep
  *   load bar                 a still strip at .4, still told apart
- *   button press             no scale
  *   tape                     frozen, scrollable by hand
  *   scan strip sweep         a static bar at .4, still told apart
  *   sidebar and bar widths   snap
  *   spinners                 slow to 2.4s, never stop (status)
- *   route cross-fade         none, the page swaps at once
- *   attention halo           a static 2px ring
- *   page enter (v256)        none: the sections appear at once
- *   tab body slide (v256)    none: the new tab's content swaps in place
- *   tab indicator (v256)     jumps to the chosen tab, no slide
- *   new table row (v256)     no slide; the mint tint stays (colour only)
- *   new card with a halo     the tint stays; v253's static ring replaces the halo
- *   leaving table row        no CSS line: V256-13 removes it at once, no fold
- *   count-change glow (v256) no CSS line: colour only, it stays
- * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
- * fade-in, the bot-status halo blink, the status pulses and the
- * earnings-week row blink -- opacity and colour, not movement.
+ * Kept on purpose: the cell flash, the backdrop fade and the scan strip's fade-in -- opacity and colour, not movement.
  * Every selector starts at :root, which weighs (0,1,0), so it still beats
  * a component's emulated `.x[_ngcontent-…]` when it names the host too.
  */
@@ -361,29 +198,14 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root .sb-draw-in,
   :root .sb-draw-in-radial,
   :root .sb-draw-in-canvas { animation: none; }
-  :root sb-async .skeleton-cell::before,
-  :root sb-async .skeleton-bar { animation: none; background-image: none; }
   :root sb-load-bar .seg { animation: none; transform: none; width: 100%; opacity: .4; }
-  :root button[sb-button]:not([disabled]):active { transform: none; }
   :root sb-tape .track { animation: none !important; }
   :root sb-tape .viewport { overflow-x: auto !important; }
   :root sb-scan-progress .fill { transition: none !important; }
   :root sb-scan-progress .fill.sweeping { animation: none !important; width: 100% !important; opacity: .4 !important; }
   :root sb-shell .shell,
   :root sb-shell .shell.overlay .sidebar { transition: none !important; }
-  :root sb-status-cell .fill { transition: none !important; }
-  :root::view-transition-group(*),
-  :root::view-transition-old(*),
-  :root::view-transition-new(*) { animation: none !important; }
   :root sb-data-table .loading-spinner { animation-duration: 2.4s !important; }
   :root sb-chart-container .spinner { animation-duration: 2.4s !important; }
   :root sb-spinner .ring { animation-duration: 2.4s !important; }
-  :root .att-halo:not(tr) { animation: none; box-shadow: inset 0 0 0 2px var(--att-color); }
-  :root tr.att-halo > td { animation: none; box-shadow: inset var(--att-left, 0) 0 0 var(--att-color), inset var(--att-right, 0) 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
-  :root [data-route-enter] sb-page > :is(.bar, .scope, .kpis, .primary, .secondary) { animation: none; }
-  :root .sb-tab-slide > .slide-right, :root .sb-tab-slide > .slide-left { animation: none; }
-  :root .sb-indicator.ready { transition: none; }
-  :root .row-enter { animation: sb-row-tint 600ms var(--ease-out); }
-  :root li.row-enter.att-halo { animation: sb-row-tint 600ms var(--ease-out); }
-  :root .row-enter.blink { animation: sb-row-tint 600ms var(--ease-out), sb-row-blink 1.6s ease-in-out infinite; }
 }

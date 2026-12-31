@@ -19,7 +19,7 @@ import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { DataTable } from '../../ui/data-table/data-table';
 import { Icon } from '../../ui/icon';
 import { createClientPage } from '../../ui/data-table/client-page';
-import { ColumnDef, DetailLink, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
+import { ColumnDef, DetailLink, EmptyState, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
 import { Flash } from '../../ui/flash';
 import { ABSENT, MINUS, amount, dateTime, money, num, riskPct, share, shareCount, signed, text } from '../../ui/format';
 import { Hint } from '../../ui/hint';
@@ -346,6 +346,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
+      emptyWhen="Heat appears here once an entry fills."
       emptyHint="No position is currently exposed."
       shape="panel" [size]="{ rows: 6 }"
       [announce]="announce()"
@@ -509,6 +510,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
+      emptyWhen="Resting orders appear here once a plan is posted."
       shape="panel" [size]="{ rows: 4 }"
       (retry)="store.load()"
     >
@@ -568,6 +570,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       [empty]="false"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
+      emptyWhen="Figures appear here once an entry fills."
       shape="tiles" [size]="{ n: 5 }"
     >
     <sb-panel heading="Risk metrics">
@@ -608,7 +611,6 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
         [columns]="columns()"
         [visible]="visible"
         [rowKey]="rowKey"
-        [rowMotion]="true"
         [sort]="sort()"
         [pagination]="exposurePage.pageSpec()"
         [showPerPage]="true"
@@ -897,8 +899,9 @@ export class Risk {
 
   protected readonly rowKey = (row: RiskPosition) => row.trade_id;
 
-  protected readonly emptyState = {
+  protected readonly emptyState: EmptyState = {
     title: 'No open positions',
+    reason: 'A position appears here once a plan’s entry fills.',
     hint: 'Nothing is at risk right now.',
   };
 

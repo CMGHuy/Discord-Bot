@@ -18,7 +18,6 @@
     border-color var(--transition),
     color var(--transition),
     filter var(--dur-base) var(--ease-out),
-    transform var(--dur-instant) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out)
   );
 }
@@ -30,30 +29,18 @@
   opacity: 0.45;
   cursor: default;
 }
-/* Press (v168 §3 #5), every device. On touch, where nothing hovers, the
-   press also tints; an inset shadow is a fill, not elevation, so G3
-   does not count it. */
-:host(:not([disabled]):active) {
-  transform: scale(0.97);
-}
+/* Press (v168 §3 #5; v277 §2.6 removed the scale): colour only. On touch, where nothing hovers, the press tints; an inset shadow is a fill, not elevation, so G3 does not count it. */
 @include no-hover {
   :host(:not([disabled]):active) {
     box-shadow: inset 0 0 0 100vmax var(--accent-soft);
   }
 }
 
-/* Blue is interactive-only, which is exactly what a primary button is --
-   the one place the accent is allowed to carry weight. v80 D1 split the
-   accent: --accent (#5593ff) is the text-safe blue and too light to carry
-   white ink, so a filled button paints --accent-fill (#2962ff) with
-   --on-accent on top, 4.90:1.
-   Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
-   the fill is the tier-3 gradient --btn-fill, from --accent-fill-hi
-   (#2474d2, white 4.66:1) down to --accent-fill (#1c6dd0, white
-   5.06:1); --accent is now #7cc4ff. A gradient is an image, so it goes
-   in background, never background-color, and does not transition:
-   hover swaps to --btn-fill-hover, and v168 animates it with filter and
-   glow. */
+/* The one filled button on a page (v277 §2.1). --btn-fill is the neutral
+   light ink under Trading desk and the blue fill under Dark blue, with
+   --on-accent on top in each theme; contrast.spec.ts checks both pairs and
+   button.spec.ts pins which hue each theme resolves to. Set through the
+   background shorthand so no gradient creeps back under a background-color. */
 :host(.primary) {
   background: var(--btn-fill);
   color: var(--on-accent);
@@ -79,6 +66,16 @@
   background: var(--surface-raised);
 }
 
+/* v277 §2.1 (correction 2): a pressed toggle. Accent text and border, no
+   fill, so it never reads as the page's primary; the border holds on hover. */
+:host(.secondary.pressed) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+:host(.secondary.pressed:not([disabled]):hover) {
+  border-color: var(--accent);
+}
+
 /* Red here is not P&L -- it is the one sanctioned exception, because an
    irreversible control that does not look dangerous is worse than a
    colour rule kept perfectly.
@@ -95,17 +92,29 @@
   filter: brightness(1.1);
 }
 
-/* Every other irreversible action: the outline danger had until v195.
-   Fills on hover (v80 D4): the moment before an irreversible click is
-   the one place this control should shout. */
+/* Every other irreversible action (v277 §2.1). Quiet at rest -- no outline,
+   secondary text -- so a Clear or Close all is no longer the loudest thing
+   on its page; red text, outline and the soft tint arrive when it is reached
+   for, by pointer or keyboard. ConfirmDialog and its hold stay the guard.
+   Inside an overlay the tint is dropped (see :host-context below). */
 :host(.danger-quiet) {
   background: transparent;
-  border-color: var(--neg);
-  color: var(--neg);
+  border-color: transparent;
+  color: var(--text-secondary);
 }
-:host(.danger-quiet:not([disabled]):hover) {
-  background: var(--neg);
-  color: var(--bg);
+:host(.danger-quiet:not([disabled]):hover),
+:host(.danger-quiet:not([disabled]):focus-visible) {
+  color: var(--neg);
+  border-color: var(--neg);
+  background: var(--danger-quiet-reach-fill, var(--neg-soft));
+}
+/* Red text on its tint over --surface-overlay falls below 4.5:1 in both
+   themes (v277 §1.2), so on an overlay surface (.elev-overlay: confirm
+   dialog, popovers, sheets, menus, toasts) the reached danger-quiet keeps
+   the red text and outline and drops the fill. button.spec.ts checks --neg
+   on --surface-overlay at 4.5:1. */
+:host-context(.elev-overlay) {
+  --danger-quiet-reach-fill: transparent;
 }
 
 :host(.ghost) {
@@ -132,7 +141,7 @@
 
 /* A destructive icon control. Not expressible as `icon` plus
    `danger-quiet`: `classes` emits exactly one variant class,
-   deliberately. Geometry is `icon`'s; the colour is `danger-quiet`'s. Every call site must supply an
+   deliberately. Geometry is `icon`'s; it is quiet until reached for, as `danger-quiet` is. Every call site must supply an
    aria-label -- the icon inside is aria-hidden, so without one the
    control announces nothing at all. */
 :host(.danger-icon) {
@@ -150,53 +159,6 @@
 :host(.danger-icon:not([disabled]):focus-visible) {
   color: var(--neg);
   background: color-mix(in srgb, var(--neg) 14%, transparent);
-}
-
-/* Deprecated (v80 D4): a toggle is sb-segmented now. Kept working until
-   Migration moves the call sites.
-
-   A filter toggle. Reads as a chip, behaves as a button: versions/ had
-   four of these hand-rolled because no variant covered a control that is
-   a chip in appearance and a toggle in function. `.on` is the pressed
-   state and pairs with aria-pressed at the call site. */
-:host(.chip) {
-  min-height: var(--control-h);
-  min-width: var(--hit-min);
-  padding: var(--space-4) var(--space-8);
-  border-color: var(--border);
-  border-radius: var(--chip-radius);
-  background: var(--surface-raised);
-  color: var(--text-secondary);
-  font-size: var(--text-chip);
-  font-weight: 500;
-}
-:host(.chip:not([disabled]):hover) {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-:host(.chip.on) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-}
-
-/* Deprecated (v80 D4) with chip above, for the same sb-segmented.
-
-   One cell of a segmented control. The group owns the outer border and
-   the radius; a segment owns only its divider, so segments sit flush. */
-:host(.segment) {
-  border-color: transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-:host(.segment:not([disabled]):hover) {
-  color: var(--text);
-}
-:host(.segment.current) {
-  background: var(--accent-soft);
-  color: var(--text);
 }
 
 /* A button that must look like a link because it sits in running text.

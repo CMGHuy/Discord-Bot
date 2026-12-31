@@ -66,7 +66,7 @@ function entryMarker(row: TradeRow, bars: readonly ChartBar[], long: boolean): F
   if (!finite(row.entry) || !row.opened_at) return null;
   const time = barTimeFor(row.opened_at, bars);
   if (time === null) return null;
-  const text = `${long ? 'BUY' : 'SELL'} ${row.entry.toFixed(2)}`;
+  const text = `${long ? 'Buy' : 'Sell'} ${row.entry.toFixed(2)}`;
   return { kind: 'entry', time, price: row.entry, text, tone: 'neutral', above: !long };
 }
 
@@ -90,19 +90,19 @@ function tp1Marker(
   if (!finite(price) || !finite(r)) return null;
   const time = partialAt ? barTimeFor(partialAt, bars) : firstReach(bars, price, entryTime);
   if (time === null) return null;
-  const head = `TP1 ${fractionText(fraction)}`;
+  const head = `Target 1 ${fractionText(fraction)}`;
   const text = basis ? `${head} ${rLabel(r, { fixed: true })}` : head;
   return { kind: 'tp1', time, price, text, tone: toneOf(r), above: long };
 }
 
 /** The gap is judged on the exit's own fill against the stop in force at the
  *  close; a CLOSED row's `stop_loss` is the original stop, not a trailed one. */
-function exitWord(row: TradeRow, price: number): 'GAP' | 'STOP' | 'EXIT' {
+function exitWord(row: TradeRow, price: number): 'Gap' | 'Stop' | 'Exit' {
   const reason = row.close_reason ?? '';
   const working = row.closed_fills?.stop;
   const stop = finite(working) ? working : row.stop_loss;
-  if (GAP_REASONS.has(reason) || isGapStop({ ...row, exit_price: price, stop_loss: stop })) return 'GAP';
-  return STOPPED_REASONS.has(reason) ? 'STOP' : 'EXIT';
+  if (GAP_REASONS.has(reason) || isGapStop({ ...row, exit_price: price, stop_loss: stop })) return 'Gap';
+  return STOPPED_REASONS.has(reason) ? 'Stop' : 'Exit';
 }
 
 /** ` · trade <r>` for a trade that banked TP1: the whole trade's R, never `r_multiple` (a leg's on a leg row). */
@@ -114,7 +114,7 @@ function blendedText(row: TradeRow): string {
 function exitText(row: TradeRow, price: number, legR: number | null): string {
   const word = exitWord(row, price);
   if (legR === null) return word;
-  const leg = word === 'EXIT' ? rLabel(legR, { fixed: true }) : rLabel(legR);
+  const leg = word === 'Exit' ? rLabel(legR, { fixed: true }) : rLabel(legR);
   return `${word} ${leg}${blendedText(row)}`;
 }
 

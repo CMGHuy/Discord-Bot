@@ -28,13 +28,14 @@ import { FilterChip, FilterChips } from '../../ui/filter-bar';
 import { Field } from '../../ui/field';
 import { Freshness } from '../../ui/freshness';
 import { tablePerPage } from '../../ui/table-per-page';
-import { ColumnDef, DetailLink, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
+import { ColumnDef, DetailLink, EmptyState, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
+import { ViewportService } from '../../ui/breakpoints';
 import { date, num, pct, text } from '../../ui/format';
+import { isInline } from '../../ui/priority';
 import { Select, TextInput } from '../../ui/form-controls';
 import { Icon } from '../../ui/icon';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
 import { ControlRow, Panel, Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { Page } from '../../ui/page';
 import { RowLink } from '../../ui/row-link';
 import { Sparkline } from '../../ui/sparkline';
@@ -64,6 +65,15 @@ export function isWithinCurrentWeek(isoDate: string | null): boolean {
   const day = new Date(y, m - 1, d);
   const { start, end } = currentWeekBounds(new Date());
   return day >= start && day <= end;
+}
+
+/** v277 §2.6 (correction 7): an earnings-week row no longer blinks; its Next earnings cell says so in words. */
+export const EARNINGS_THIS_WEEK = 'Earnings this week';
+
+/** The Next earnings cell: the date, plus the static label when it falls in the current week. */
+export function earningsCell(isoDate: string | null): string | null {
+  if (!isoDate) return null;
+  return isWithinCurrentWeek(isoDate) ? `${date(isoDate)} · ${EARNINGS_THIS_WEEK}` : date(isoDate);
 }
 
 /** Ascending by default (soonest first); a ticker with no known date sorts
@@ -155,7 +165,7 @@ export const WATCHLIST_COLUMNS: ColumnDef<Ticker>[] = [
   { key: 'signal', header: 'Signal', inlineFrom: 'md', compact: { line: 2, order: 2 } },
   {
     key: 'next_earnings_date', header: 'Next earnings', sortable: true, inlineFrom: 'md',
-    value: (row) => (row.next_earnings_date ? date(row.next_earnings_date) : null),
+    value: (row) => earningsCell(row.next_earnings_date),
   },
   { key: 'open_trades', header: 'Open', value: (row) => row.open_trades, numeric: true, sortable: true, inlineFrom: 'md' },
   { key: 'closed_trades', header: 'Closed', value: (row) => row.closed_trades, numeric: true, sortable: true, inlineFrom: 'md' },
@@ -187,7 +197,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
 @Component({
   selector: 'sb-watchlist',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, Panel, Button, Chip, ConfirmDialog, Toolbar, ControlRow, FilterChips, Field, Freshness, Select, TabBar, TextInput, EarningsCalendar, RowLink, Page, TabSlide, Async, Icon, Sparkline, MarketValue, Hint, IfAdminDirective],
+  imports: [DataTable, Panel, Button, Chip, ConfirmDialog, Toolbar, ControlRow, FilterChips, Field, Freshness, Select, TabBar, TextInput, EarningsCalendar, RowLink, Page, Async, Icon, Sparkline, MarketValue, Hint, IfAdminDirective],
   // v54 D1: the whole point of this workspace (spec v14 Decision 9) is the
   // ticker table -- tight rows, more per screen -- so it defaults to the
   // instrument register. On the host (a static class, not a template
@@ -223,7 +233,12 @@ export const WATCHLIST_OLD_PRINT_HINT =
                request changes, symbols and their scan cadence are untouched);
                search narrows by symbol; add-tag and the table's own freshness
                marker are scope, not filters, same slot split trades.ts uses. -->
-          <sb-toolbar [controls]="toolbarControls()">
+          <sb-toolbar
+            [controls]="toolbarControls()"
+            [activeTotal]="activeFilters()"
+            (removed)="onFilterRemoved($event)"
+            (clearedAll)="clearFilters()"
+          >
             <sb-filter-chips
               slot="tag"
               [chips]="tagChips()"
@@ -280,9 +295,8 @@ export const WATCHLIST_OLD_PRINT_HINT =
       </div>
 
       <!-- v195 §5.2: the page's main table (or, on Earnings, its calendar)
-           is the primary panel. One element; the tab switch is inside it.
-           v256 §1: the tab switch slides this element's children in from the side of travel. -->
-      <div page-primary class="tab-body" [sbTabSlide]="activeTab()" [slideOrder]="tabOrder">
+           is the primary panel. One element; the tab switch is inside it. -->
+      <div page-primary class="tab-body">
         @if (activeTab() === 'watchlist') {
           @if (store.removeError(); as message) {
             <p class="error" role="alert">{{ message }}</p>
@@ -294,25 +308,22 @@ export const WATCHLIST_OLD_PRINT_HINT =
             [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
             emptyReason="no-data-yet"
             emptyTitle="No tickers on the watchlist"
+            emptyWhen="Rows appear as soon as a ticker is added."
             emptyHint="Add a ticker to start scanning."
             shape="table" [size]="{ rows: 10, cols: 4 }"
             [announce]="announce()"
             (retry)="store.load()"
           >
             <sb-panel heading="Watchlist" [flush]="true">
-              <!-- A row blinks when its earnings date falls within the current
-                   week (Monday-Sunday, same boundary the Earnings tab's calendar
-                   uses) -- a gentle pulse, not a hard flash; see data-table.ts's
-                   .blink rule (colour, not movement, so OS reduced motion keeps it). -->
+              <!-- v277 §2.6: "Earnings this week" sits in the Next earnings cell (earningsCell), or under the symbol while that column is demoted. -->
               <p class="section-help panel-note">
-                A row pulses when that ticker reports earnings this week.
+                A ticker that reports earnings this week is marked “Earnings this week” on its row.
               </p>
               <sb-data-table
                 [rows]="watchlistPage.visible()"
                 [columns]="columns()"
                 [visible]="visible"
                 [rowKey]="rowKey"
-                [rowMotion]="true"
                 [rowClass]="rowClassFn"
                 [sort]="sort()"
                 [emptyState]="emptyState"
@@ -335,6 +346,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
             [empty]="async().empty"
             emptyReason="no-data-yet"
             emptyTitle="No earnings to display"
+            emptyWhen="Dates appear here once a ticker with a known earnings date is added."
             emptyHint="Add a ticker to start tracking earnings dates."
             shape="table" [size]="{ rows: 5, cols: 7 }"
             (retry)="store.load()"
@@ -463,6 +475,10 @@ export const WATCHLIST_OLD_PRINT_HINT =
 
       <ng-template #symbolCell let-row>
         <sb-row-link [link]="['/watchlist', row.symbol]">{{ row.symbol }}</sb-row-link>
+        <!-- v277 §2.6: below md the Next earnings column is demoted, so the words sit here instead. -->
+        @if (earningsDemoted() && isWithinCurrentWeek(row.next_earnings_date)) {
+          <span class="earnings-cue">{{ earningsThisWeek }}</span>
+        }
       </ng-template>
 
       <!-- v85 D33/R7-04: the price and the bar date it was computed from, in
@@ -544,6 +560,14 @@ export class Watchlist {
   // `{{ foo(...) }}` against the component instance, never a module import.
   protected readonly num = num;
   protected readonly text = text;
+  protected readonly isWithinCurrentWeek = isWithinCurrentWeek;
+  protected readonly earningsThisWeek = EARNINGS_THIS_WEEK;
+  private readonly viewport = inject(ViewportService);
+  /** True where the Next earnings column is not inline (below its `inlineFrom`). */
+  protected readonly earningsDemoted = computed(() => !isInline(
+    WATCHLIST_COLUMNS.find((column) => column.key === 'next_earnings_date')!.inlineFrom,
+    this.viewport.viewport(),
+  ));
   /** Watchlist is an at-a-glance index: ten alphabetised symbols leave room
    * for each row's price and signal detail without making the first page a
    * scroll. A saved preference continues to win over this initial default. */
@@ -572,8 +596,6 @@ export class Watchlist {
   );
 
   protected readonly tabs = TABS;
-  /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
-  protected readonly tabOrder = TABS.map((tab) => tab.id);
   /** Bound from `?tab=` via the app-wide withComponentInputBinding(), same
    *  as Analytics. An unknown or absent value falls back to Watchlist. */
   readonly tab = input<string>();
@@ -710,7 +732,6 @@ export class Watchlist {
    *  pass -- an arrow field, same pattern as `rowKey` below. */
   protected readonly rowClassFn = (row: Ticker): string | null => {
     const classes: string[] = [];
-    if (isWithinCurrentWeek(row.next_earnings_date)) classes.push('blink');
     if (this.isLagging(row)) classes.push('lagging');
     // The Signal cell already says "In position" in words -- this is the
     // second, scannable cue the "never colour alone" rule asks for, same
@@ -721,9 +742,10 @@ export class Watchlist {
 
   protected readonly rowKey = (row: Ticker) => row.symbol;
 
-  protected readonly emptyState = {
-    title: 'Nothing on the watchlist',
-    hint: 'Add a symbol above and the scanner will start covering it.',
+  protected readonly emptyState: EmptyState = {
+    title: 'No tickers match',
+    reason: 'Rows appear here once a watchlist symbol matches the search and tag filter.',
+    hint: 'Clear the search or choose All.',
   };
 
   private readonly tapeCell =
@@ -772,6 +794,25 @@ export class Watchlist {
         : false,
     })),
   );
+
+  /** v277 §2.3: "N active" at the toolbar row's end -- the tag and the
+   *  search, both always inline, so no chip ever names them. */
+  protected readonly activeFilters = computed(() => this.toolbarControls().filter((control) => control.active).length);
+
+  /** One filter back to its default, by toolbar control id, and the table to
+   *  page 1: the pager remembers the page asked for, even while a narrower
+   *  result clamps it. */
+  onFilterRemoved(id: string): void {
+    if (id === 'tag') this.tagFilter.set(null);
+    if (id === 'search') this.symbolQuery.set('');
+    this.watchlistPage.setPage(1);
+  }
+
+  /** Clear all: every symbol back, the scanner untouched (view-only filters). */
+  protected clearFilters(): void {
+    this.onFilterRemoved('tag');
+    this.onFilterRemoved('search');
+  }
 
   protected readonly consequence = computed(() => {
     const row = this.pending();

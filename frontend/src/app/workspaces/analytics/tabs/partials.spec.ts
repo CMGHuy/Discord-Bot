@@ -11,7 +11,7 @@ import { AnalyticsStore } from '../../../stores/analytics.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
 import {
   PartialsTab, funnelRows, givebackBins, kpiTiles, ladderRows, monthTrend,
-  rText, runnerWaterfall, splitRows, touchRows,
+  rText, runnerWaterfall, splitRows, touchRows, holdGroups,
 } from './partials';
 import { PARTIALS_FIXTURE, RUNNER_ENDINGS_EMPTY } from './partials.fixture';
 import { RunnerEndings } from './runner-endings';
@@ -103,6 +103,11 @@ describe('partials helpers', () => {
     expect(givebackBins([])).toEqual([]);
   });
 
+  it('keeps the hold stage name apart from its IQR, so the plot can draw them on two lines (v277)', () => {
+    expect(holdGroups(PARTIALS_FIXTURE).map((g) => [g.label, g.figure])).toEqual([
+      ['Entry → TP1', 'IQR 2–2'], ['TP1 → exit', 'IQR 2–2'], ['Entry → exit', 'IQR 4–4']]);
+  });
+
   it('trends the hero figure by month', () => {
     expect(monthTrend(PARTIALS_FIXTURE.breakdowns.month)[0].points).toEqual([
       { date: '2026-09-01', value: 75 }, { date: '2026-10-01', value: 80 }]);
@@ -120,6 +125,8 @@ describe('PartialsTab', () => {
     for (const selector of ['sb-runner-endings', 'sb-waterfall', 'sb-histogram', 'sb-strip-plot', 'sb-segmented']) {
       expect(el.querySelector(selector)).not.toBeNull();
     }
+    expect(el.querySelector('sb-waterfall text.unit')?.textContent).toBe('ExpR (R)');
+    expect(el.querySelector('sb-strip-plot text.unit')?.textContent).toBe('sessions held');
     expect(el.querySelector('sb-share-bar')).toBeNull();
     expect(el.textContent).not.toContain('Runner outcome mix');
     expect(el.querySelector('.footer')?.textContent).toContain('1 closed runners without a price path');

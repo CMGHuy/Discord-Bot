@@ -20,6 +20,11 @@ import {
   toSeriesData,
   changedCandles,
   isFlatCandle,
+  askedSpan,
+  candlesInSpan,
+  EQUITY_LINE_BELOW,
+  drawsAsLine,
+  toLineData,
 } from './equity-candles.model';
 
 function candle(overrides: Partial<EquityCandle> = {}): EquityCandle {
@@ -47,6 +52,52 @@ describe('flat candles are dropped', () => {
   it('handles empty and all-flat input', () => {
     expect(changedCandles([])).toEqual([]);
     expect(changedCandles([flat('2026-10-15'), flat('2026-10-16')])).toEqual([]);
+  });
+});
+
+describe('few candles draw as a line (v277 §3.3)', () => {
+  it('is a line from 1 to 11 candles, candles from 12, and neither for none', () => {
+    expect(EQUITY_LINE_BELOW).toBe(12);
+    expect([0, 1, 11, 12, 200].map(drawsAsLine)).toEqual([false, true, true, false, false]);
+  });
+
+  it('keeps every bar\'s time and close, the repeated fall-back hour included', () => {
+    const bars = toSeriesData(
+      [candle({ t: '2026-10-25T02:00:00+02:00', c: 1 }), candle({ t: '2026-10-25T02:00:00+01:00', c: 2, approx: true })], '1H', COLORS);
+    expect(toLineData(bars)).toEqual([{ time: bars[0].time, value: 1 }, { time: bars[1].time, value: 2 }]);
+    expect(bars[1].time).toBe((bars[0].time as number) + 1);
+    expect(toLineData([])).toEqual([]);
+  });
+});
+
+describe('the span a preset asked for (v277 §3.3)', () => {
+  const days = ['2026-10-14', '2026-10-15', '2026-10-16'].map((t) => candle({ t }));
+
+  it('covers the asked buckets, and nothing for no buckets', () => {
+    const span = askedSpan(days.slice(0, 2), days, '1D', true)!;
+    expect(candlesInSpan(span, days, '1D').map((c) => c.t)).toEqual(['2026-10-14', '2026-10-15']);
+    expect(askedSpan([], days, '1D', true)).toBeNull();
+  });
+
+  it('stays open at the newest candle, so the next bucket recorded belongs to it', () => {
+    const span = askedSpan(days.slice(1), days, '1D', true)!;
+    const grown = [...days, candle({ t: '2026-10-17' })];
+    expect(candlesInSpan(span, grown, '1D').map((c) => c.t)).toEqual(['2026-10-15', '2026-10-16', '2026-10-17']);
+  });
+
+  it('ends a closed window at its last bucket, even when that is the newest candle', () => {
+    const span = askedSpan(days.slice(1), days, '1D', false)!;
+    const grown = [...days, candle({ t: '2026-10-17' })];
+    expect(candlesInSpan(span, grown, '1D').map((c) => c.t)).toEqual(['2026-10-15', '2026-10-16']);
+  });
+
+  it('finds the same days on another timeframe', () => {
+    const span = askedSpan([days[1]], days, '1D', true)!;
+    const hours = ['2026-10-14T20:00:00+02:00', '2026-10-15T00:00:00+02:00', '2026-10-15T20:00:00+02:00', '2026-10-16T00:00:00+02:00']
+      .map((t) => candle({ t }));
+    expect(candlesInSpan(span, hours, '4H').map((c) => c.t)).toEqual([hours[1].t, hours[2].t]);
+    // A week holds the day, whichever weekday it starts on.
+    expect(candlesInSpan(span, [candle({ t: '2026-10-05' }), candle({ t: '2026-10-12' })], '1W').map((c) => c.t)).toEqual(['2026-10-12']);
   });
 });
 

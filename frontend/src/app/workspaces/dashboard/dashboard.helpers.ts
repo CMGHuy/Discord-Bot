@@ -41,9 +41,10 @@ const onDashboard = (key: string) => !DASHBOARD_OMITS.has(key);
  *  Dashboard attached no cell to it, so the '#' column rendered an em dash
  *  on every row everywhere, not just here. 2026-09-14: dashboard.ts now
  *  attaches the same shortId+link cell trades.ts already had, so 'num' is
- *  a real, useful column again -- including here, where it carries the
- *  most width pressure of any group ('hold' plus 'closed_at' on top of
- *  what the other three show).) */
+ *  a real, useful column again -- optional since v277 §2.4, when the ticker
+ *  cell took the link -- including here, where it carries the most width
+ *  pressure of any group ('hold' plus 'closed_at' on top of what the other
+ *  three show).) */
 const CLOSED_DROPS = new Set(['now', 'status']);
 
 /** The Closed group's own column order, derived from the shared picker list,

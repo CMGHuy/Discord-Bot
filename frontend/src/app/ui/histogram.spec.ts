@@ -20,6 +20,7 @@ describe('Histogram markers and counts (v255 §2.2)', () => {
   function mount(inputs: Record<string, unknown>) {
     const fixture = TestBed.createComponent(Histogram);
     fixture.componentRef.setInput('bins', BINS);
+    fixture.componentRef.setInput('unit', 'trades');
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -78,6 +79,7 @@ function render(
 ) {
   const fixture = TestBed.createComponent(Histogram);
   fixture.componentRef.setInput('bins', bins);
+  fixture.componentRef.setInput('unit', 'trades');
   if (opts?.max !== undefined) fixture.componentRef.setInput('max', opts.max);
   if (opts?.referenceLine !== undefined) {
     fixture.componentRef.setInput('referenceLine', opts.referenceLine);
@@ -139,6 +141,7 @@ describe('Histogram', () => {
     const fixture = TestBed.createComponent(Histogram);
     fixture.componentRef.setInput('bins', [{ label: '0-2 days', count: 1 }]);
     fixture.componentRef.setInput('isNegative', () => true);
+    fixture.componentRef.setInput('unit', 'trades');
     fixture.detectChanges();
 
     const fill = (fixture.nativeElement as HTMLElement).querySelector('.fill');
@@ -241,5 +244,25 @@ describe('Histogram label column (v277)', () => {
     for (const selector of ['.wrap', 'li']) {
       expect(ruleBody(css, selector)).toContain('grid-template-columns: var(--hist-label) 1fr 2.5rem;');
     }
+  });
+});
+
+describe('Histogram count axis (v277 §3.3)', () => {
+  beforeEach(() => { TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }); });
+  const axis = (el: HTMLElement) => [...el.querySelectorAll('.axis .ticks > span')].map((s) => s.textContent!.trim());
+
+  it('runs from 0 to the full-width value and names what it counts', () => {
+    const el = render([{ label: 'a', count: 3 }, { label: 'b', count: 12 }]);
+    expect(axis(el)).toEqual(['0', 'trades', '12']);
+    expect(el.querySelector('ul')!.getAttribute('aria-label')).toBe('trades');
+  });
+
+  it('ends at the fixed ceiling when one is given, and is not drawn without bins', () => {
+    expect(axis(render([{ label: 'a', count: 60 }], { max: 100 }))).toEqual(['0', 'trades', '100']);
+    expect(render([]).querySelector('.axis')).toBeNull();
+  });
+
+  it('shares the bars\' own columns, wide labels included', () => {
+    expect(ruleBody(componentCss('app/ui/histogram.ts'), '.axis')).toContain('grid-template-columns: subgrid;');
   });
 });

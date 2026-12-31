@@ -257,8 +257,12 @@ as today; near and stale last while true. `prefers-reduced-motion` still removes
   would fall under 96px, items leave in this order: VIX, Nasdaq 100, S&P 500, parent link. Status, search,
   profile and a needed voice button never leave. At 390 that is 44 + 44 + 44 for the icons, at most 96
   for status, and the rest for the title.
-- Every control has a 44px target on touch. The viewer's read-only badge is shown in words from 640px; on a
-  phone it is a lock on the profile button, named "Read-only", and the first line of its menu.
+- Every control has a 44px target on touch. The viewer's read-only badge is shown in words from 1024px; below
+  that it is a lock on the profile button, named "Read-only", and the first line of its menu.
+- **Compact below 1024px** (partner decision, 2026-12-31; it replaces the badge in words from 640px): the voice
+  button is icon only and the status button reads its short words, both keeping their full accessible names.
+  A viewer's voice button stays icon only up to 1919px, with words from 1920 (partner decision, 2026-12-31), so
+  the title keeps its 96px; admins see words from 1024.
 - **The one `<h1>` is the bar's.** `sb-page` and `sb-section-head` (level 1) stop drawing theirs and hand their
   text to `RouteTitleService`, which already carries title and detail, and which clears on navigation.
   `focusWorkspaceHeading` and `as-of-mark` focus the bar's heading. Page specs assert the title passed to
@@ -295,7 +299,7 @@ which opens the Live panel as a drawer (a sheet below 1024px). Each row links to
 it. A label change is announced politely, the killswitch assertively.
 
 **Voice:** browsers need a tap on each page load before they speak (v227). When voice is on and that tap is
-still needed, an "Enable voice" button stays in the bar, icon only on a phone. Otherwise voice lives in the menu.
+still needed, an "Enable voice" button stays in the bar, icon only below 1024px (§3.1). Otherwise voice lives in the menu.
 
 **Where each current element goes:**
 
@@ -306,7 +310,7 @@ still needed, an "Enable voice" button stays in the bar, icon only on a phone. O
 | Voice chip | Status menu, or the bar while a tap is needed |
 | Live strip below 1024px, docked Live column, its edge tab and v254 fold strip | Deleted; "Open activity" opens the drawer or sheet. The column's width goes to the page |
 | Killswitch strip, refresher banner | Kept |
-| Scan progress, route load bar | Kept, on the bar's bottom edge |
+| Scan progress, route load bar | Kept. The route load bar sits on the bar's bottom edge; the scan strip sits below the status banners and reaches that edge only once they scroll away |
 | Theme button | Profile menu, at every width |
 | Wordmark, breadcrumb | §3.1 |
 | Section tabs, phone tab bar, rail | Kept |
@@ -462,6 +466,19 @@ guess; where one changes §2, **this section wins**.
     release 3. Release 2's cue test covers the row and the announcer; the status button's priority is release 3.
     The plan searches `.claude/` and `AGENTS.md` for `sbCountUp`, `att-halo` and `MID_MOTION_CASES`, and
     `docs/guide/07-trade-plan.md:181` is updated in release 2.
+
+**Implementation-time corrections (partner, 2026-12-30).** At 1440 the default columns were clipped, which §2.4
+forbids. Two decisions fix it; both are implemented, and they win over §1.4, §2.4 and the items above.
+
+12. **Shorten cells, drop Held** (V277-35b, `920f7c68c`). On Trades and the Dashboard the Plan cell prints prices
+    only, without its two percentages, and the Status cell no longer prints the ladder words ("Past stop", "Past
+    target", "Stop moved", "Trailing, no target"). The words stay in the bar's screen-reader text; words and
+    percentages both stay in Trades' row expansion and the Dashboard's trade drawer. Held leaves Trades' default
+    columns in the compact view, but stays in the picker, in saved arrangements that have it, in Full, and in the
+    Dashboard's defaults.
+13. **Tighten cell padding** (V277-37, `41502bf79`). Dense `--cell-pad-x` goes from `--space-10` to `--space-8`,
+    so cells are 6/8, not 6/10, and §1.4's "Cell padding does not change" no longer holds for dense. The pager and
+    Guide tables read the same token and tighten too. Touch (10/10) and comfortable (12/16) are unchanged.
 
 ## Brief-time corrections, release 3 (2026-12-21)
 

@@ -15,7 +15,6 @@ import { ConnectionStore } from '../../../stores/connection.store';
 import { EmptyStateComponent } from '../../../ui/empty-state';
 import { ABSENT, money, rMultiple } from '../../../ui/format';
 import { Panel, Tab, TabBar } from '../../../ui/layout';
-import { TabSlide } from '../../../ui/motion/tab-slide';
 import { Page } from '../../../ui/page';
 import { SegmentOption, Segmented } from '../../../ui/segmented';
 import { Hint } from '../../../ui/hint';
@@ -32,7 +31,7 @@ import { WIN_RATE_MIN_N, monthOf, ordinal, percentileView } from './month-contex
  * sparkline (D1/D4). The drawer stays the quick preview. D7 governs every
  * word and colour here: paper caption always, N beside every comparison,
  * comparison figures in neutral text.
- * v195: on sb-page; the long date is the h1 and the breadcrumb's detail segment. */
+ * v195: on sb-page; the long date is the top bar's h1. */
 
 const UTC_DAY = (date: string): Date => {
   const [year, month, day] = date.split('-').map(Number);
@@ -109,17 +108,17 @@ function sign(value: number | null): 'pos' | 'neg' | null {
 @Component({
   selector: 'sb-calendar-day',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, DayTradeCard, EmptyStateComponent, Hint, Page, Panel, RouterLink, Segmented, StatStrip, StatTile, TabBar, TabSlide],
+  imports: [Icon, DayTradeCard, EmptyStateComponent, Hint, Page, Panel, RouterLink, Segmented, StatStrip, StatTile, TabBar],
   host: { class: 'register-presentation' },
   template: `
-    <!-- v195 Phase 4, §5.2: the long date is the page's one h1 and the paper
-         caption its description, so both show on a day with no trades too.
-         The breadcrumb's detail segment is the long date; its Calendar crumb
-         links back. No scope bar on a detail route. -->
-    <sb-page [heading]="title()" [description]="caption">
+    <!-- v195 Phase 4, §5.2: the long date is the bar's heading (setDetail). v277
+         correction 19: the paper caption carries data, so it stays, first in
+         the content, on a day with no trades too. The bar's parent link
+         leads back to Calendar. No scope bar on a detail route. -->
+    <sb-page>
       <!-- The header's right: the stale notice, then the day stepper. The
            month link keeps the filtered-month return the old "← Calendar"
-           link carried (v165 D6); the breadcrumb crumb opens /calendar bare. -->
+           link carried (v165 D6); the bar's parent link opens /calendar bare. -->
       <div page-actions class="page-actions">
         @if (store.error(); as message) {
           <p class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</p>
@@ -141,6 +140,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
 
       <!-- Spec Phase 2: the seven tiles are one KPI strip. -->
       <div page-kpis class="summary">
+        <p class="day-caption">{{ caption }}</p>
         @if (store.day(); as day) {
           <sb-stat-strip class="tiles">
             <sb-stat-tile label="Total" [value]="r(day.total_r)" [sample]="day.trade_count" [about]="rTooltip" />
@@ -168,7 +168,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
             }
           </sb-panel>
         } @else if (store.empty()) {
-          <sb-empty-state [title]="emptyTitle()" hint="Step to a neighbouring trading day, or widen the filters." />
+          <sb-empty-state [title]="emptyTitle()" reason="Trades appear here on the day they close." hint="Step to a neighbouring trading day, or widen the filters." />
         } @else if (store.loading()) {
           <p class="day-loading">Loading...</p>
         }
@@ -209,9 +209,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
       </sb-panel>
       <sb-panel page-secondary heading="What drove it" class="drove-panel" [divided]="true" [description]="rTooltip" [style.display]="store.day() ? null : 'none'">
         <sb-tab-bar [tabs]="tabs" [active]="dimension()" (activeChange)="setDimension($event)" />
-        <!-- v256 §1: wrap the scroller, never sit on it: .table-wrap scrolls
-             sideways, so the clip and the slide belong to its parent. -->
-        <div class="breakdown-slide" [sbTabSlide]="dimension()" [slideOrder]="tabOrder"><div class="table-wrap"><table class="breakdown">
+        <div class="table-wrap"><table class="breakdown">
           <thead>
             <tr>
               <th>{{ dimensionLabel() }}</th>
@@ -234,7 +232,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
               </tr>
             }
           </tbody>
-        </table></div></div>
+        </table></div>
         <p class="win-note">{{ winNote }}</p>
       </sb-panel>
     </sb-page>
@@ -250,10 +248,10 @@ export class CalendarDayPage {
   readonly date = input<string>();
 
   constructor() {
-    // v195: the breadcrumb's detail segment (Review / Calendar / Wednesday,
-    // August 5, 2026). From an effect, never the constructor body: the
-    // router writes the title after it activates the route. Reading
-    // detail() as well puts the crumb back if a title update cleared it.
+    // v277: the top bar's heading (Wednesday, August 5, 2026). From an
+    // effect, never the constructor body: the router writes the title after
+    // it activates the route. Reading detail() as well puts the heading back
+    // if a title update cleared it.
     effect(() => {
       const crumb = this.title();
       this.titles.detail();
@@ -267,8 +265,6 @@ export class CalendarDayPage {
   protected readonly absent = ABSENT;
   protected readonly winNote = '— : win % withheld, fewer than 5 rows';
   protected readonly tabs = TABS;
-  /** The strip's keys in order, for the breakdown's slide direction (spec v256 §1). */
-  protected readonly tabOrder = TABS.map((tab) => tab.id);
   protected readonly sorts = SORTS;
   protected readonly breakdownWinRate = breakdownWinRate;
   protected readonly legsNote = legsSampleNote;

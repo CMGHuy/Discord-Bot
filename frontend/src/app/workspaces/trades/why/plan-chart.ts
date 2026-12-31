@@ -48,6 +48,7 @@ const LIVE_STATUSES: ReadonlySet<string> = new Set(['PENDING', 'ACTIVE', 'PARTIA
       [height]="compact() ? compactHeight : 520"
       [caption]="caption()"
       [canRetry]="true"
+      [notFound]="chart.notFound()"
       (retry)="chart.retry()"
     >
       <sb-trade-chart [data]="chart.data()" [trade]="trade()" [journal]="journal()"

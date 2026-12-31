@@ -1,46 +1,11 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
-import { Button } from './button';
-
 /** One choice in a filter chip row. */
 export interface FilterChip {
   value: string;
   label: string;
   /** Shown beside the label when the store knows the count. */
   count?: number;
-}
-
-/**
- * The row of filter controls above a table.
- *
- * `activeCount` and "Clear all" are the reason this is a component rather than
- * a `<div>`: a filtered table that looks like an empty one is the single most
- * common way a list tool wastes someone's afternoon, so the bar always states
- * how many filters are on and always offers one click to remove them.
- *
- * Controls are projected, so a workspace composes its own `Select`s and
- * `TextInput`s here rather than this component growing a filter schema.
- */
-@Component({
-  selector: 'sb-filter-bar',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button],
-  template: `
-    <div class="bar">
-      <ng-content />
-
-      @if (activeCount() > 0) {
-        <span class="summary"><span class="active num">{{ activeCount() }} active@if (shown() !== null && total() !== null) {<span class="of">{{ ' · ' }}{{ shown() }} of {{ total() }}</span>}</span><button sb-button variant="ghost" type="button" (click)="cleared.emit()">Clear all</button></span>
-      }
-    </div>
-  `,
-  styleUrl: './filter-bar.filter-bar.component.scss',
-})
-export class FilterBar {
-  readonly activeCount = input(0);
-  readonly shown = input<number | null>(null);
-  readonly total = input<number | null>(null);
-  readonly cleared = output<void>();
 }
 
 /**

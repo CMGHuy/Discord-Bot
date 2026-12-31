@@ -33,6 +33,7 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { TradeDetail, arrivalBanner, tradeCrumb } from './trade-detail';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
@@ -359,10 +360,11 @@ describe('TradeDetail — identity line (v166 TD6)', () => {
     expect(titleOf(el).querySelector('.att-chip')).toBeNull();
   });
 
-  it('keeps the near-stop edge on the title while the condition holds (V253-15)', () => {
+  it('keeps the near-stop label, with its warning glyph, on the title while the condition holds (V253-15)', () => {
     const { el } = mount('ACTIVE', { leg_index: 0, current_price: 96 });   // entry 100, stop 95: 0.2R away
     expect([...titleOf(el).classList]).toEqual(expect.arrayContaining(['att', 'att-near']));
-    expect(titleOf(el).querySelector('.att-chip')!.textContent).toBe('NEAR');
+    expect(titleOf(el).querySelector('.att-chip')!.textContent).toBe('Near stop');
+    expect(titleOf(el).querySelector('.att-chip > sb-icon.glyph')).not.toBeNull();
     expect(JSON.parse(seenOf().raw!)).toEqual([`filled:${ID}`]);
   });
 
@@ -1248,7 +1250,7 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     });
     signInAs(role);
     backend = TestBed.inject(HttpTestingController);
-    TestBed.inject(RouteTitleService).set('Trade detail', 'One position, end to end');
+    TestBed.inject(RouteTitleService).set('Trade detail');
   });
 
   function mount(status = 'ACTIVE', flush = true) {
@@ -1268,10 +1270,12 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(holdValues(fixture)).toEqual([true]);
   });
 
-  it('renders the route title as the one h1, from sb-page', () => {
-    const { el } = mount();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Trade detail');
+  it('heads the page with the route title, then the trade once it loads', () => {
+    const { fixture } = mount('ACTIVE', false);
+    expect(routeHeading()).toBe('Trade detail');
+    backend.expectOne(`/api/v1/trades/${ID}`).flush(tradeResponse(DETAIL, 'ACTIVE'));
+    fixture.detectChanges();
+    expect(routeHeading()).toBe('AAPL #ffffff');
   });
 
   it('names the trade as the breadcrumb detail segment once it loads', () => {
@@ -1521,82 +1525,5 @@ describe('TradeDetail — regime chip (v239)', () => {
     ['action none', { bear_regime: 'NORMAL', regime_action: 'none' }],
   ])('shows no regime chip %s', (_name, ctx) => {
     expect(tagRow(ctx).querySelector('sb-regime-chip')).toBeNull();
-  });
-});
-
-/* -- v256 §1 -- the tab body slides; the strip above it stays put ---------- */
-
-describe('TradeDetail tab body slides (v256 §1)', () => {
-  let backend: HttpTestingController;
-  beforeEach(() => {
-    installDialogPolyfill();
-    TestBed.configureTestingModule({
-      providers: [
-        provideZonelessChangeDetection(),
-        provideRouter([]),
-        provideHttpClient(withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor])),
-        provideHttpClientTesting(),
-        { provide: LiveValuesStore, useClass: FakeLiveValues },
-        TradeDetailStore,
-        ChartStore,
-        { provide: EventStream, useValue: new FakeEventStream() },
-      ],
-    });
-    signInAs(role);
-    backend = TestBed.inject(HttpTestingController);
-  });
-
-  function settleSlide(fixture: ComponentFixture<TradeDetail>): void {
-    fixture.detectChanges();
-    TestBed.tick();
-  }
-  function mountLoaded(): ComponentFixture<TradeDetail> {
-    const fixture = TestBed.createComponent(TradeDetail);
-    fixture.componentRef.setInput('id', ID);
-    fixture.componentRef.setInput('tab', 'overview');
-    fixture.detectChanges();
-    backend.expectOne(`/api/v1/trades/${ID}`).flush(tradeResponse(DETAIL));
-    settleSlide(fixture);
-    return fixture;
-  }
-  const primary = (fixture: ComponentFixture<TradeDetail>) =>
-    (fixture.nativeElement as HTMLElement).querySelector('sb-page [page-primary]') as HTMLElement;
-  const pane = (fixture: ComponentFixture<TradeDetail>) =>
-    primary(fixture).querySelector(':scope > .tab-pane') as HTMLElement;
-
-  it('wraps only the body in the clipping slide host; the strip stays a sibling above it', () => {
-    const fixture = mountLoaded();
-    expect([...primary(fixture).children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-tab-bar', 'div']);
-    expect(primary(fixture).classList).not.toContain('sb-tab-slide');
-    expect(pane(fixture).classList).toContain('sb-tab-slide');
-    expect(pane(fixture).querySelector('sb-tab-bar')).toBeNull();
-    expect([...pane(fixture).children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-async']);
-    expect(pane(fixture).hasAttribute('data-travel')).toBe(false);
-  });
-
-  it('slides Journal in from the right and Why back in from the left', () => {
-    const fixture = mountLoaded();
-    fixture.componentRef.setInput('tab', 'journal');
-    settleSlide(fixture);
-    expect(pane(fixture).getAttribute('data-travel')).toBe('right');
-    expect(pane(fixture).querySelector(':scope > sb-async')!.classList).toContain('slide-right');
-
-    fixture.componentRef.setInput('tab', 'why');
-    settleSlide(fixture);
-    expect(pane(fixture).getAttribute('data-travel')).toBe('left');
-    const body = pane(fixture).querySelector(':scope > sb-async')!;
-    expect(body.classList).toContain('slide-left');
-    expect(body.classList).not.toContain('slide-right');
-  });
-
-  it('slides nothing when a legacy ?tab= lands on the tab already open', () => {
-    const fixture = mountLoaded();
-    fixture.componentRef.setInput('tab', 'plan'); // LEGACY_TABS: plan -> overview
-    settleSlide(fixture);
-    expect(pane(fixture).hasAttribute('data-travel')).toBe(false);
-  });
-
-  it('slides a block box: sb-async is display block', () => {
-    expect(componentCss('app/ui/async.ts')).toMatch(/:host\s*\{[^}]*display:\s*block/);
   });
 });

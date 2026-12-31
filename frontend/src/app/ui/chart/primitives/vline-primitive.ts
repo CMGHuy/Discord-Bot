@@ -7,7 +7,7 @@ import type {
   Time,
 } from 'lightweight-charts';
 
-import { token } from '../chart-theme';
+import { TICK_FALLBACK_PX, token, tokenPx } from '../chart-theme';
 
 /**
  * One labelled vertical line at a bar's left edge — v172's "Recording
@@ -36,7 +36,6 @@ interface DrawTarget {
   useBitmapCoordinateSpace: (cb: (scope: BitmapScope) => void) => void;
 }
 
-const LABEL_PX = 11;
 const LABEL_INSET_PX = 4;
 
 class VLineRenderer implements IPrimitivePaneRenderer {
@@ -62,7 +61,8 @@ class VLineRenderer implements IPrimitivePaneRenderer {
       context.fillRect(px, 0, Math.max(1, Math.floor(horizontalPixelRatio)), bitmapSize.height);
       context.fillStyle = spec.textColor;
       const family = token('--font-sans') || 'sans-serif';
-      context.font = `${Math.round(LABEL_PX * verticalPixelRatio)}px ${family}`;
+      // Not rounded: a rounded bitmap size can land under the 12.5px floor.
+      context.font = `${tokenPx('--text-micro', TICK_FALLBACK_PX) * verticalPixelRatio}px ${family}`;
       context.textBaseline = 'top';
       const inset = Math.round(LABEL_INSET_PX * horizontalPixelRatio);
       // Left of the line by default; right of it (right-aligned) when the

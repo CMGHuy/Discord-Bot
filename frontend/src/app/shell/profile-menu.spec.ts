@@ -241,26 +241,48 @@ describe('ProfileMenu', () => {
   });
 });
 
-describe('ProfileMenu bot-status halo', () => {
+describe('ProfileMenu for a phone viewer (v277 §3.1, correction 11)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
-  const halo = (state: 'live' | 'dead', botAlive: boolean | null, marketActive: boolean | null = true) => {
-    const fixture = TestBed.createComponent(ProfileMenu);
-    fixture.componentRef.setInput('state', state);
-    fixture.componentRef.setInput('botAlive', botAlive);
-    fixture.componentRef.setInput('marketActive', marketActive);
-    fixture.detectChanges();
-    return (fixture.nativeElement as HTMLElement).querySelector('.halo')!;
-  };
 
-  // Merged (v268) from "is green when live and the bot is alive" and
-  // "is red when the bot is offline, even on a dead stream".
-  it.each([
-    { case: 'green when live and the bot is alive', state: 'live' as const, botAlive: true, colour: 'up' },
-    { case: 'red when the bot is offline, even on a dead stream', state: 'dead' as const, botAlive: false, colour: 'down' },
-  ])('is $case', ({ state, botAlive, colour }) => expect(halo(state, botAlive).classList.contains(colour)).toBe(true));
-  it('draws nothing while the bot status is unknown', () => {
-    const classes = halo('live', null).classList;
-    expect(classes.contains('up') || classes.contains('down')).toBe(false);
+  function render(readOnly: boolean) {
+    const fixture = TestBed.createComponent(ProfileMenu);
+    fixture.componentRef.setInput('readOnly', readOnly);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const avatar = el.querySelector<HTMLButtonElement>('button.avatar')!;
+    const toggle = () => {
+      avatar.click();
+      fixture.detectChanges();
+    };
+    return { el, avatar, toggle };
+  }
+
+  it('puts a lock on the avatar and says read-only in its name and on the menu\'s first line', () => {
+    const { el, avatar, toggle } = render(true);
+    const lock = avatar.querySelector('.photo > sb-icon.lock')!;
+    expect(lock.getAttribute('title')).toBe('Read-only');
+    expect(lock.querySelector('svg')).not.toBeNull();
+    expect(avatar.getAttribute('aria-label')).toBe('Account menu, read-only');
+    toggle();
+    expect(avatar.getAttribute('aria-label')).toBe('Close account menu, read-only');
+    const first = el.querySelector('[role=menu]')!.firstElementChild!;
+    expect([first.matches('p.menu-read-only'), first.textContent!.trim()]).toEqual([true, 'Read-only']);
   });
-  it('stops blinking while the market is closed', () => expect(halo('live', true, false).classList.contains('resting')).toBe(true));
+
+  it('shows neither by default', () => {
+    const { el, avatar, toggle } = render(false);
+    toggle();
+    expect(el.querySelector('.lock, .menu-read-only')).toBeNull();
+    expect(avatar.getAttribute('aria-label')).toBe('Close account menu');
+  });
+
+  it('carries no bot halo: the status button says it (rank 2)', () => {
+    const { el, avatar } = render(false);
+    expect(el.querySelector('.halo')).toBeNull();
+    expect(avatar.hasAttribute('title')).toBe(false);
+    expect(componentCss('app/shell/profile-menu.ts')).not.toMatch(/\.halo|--pos|--neg/);
+    for (const input of ['halo', 'haloTitle', 'state', 'botAlive', 'marketActive']) {
+      expect(input in TestBed.createComponent(ProfileMenu).componentInstance, input).toBe(false);
+    }
+  });
 });

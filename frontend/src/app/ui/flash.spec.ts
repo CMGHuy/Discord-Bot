@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { Flash } from './flash';
+import { Flash, flashFor } from './flash';
 import { MotionStarts } from './motion/motion-starts';
 import { MotionService } from './motion/motion.service';
 
@@ -102,4 +102,50 @@ describe('Flash records its starts (v168 §4)', () => {
     ]);
   });
 
+});
+
+@Component({
+  imports: [Flash],
+  template: `<span [sbFlash]="text()">{{ text() }}</span>`,
+})
+class TextHost { text = signal<string | null>('68%'); }
+
+describe('Flash on text (v277 §2.6)', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  function mount() {
+    const f = TestBed.createComponent(TextHost);
+    f.detectChanges();
+    return { f, span: (f.nativeElement as HTMLElement).querySelector('span')! };
+  }
+
+  it('tints a changed string neutrally, never up or down', () => {
+    const { f, span } = mount();
+    expect(span.className).toBe('');
+    f.componentInstance.text.set('71%');
+    f.detectChanges();
+    expect([...span.classList]).toEqual(['flash-change']);
+    expect(TestBed.inject(MotionStarts).count('flash')).toBe(1);
+  });
+
+  it('leaves the same string, and an arriving or vanishing one, untinted', () => {
+    const { f, span } = mount();
+    for (const next of ['68%', null, '70%']) {
+      f.componentInstance.text.set(next);
+      f.detectChanges();
+    }
+    expect(span.className).toBe('');
+  });
+
+  it('decides the class as a pure rule', () => {
+    expect(flashFor(1, 2)).toBe('flash-up');
+    expect(flashFor(2, 1)).toBe('flash-down');
+    expect(flashFor('a', 'b')).toBe('flash-change');
+    expect(flashFor(1, '2')).toBe('flash-change');
+    for (const [prior, next] of [[1, 1], ['a', 'a'], [null, 1], [1, null], [undefined, 'a'], ['a', undefined]] as const) {
+      expect(flashFor(prior, next), `${prior} -> ${next}`).toBeNull();
+    }
+  });
 });

@@ -20,18 +20,15 @@ const WARNING_ICON = 'name="risk"';
 
 const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>> = {
   'styles.scss': ['app/workspaces/risk/risk.ts', 'class="refetch-failed"'],
-  'app/shell/alarm-chip.component.scss': ['app/shell/alarm-chip.ts', WARNING_ICON],
   'app/shell/live/live-awaiting-section.component.scss': ['app/shell/live/live-awaiting-section.ts', WARNING_ICON],
   'app/shell/live/live-activity-section.component.scss': ['app/shell/live/live-activity-section.ts', WARNING_ICON],
   'app/shell/live/live-bot-section.component.scss': ['app/shell/live/live-bot-section.ts', WARNING_ICON],
-  'app/shell/live/live-edge-tab.component.scss': ['app/shell/live/live-edge-tab.ts', WARNING_ICON],
-  'app/shell/live/live-fold-strip.component.scss': ['app/shell/live/live-fold-strip.ts', 'class="item warnings" aria-hidden="true"><sb-icon name="risk"'],
   'app/shell/live/live-heat-section.component.scss': ['app/shell/live/live-heat-section.ts', WARNING_ICON],
-  'app/shell/live/live-strip.component.scss': ['app/shell/live/live-strip.ts', WARNING_ICON],
   'app/shell/login/login.component.scss': ['app/shell/login/login.html', WARNING_ICON],
   'app/shell/refresher-banner.component.scss': ['app/shell/refresher-banner.ts', WARNING_ICON],
-  'app/shell/regime-banner.component.scss': ['app/shell/regime-banner.ts', WARNING_ICON],
   'app/shell/scan-progress.component.scss': ['app/shell/scan-progress.ts', WARNING_ICON],
+  'app/shell/status/status-button.component.scss': ['app/shell/status/status-button.ts', WARNING_ICON],
+  'app/shell/status/status-banners.component.scss': ['app/shell/status/status-banners.ts', WARNING_ICON],
   'app/shell/toast-host.component.scss': ['app/shell/toast-host.ts', '[name]="meta.icon"'],
   'app/shell/toast-host.ts': ['app/shell/toast-host.ts', '[name]="meta.icon"'],
   'app/shell/voice-chip.component.scss': ['app/shell/voice-chip.ts', 'class="speaker"'],
@@ -54,6 +51,7 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/workspaces/system/system.component.scss': ['app/workspaces/system/system.ts', WARNING_ICON],
   'app/workspaces/trades/strategy-record-card.component.scss': ['app/workspaces/trades/strategy-record-card.ts', WARNING_ICON],
   'app/workspaces/watchlist/ticker-detail.component.scss': ['app/workspaces/watchlist/ticker-detail.ts', WARNING_ICON],
+  'styles/_motion.scss': ['app/ui/attention/attention.directive.ts', "setInput('name', 'risk')"],
 };
 
 /** Views whose failed refetch has no other error surface: they use the global
@@ -69,8 +67,7 @@ const REFETCH_FAILED = [
 
 const EXEMPT: Readonly<Record<string, string>> = {
   'styles/_tokens.scss': 'defines --warn, --warn-soft and --quality-2',
-  'styles/_motion.scss': 'the attention cues and the row blink: release 2 (spec §2.6) owns them',
-  'app/ui/chart/chart-theme.ts': 'the chart palette: the working-stop line carries its title; release 3 owns chart colours',
+  'app/ui/chart/chart-theme.ts': 'the chart palette: only the working-stop line paints it, and that line carries its title and price',
   'app/ui/testing/theme-tokens.ts': 'test helper naming the token list; draws nothing',
   'app/workspaces/system/logs-tab.component.scss': 'a log line carries its own level word; a glyph per line inside <pre> would break copying the log',
 };

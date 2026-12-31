@@ -28,6 +28,10 @@ describe('sb-attention-count (spec v253 §2.2)', () => {
     const button = el.querySelector<HTMLButtonElement>('button.att-count')!;
     expect(button.textContent!.replace(/\s+/g, ' ').trim()).toBe('2 new ↓');
     expect(button.classList.contains('sb-hit')).toBe(true);
+    // v277 §2.1: a jump link in a panel header, not a toggle -- the ghost variant, never the deleted chip.
+    expect(button.classList.contains('ghost')).toBe(true);
+    expect(button.classList.contains('chip')).toBe(false);
+    expect(button.hasAttribute('aria-pressed')).toBe(false);
     expect(button.getAttribute('aria-label')).toBe('2 new events off screen, jump to the first');
     button.click();
     expect(a.scrollIntoView).toHaveBeenCalled();

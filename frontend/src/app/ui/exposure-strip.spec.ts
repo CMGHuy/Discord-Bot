@@ -52,4 +52,16 @@ describe('ExposureStrip', () => {
   it('renders nothing when there are no dates', () => {
     expect(render([], []).querySelector('svg')).toBeNull();
   });
+  it('keeps the side room its chart\'s axis takes, and none by default', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(ExposureStrip);
+    fixture.componentRef.setInput('dates', DATES);
+    fixture.componentRef.setInput('bars', []);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect([host.style.paddingLeft, host.style.paddingRight]).toEqual(['0px', '0px']);
+    fixture.componentRef.setInput('inset', { left: 48, right: 8 });
+    fixture.detectChanges();
+    expect([host.style.paddingLeft, host.style.paddingRight]).toEqual(['48px', '8px']);
+  });
 });

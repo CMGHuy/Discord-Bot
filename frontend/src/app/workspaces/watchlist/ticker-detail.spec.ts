@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input, provideZonelessChangeDetection } from '@angular/core';
@@ -21,6 +19,7 @@ import { ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { componentCss } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 
 // The canvas chart needs browser APIs absent in jsdom; these cases exercise
 // the real table and drawer, so replace only that unrelated rendering leaf.
@@ -127,7 +126,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
       remove: { imports: [TradeChart] }, add: { imports: [ChartStub] },
     });
     const fixture = TestBed.createComponent(TickerDetail);
-    TestBed.inject(RouteTitleService).set('Ticker detail', 'One symbol, in depth');
+    TestBed.inject(RouteTitleService).set('Ticker detail');
     fixture.componentRef.setInput('symbol', symbol);
     fixture.detectChanges();
     patchState(unprotected(TestBed.inject(TradesStore)), {
@@ -141,11 +140,9 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   }
   const el = (fixture: ComponentFixture<TickerDetail>) => fixture.nativeElement as HTMLElement;
 
-  it('titles the page with the symbol, as its one h1', () => {
-    const page = el(mountDetail());
-    expect(page.querySelectorAll('h1')).toHaveLength(1);
-    expect(page.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('NVDA');
-    expect(page.querySelector('sb-page .description')!.textContent!.trim()).toBe('One symbol, in depth');
+  it('heads the page with the symbol', () => {
+    mountDetail();
+    expect(routeHeading()).toBe('NVDA');
   });
 
   it('names the symbol as the breadcrumb detail segment', () => {
@@ -156,7 +153,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('puts the symbol back after a title update clears it while the page is open', () => {
     const fixture = mountDetail();
     const titles = TestBed.inject(RouteTitleService);
-    titles.set('Ticker detail', 'One symbol, in depth', '/somewhere-else');
+    titles.set('Ticker detail', '/somewhere-else');
     expect(titles.detail()).toBeNull();
     fixture.detectChanges();
     expect(titles.detail()).toBe('NVDA');
@@ -167,7 +164,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     fixture.componentRef.setInput('symbol', 'MSFT');
     fixture.detectChanges();
     expect(TestBed.inject(RouteTitleService).detail()).toBe('MSFT');
-    expect(el(fixture).querySelector('sb-page h1.title')!.textContent!.trim()).toBe('MSFT');
+    expect(routeHeading()).toBe('MSFT');
   });
 
   it('has no scope bar and no in-page back link: the breadcrumb is the way back', () => {
@@ -190,11 +187,11 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(secondary[0].querySelector('a.all-link')!.getAttribute('href')).toBe('/trades?ticker=NVDA');
   });
 
-  it('puts the chart toolbar above the chart; a range pill sets the window (v255 §4)', () => {
+  it('puts the chart toolbar above the chart; a range sets the window (v255 §4)', () => {
     const fixture = mountDetail();
     const primary = [...el(fixture).querySelector('[page-primary]')!.children].map((n) => n.tagName.toLowerCase());
     expect(primary.slice(0, 2)).toEqual(['sb-chart-toolbar', 'sb-chart-container']);
-    el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .pill')[0].click();
+    el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .range .segment')[0].click();
     expect(TestBed.inject(ChartStore).window()).toBe(63);
   });
 
@@ -236,15 +233,5 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('sets its order figures on the 14px body step, in both densities', () => {
     const srcCss = componentCss('app/workspaces/watchlist/ticker-detail.ts');
     expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
-  });
-});
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describe('TickerDetail row motion (v256 §1)', () => {
-  it("opts the ticker's trades table into row motion", () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/ticker-detail.ts'), 'utf8');
-    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
-    expect(tables).toHaveLength(1);
-    expect(tables[0]).toContain('[rowMotion]="true"');
   });
 });

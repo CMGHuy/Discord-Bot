@@ -25,6 +25,8 @@ type PriceMode = 'live' | 'prev' | 'close' | 'none' | 'empty';
  * The prev-close branch passes `asOf = null` to sb-market-value (index Decision 3):
  * the dated tag replaces the age, and the error rule treats the row as priceless.
  * Nothing in the cell is focusable, so a live update never moves focus.
+ * v277 (correction 4): a fresh regular price is the figure alone; an old one shows the warning glyph and
+ * 'Old price, <age>'; the prev-close branch keeps its visible 'prev close' tag.
  */
 @Component({
   selector: 'sb-position-price',
@@ -35,6 +37,8 @@ type PriceMode = 'live' | 'prev' | 'close' | 'none' | 'empty';
       @case ('live') {
         <sb-market-value
           [asOf]="row().price_as_of ?? null"
+          [stale]="row().current_price_stale ?? false"
+          [ageWhenFresh]="false"
           [refreshing]="row().price_refreshing ?? false"
           [error]="row().price_error ?? null"
           [errorAt]="row().price_error_at ?? null"

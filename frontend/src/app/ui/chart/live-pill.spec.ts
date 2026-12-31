@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { MarketStatus } from '../../api/models';
-import { staleChip } from '../attention/attention';
 import { provideMotion } from '../motion/motion.service';
 import { componentCss } from '../testing/component-css';
 import { LivePill, LivePillInput, LivePillState, livePill, nextTick, quoteAgeS } from './live-pill';
@@ -28,8 +27,8 @@ describe('livePill (v255 §4)', () => {
 
   it('goes stale at the server threshold, inclusive, in the regular session only', () => {
     expect(pill({ ageS: 119 })).toMatchObject({ state: 'live', chip: null });
-    expect(pill({ ageS: 120 })).toMatchObject({ state: 'stale', chip: 'STALE 2m' });
-    expect(pill({ ageS: 185 })).toMatchObject({ state: 'stale', chip: 'STALE 3m' });
+    expect(pill({ ageS: 120 })).toMatchObject({ state: 'stale', chip: 'Old price, 2m' });
+    expect(pill({ ageS: 185 })).toMatchObject({ state: 'stale', chip: 'Old price, 3m' });
     expect(pill({ ageS: 9000, status: null })).toMatchObject({ state: 'live', chip: null });
   });
 
@@ -42,15 +41,15 @@ describe('livePill (v255 §4)', () => {
     expect(pill({ ageS: null })?.state).toBe('live');
   });
 
-  it('says CLOSED out of session, extended hours and an old price included', () => {
+  it('says Market closed out of session, extended hours and an old price included', () => {
     for (const session of ['closed', 'extended'] as const) {
-      expect(pill({ ageS: 9000, status: status(session) })).toMatchObject({ state: 'closed', chip: 'CLOSED' });
+      expect(pill({ ageS: 9000, status: status(session) })).toMatchObject({ state: 'closed', chip: 'Market closed' });
     }
   });
 
-  it('stays on the session whatever the v266 phase says, so overnight is still CLOSED here (v267)', () => {
+  it('stays on the session whatever the v266 phase says, so overnight is still Market closed here (v267)', () => {
     const overnight: MarketStatus = { ...status('closed'), phase: 'overnight' };
-    expect(pill({ ageS: 9000, status: overnight })).toMatchObject({ state: 'closed', chip: 'CLOSED' });
+    expect(pill({ ageS: 9000, status: overnight })).toMatchObject({ state: 'closed', chip: 'Market closed' });
   });
 });
 
@@ -83,13 +82,6 @@ describe('nextTick and quoteAgeS', () => {
   });
 });
 
-describe('staleChip (exported from v253 attention)', () => {
-  it('reads seconds, minutes and hours', () => {
-    expect([staleChip(null), staleChip(59), staleChip(60), staleChip(3599), staleChip(3600)])
-      .toEqual(['STALE', 'STALE 59s', 'STALE 1m', 'STALE 59m', 'STALE 1h']);
-  });
-});
-
 describe('sb-live-pill', () => {
   const LIVE: LivePillState = { text: '151.02', arrow: 'up', state: 'live', chip: null };
 
@@ -118,16 +110,16 @@ describe('sb-live-pill', () => {
   });
 
   it('shows no arrow on a first price, and its chip by state', () => {
-    const { el, value } = mount({ text: '151.02', arrow: null, state: 'stale', chip: 'STALE 3m' });
+    const { el, value } = mount({ text: '151.02', arrow: null, state: 'stale', chip: 'Old price, 3m' });
     expect(value().textContent?.trim()).toBe('151.02');
-    expect(el.querySelector('.chip')?.textContent).toBe('STALE 3m');
+    expect(el.querySelector('.chip')?.textContent).toBe('Old price, 3m');
     expect(el.dataset['state']).toBe('stale');
-    expect(el.getAttribute('aria-label')).toBe('Live price 151.02, STALE 3m');
+    expect(el.getAttribute('aria-label')).toBe('Live price 151.02, Old price, 3m');
   });
 
-  it('names a falling price down and a closed market CLOSED', () => {
-    const { el } = mount({ text: '9.50', arrow: 'down', state: 'closed', chip: 'CLOSED' });
-    expect(el.getAttribute('aria-label')).toBe('Live price 9.50, down, CLOSED');
+  it('names a falling price down and says the market is closed', () => {
+    const { el } = mount({ text: '9.50', arrow: 'down', state: 'closed', chip: 'Market closed' });
+    expect(el.getAttribute('aria-label')).toBe('Live price 9.50, down, Market closed');
   });
 
   it.each([true, false])('flashes the text, not the pill, on a tick (animate %s: colour stays under reduced motion)', (animate) => {

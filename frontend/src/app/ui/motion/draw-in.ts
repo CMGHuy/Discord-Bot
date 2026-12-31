@@ -6,11 +6,11 @@ import { RouteEntryService } from './route-entry.service';
 
 export type DrawShape = 'inset' | 'circle' | 'canvas';
 
-/** `--dur-draw` (1200ms) plus margin: the class never outlives a lost animationend by much. */
-export const DRAW_FALLBACK_MS = 1400;
+/** `--dur-draw` (700ms, v277 §2.6) plus margin: the class never outlives a lost animationend by much. */
+export const DRAW_FALLBACK_MS = 900;
 
-/** v255 §4: the canvas reveal's length; `_motion.scss` writes the same number (motion-css.spec.ts). */
-export const DRAW_IN_CANVAS_MS = 600;
+/** The canvas reveal's length: `--dur-draw`, the same 700ms (motion-css.spec.ts and draw-in.spec.ts read the token). */
+export const DRAW_IN_CANVAS_MS = 700;
 
 const CLASS_FOR: Record<DrawShape, string> = {
   inset: 'sb-draw-in', circle: 'sb-draw-in-radial', canvas: 'sb-draw-in-canvas',

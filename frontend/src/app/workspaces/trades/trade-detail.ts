@@ -34,7 +34,6 @@ import { ExcursionEstimate } from '../../ui/excursion-estimate';
 import { Page } from '../../ui/page';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { StatusIndicator } from '../../ui/status-indicator';
 import {
   ACTION_LABELS,
@@ -108,10 +107,10 @@ function cameFromPlan(): boolean {
 }
 
 /**
- * The breadcrumb's detail segment for one trade or plan (v195 §3:
- * `Review / Trades / NVDA #a1b2c3`): the ticker and the same six-character
- * id the Trades table's ID column shows (`trades.ts` `shortId`), so the
- * crumb names what the list named. `plan-detail.ts` uses it too.
+ * The top bar's heading for one trade or plan (`NVDA #a1b2c3`): the ticker
+ * and the same six-character id the Trades table's ID column shows
+ * (`trades.ts` `shortId`), so the heading names what the list named.
+ * `plan-detail.ts` uses it too.
  */
 export function tradeCrumb(ticker: string | null, id: string | null): string {
   if (id === null) return detailCrumb(ticker, null);
@@ -140,7 +139,6 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
     Icon, Page,
     SbAttention,
     TabBar,
-    TabSlide,
     StatusIndicator,
     QualityChip,
     Button,
@@ -164,10 +162,9 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
     IfAdminDirective,
   ],
   template: `
-    <!-- v195 Phase 4: the route title is the page's one h1; the
-         breadcrumb's detail segment names the trade (tradeCrumb), and its
-         Trades crumb is the way back, so there is no back link and no scope
-         bar (spec §5.2). -->
+    <!-- v277: the top bar's h1 names the trade (tradeCrumb), and its parent
+         link is the way back, so there is no back link and no scope bar in
+         the page (spec v195 §5.2). -->
     <sb-page>
       <!-- The trade's commands, at the header's right: Delete last, as
            danger-quiet, each behind the confirm below (Global Constraints:
@@ -282,9 +279,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
              while store.trade() was null with no visible indication at all. One
              trade is never "measured zero" once loaded (a missing trade is a
              fetch error, not an empty result), so isEmpty is always false. -->
-        <!-- v256 §1: only the body slides, never the strip above it, so the
-             clip host wraps the sb-async rather than sitting on .tab-body. -->
-        <div class="tab-pane" [sbTabSlide]="activeTab()" [slideOrder]="tabOrder">
+        <div class="tab-pane">
         <sb-async
           [loading]="async().loading"
           [error]="async().error"
@@ -292,6 +287,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
           [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
           emptyReason="measured-zero"
           emptyTitle="Trade not found"
+          emptyWhen="A trade appears here once the bot records it under this id."
           shape="panel" [size]="{ rows: 3 }"
           (retry)="store.load()"
         >
@@ -598,8 +594,6 @@ export class TradeDetail {
   protected readonly whyGrid = computed<CardAreas>(() => whyAreas(this.whyPresent()));
 
   protected readonly tabs = TABS;
-  /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
-  protected readonly tabOrder = TABS.map((tab) => tab.id);
 
   /* -- v86: the cohort risk chip --------------------------------------- */
 
@@ -754,10 +748,10 @@ export class TradeDetail {
       this.chart.setTarget(trade?.ticker ?? null, trade?.id ?? null);
     });
 
-    // v195: the breadcrumb's detail segment (Review / Trades / NVDA #a1b2c3),
-    // once the trade has loaded. From an effect, never the constructor body:
-    // the router writes the title after it activates the route. Reading
-    // detail() as well puts the crumb back if a title update cleared it.
+    // v277: the top bar's heading (NVDA #a1b2c3), once the trade has loaded.
+    // From an effect, never the constructor body: the router writes the title
+    // after it activates the route. Reading detail() as well puts the heading
+    // back if a title update cleared it.
     effect(() => {
       const trade = this.store.trade();
       const crumb = trade ? tradeCrumb(trade.ticker, trade.id) : '';

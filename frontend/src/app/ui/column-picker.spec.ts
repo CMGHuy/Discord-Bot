@@ -192,7 +192,7 @@ describe('ColumnPicker trigger (v179 §3.3)', () => {
   const pickerCss = componentCss('app/ui/column-picker.ts');
   const toolbarCss = componentCss('app/ui/toolbar.ts');
 
-  it('matches the Filters button: one height, one look', () => {
+  it('matches the More filters button: one height, one look', () => {
     const trigger = ruleIn(pickerCss, '.trigger');
     const filters = ruleIn(toolbarCss, '.toolbar-sheet-button');
     for (const declaration of SHARED_CONTROL_BUTTON) {
@@ -201,9 +201,11 @@ describe('ColumnPicker trigger (v179 §3.3)', () => {
     }
   });
 
-  it('shows visible/total as the same badge the Filters button uses', () => {
+  it('shows visible/total as an outlined count that takes no accent', () => {
     expect(picker).toContain('<span class="count num">{{ visible().length }}/{{ columns().length }}</span>');
     expect(ruleIn(pickerCss, '.count')).not.toBe('');
-    expect(ruleIn(pickerCss, '.count')).toBe(ruleIn(toolbarCss, '.count'));
+    expect(ruleIn(pickerCss, '.count')).not.toContain('accent');
+    // Its toolbar twin is gone: More filters says its count in words (v277 §2.3).
+    expect(ruleIn(toolbarCss, '.count')).toBe('');
   });
 });

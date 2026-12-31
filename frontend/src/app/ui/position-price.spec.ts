@@ -1,3 +1,4 @@
+import { componentCss } from './testing/component-css';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
@@ -74,12 +75,13 @@ describe('PositionPrice', () => {
     expect(el.querySelector('.mv-err')).not.toBeNull();
     expect(el.querySelector('.pp-tag')).toBeNull();
   });
-  it('a fresh live row shows price and age only', () => {
+  it('a fresh live row in the regular session shows the figure alone (v277 §2.4)', () => {
     const asOf = new Date(NOW - 12_000).toISOString();
     const el = renderPrice(
       rowOf('stale_live', { price_as_of: asOf, price_error: null, price_error_at: null, current_price_stale: false }),
     );
-    expect(el.querySelector('.mv-age')!.textContent!.trim()).toBe('12 s ago');
+    expect(el.querySelector('sb-market-value')!.textContent).toContain('131.07');
+    expect(el.querySelector('.mv-age')).toBeNull();
     expect(el.querySelector('.mv-err')).toBeNull();
   });
   it('a held row with no price at all says so and why, never a bare dash', () => {
@@ -97,6 +99,47 @@ describe('PositionPrice', () => {
   it('a PENDING row with no price shows no no-price note', () => {
     expect(renderPrice(rowOf('no_price', { status: 'PENDING', price_error: null })).querySelector('.pp-none')).toBeNull();
   });
+  const glyph = (el: HTMLElement) => el.querySelector('.mv-age.price-old sb-icon.glyph[name="risk"]');
+  const ageOf = (el: HTMLElement) => el.querySelector('.mv-age')?.textContent?.trim() ?? null;
+
+  it('an old live row draws the warning glyph and "Old price, <age>" beside its error (v277 correction 4)', () => {
+    const el = renderPrice(rowOf('stale_live'));
+    expect(glyph(el)).not.toBeNull();
+    expect(ageOf(el)).toBe('Old price, 14m');
+    expect(el.querySelector('.mv-err')).not.toBeNull();
+  });
+
+  it('the server flag alone makes a recent price old', () => {
+    const asOf = new Date(NOW - 12_000).toISOString();
+    const el = renderPrice(rowOf('stale_live', { price_as_of: asOf, price_error: null, price_error_at: null }));
+    expect(ageOf(el)).toBe('Old price, 12s');
+  });
+
+  it('pre-market: a fresh price keeps its grey session age, an old one takes the glyph', () => {
+    const pre = { ...regular, session: 'extended', phase: 'premarket' } as MarketStatus;
+    const asOf = new Date(NOW - 30_000).toISOString();
+    const fresh = renderPrice(
+      rowOf('stale_live', { price_as_of: asOf, price_error: null, price_error_at: null, current_price_stale: false }), pre);
+    expect(ageOf(fresh)).toBe('pre-market · last trade 30 s ago');
+    expect(glyph(fresh)).toBeNull();
+    TestBed.resetTestingModule();
+    expect(glyph(renderPrice(rowOf('stale_live'), pre))).not.toBeNull();
+  });
+
+  it('a closed market or the pause keeps "last trade" for a live row, with no glyph', () => {
+    const el = renderPrice(rowOf('stale_live'), { ...regular, session: 'closed', phase: 'pause' } as MarketStatus);
+    expect(ageOf(el)).toBe('market pause · last trade 14 min ago');
+    expect(el.querySelector('sb-icon')).toBeNull();
+  });
+
+  it('only a prev_close price reads the visible words "prev close", and it never draws the glyph', () => {
+    const prev = renderPrice(rowOf('worst_case'));
+    expect(prev.querySelector('.pp-tag')!.textContent).toContain('prev close');
+    expect(prev.querySelector('sb-icon')).toBeNull();
+    TestBed.resetTestingModule();
+    expect(renderPrice(rowOf('stale_live')).textContent).not.toContain('prev close');
+  });
+
   it('holds nothing focusable, so a live update cannot move focus', () => {
     for (const name of ['worst_case', 'stale_live', 'no_price']) {
       TestBed.resetTestingModule();
@@ -115,5 +158,17 @@ describe('PositionFigure', () => {
     expect(renderFigure(1.38, 'r', 'live').querySelector('.fig-suffix')).toBeNull();
     TestBed.resetTestingModule();
     expect(renderFigure(null, 'r', 'prev_close').querySelector('.fig')!.textContent!.trim()).toBe('—');
+  });
+});
+
+describe('position cells in a table row (V277-35b fix round)', () => {
+  it('keeps the price, its tag and the no-price reason on one line from 640 (§2.4)', () => {
+    expect(componentCss('app/ui/position-price.ts', 'sb-position-price'))
+      .toMatch(/@container table \(min-width: 640px\) \{\s*:host,\s*\.pp,\s*\.last-close \{[^}]*flex-wrap:\s*nowrap/);
+  });
+
+  it('keeps a figure beside its suffix from 640', () => {
+    expect(componentCss('app/ui/position-price.ts', 'sb-position-figure'))
+      .toMatch(/@container table \(min-width: 640px\) \{\s*:host \{[^}]*flex-wrap:\s*nowrap/);
   });
 });

@@ -129,6 +129,16 @@ describe('MoreSheet (v195 Phase 3)', () => {
       .toEqual(['/risk', '/insights/analytics', '/insights/research', '/insights/reports', '/guide', '/credit']);
   });
 
+  it('leads with the wordmark, and still opens with focus on the search field (v277 §3.1)', () => {
+    open();
+    const head = dialog()!.firstElementChild!;
+    expect(head.matches('p.sheet-head')).toBe(true);
+    expect(head.querySelector('sb-wordmark')!.textContent!.trim()).toBe('Bomeo Capital');
+    expect(head.nextElementSibling!.matches('button.search')).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('button.search'));
+    expect(dialog()!.getAttribute('aria-label')).toBe('More');
+  });
+
   it('renders nothing while closed, and ignores Escape then', () => {
     expect(dialog()).toBeNull();
     expect(el.querySelector('.scrim')).toBeNull();

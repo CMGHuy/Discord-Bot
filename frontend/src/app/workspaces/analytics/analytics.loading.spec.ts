@@ -51,7 +51,7 @@ describe('Analytics tabs show per-panel skeletons while loading (v249)', () => {
       const el = open(tab);
       expect(el.querySelectorAll(`sb-${tab}-tab sb-async.pending .skeleton`)).toHaveLength(panels);
       // Edge's two tables keep their own empty state; no panel may claim a measured zero.
-      expect(el.querySelector(`sb-${tab}-tab sb-empty-state[reason="measured-zero"]`)).toBeNull();
+      expect(el.querySelector(`sb-${tab}-tab sb-empty-state[kind="measured-zero"]`)).toBeNull();
     });
 
     it(`${tab}: a failed payload replaces its skeleton with the panel's own state`, () => {

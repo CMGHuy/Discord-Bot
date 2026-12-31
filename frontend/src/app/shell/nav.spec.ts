@@ -7,7 +7,7 @@ import { routes } from '../app.routes';
 import { ICON_NAMES } from '../ui/icon';
 import {
   ALIASES, DEFAULT_PHONE_TAB_PATHS, DESTINATION_LABEL_OVERRIDES, NAV_ENTRIES, SECTION_LABEL_OVERRIDES,
-  SECTION_WORDS, breadcrumbFor, destinationFor, detailCrumb, isSectionUrl, navEntriesFor, navEntryFor,
+  SECTION_WORDS, destinationFor, detailCrumb, isSectionUrl, navEntriesFor, navEntryFor,
   phoneTabPathFor, phoneTabsFor,
 } from './nav';
 import * as navModule from './nav';
@@ -236,27 +236,9 @@ describe('isSectionUrl', () => {
   });
 });
 
-describe('breadcrumbFor (Destination / Section)', () => {
-  it.each([
-    ['/risk', null, ['Risk']],
-    ['/risk', '', ['Risk']],
-    ['/trades', null, ['Trades']],
-    ['/calendar', null, ['Calendar']],
-    ['/insights/analytics?tab=edge', null, ['Insights', 'Analytics']],
-    ['/system', null, ['System', 'Health']],
-    ['/system/versions', null, ['System', 'Versions']],
-    ['/trades/812', 'NVDA #812', ['Trades', 'NVDA #812']],
-    ['/calendar/2026-10-01', '23 Nov 2026', ['Calendar', '23 Nov 2026']],
-    ['/watchlist/NVDA', 'NVDA', ['Watchlist', 'NVDA']],
-    ['/guide', null, ['Guide']],
-    ['/guide/glossary', 'Glossary', ['Guide', 'Glossary']],
-    ['/credit', null, ['Credit']],
-  ])('reads %s (detail %j) as %j', (url, detail, expected) => {
-    expect(breadcrumbFor(url, detail)).toEqual(expected);
-  });
-
-  it('is empty off the nav, so the caller can fall back to the route title', () => {
-    expect(breadcrumbFor('/ui', 'anything')).toEqual([]);
+describe('the breadcrumb is gone (v277 §3.1)', () => {
+  it('exports no breadcrumbFor: the parent link reads navEntryFor', () => {
+    expect('breadcrumbFor' in navModule).toBe(false);
   });
 });
 

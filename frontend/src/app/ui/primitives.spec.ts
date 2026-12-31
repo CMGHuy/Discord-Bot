@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { focusHeading } from './focus-heading';
 import { allSources, allStyleSources, stripComments } from './testing/all-sources';
 import { callSites } from './testing/call-sites';
 import { globalCss } from './testing/component-css';
@@ -40,20 +41,18 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
   // glyph and placeholder text across the sheet's full width. It opens the
   // palette rather than taking input, so it is not a text input (v195 V195-18).
   ['shell/more-sheet.ts', 'class="search"'],
-  // v203 shell controls: each is a chip, an edge tab or a full-width strip with its own
-  // geometry (dot + words, a rotated 40px tab, a state line), not a labelled button. They pad
+  // v203 shell controls: each is a chip or the status button with its own
+  // geometry (dot + words, a label and a count), not a labelled button. They pad
   // to 44px with .sb-hit and carry their own accessible names.
-  ['shell/alarm-chip.ts', 'class="alarm-chip sb-hit"'],
-  ['shell/live/live-edge-tab.ts', 'class="edge-tab sb-hit"'],
-  ['shell/live/live-strip.ts', 'class="live-strip sb-hit"'],
-  // v254: the folded live column is one full-height 56px strip of icons and counts.
-  ['shell/live/live-fold-strip.ts', 'class="fold-strip sb-hit"'],
-  // v227: the voice chip is a top-bar chip like the alarm chip -- speaker glyph
+  // v227: the voice chip is a top-bar chip like the status button -- speaker glyph
   // + state word, padded to 44px by .sb-hit, aria-label naming its action.
   ['shell/voice-chip.ts', 'class="voice-chip sb-hit"'],
-  // v259: the phone intraday pill is a top-bar chip of the same family -- a 44px
-  // target around a 24px face, named by its aria-label.
-  ['shell/intraday-pill.ts', 'class="intraday-pill"'],
+  // v277 §2.1: a timeline block is an absolutely positioned span of a lane, sized and tinted by
+  // data, not a button style. It pads to 44px with .sb-hit and carries its own accessible name.
+  ['workspaces/versions/versions.ts', 'class="timeline-block sb-hit"'],
+  // v277 §3.2: the bar's status button is a state readout (risk glyph, state words, "+n") that
+  // opens its list, not a labelled button style. It pads to 44px with .sb-hit and names itself.
+  ['shell/status/status-button.ts', 'class="status-trigger sb-hit"'],
 ]);
 
 describe('no call site hand-rolls a button', () => {
@@ -111,7 +110,7 @@ describe('no call site hand-rolls a form control', () => {
  * the file, so it needs a reason.
  */
 const PROMOTED_ALLOWLIST = new Map<string, string[]>([
-  // Trade detail's <h1> is a ticker span plus a live sb-status-indicator --
+  // Trade detail's heading row (role=heading, level 2) is a ticker span plus a live sb-status-indicator --
   // rich content, not a string. sb-section-head's `heading` input is
   // `string` only (Task 5's given design); there is no slot to project a
   // component into in its place.
@@ -468,11 +467,10 @@ describe('G3: only the two elevation rules cast a shadow', () => {
     expect(shadows(globalCss())).toEqual(['var(--panel-shadow)', 'var(--shadow-overlay)']);
   });
 
-  it('_motion.scss casts a shadow only in the attention halo keyframes (v195 §1.2, v253 §2)', () => {
+  it('_motion.scss casts no shadow: its cue edge is inset (v195 §1.2, v277 §2.6)', () => {
     const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const halo = /@keyframes sb-att-halo(?:-cell)?\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g;
-    expect(shadows(motion).length).toBeGreaterThan(0);
-    expect(shadows(motion.replace(halo, ''))).toEqual([]);
+    expect(shadows(motion)).toEqual([]);
+    expect(motion).toContain('box-shadow: inset 3px 0 0 var(--att-color)');
   });
 });
 
@@ -552,5 +550,27 @@ describe('v252 §2.1: controls nest inside their panels', () => {
   it('rounds a control no rounder than the panel that holds it: both 3px (v277 §1.4)', () => {
     expect(resolveToken('--panel-inner-radius')).toBe('3px');
     expect(resolveToken('--panel-radius')).toBe('3px');
+  });
+});
+
+/* v277 §2.5: the route heading keeps programmatic focus for screen readers
+ * (focusHeading sets tabindex="-1") and draws no ring: it is not a control.
+ * Every control keeps the global :focus-visible ring. */
+describe('a programmatically focused heading draws no ring (v277 §2.5)', () => {
+  const GLOBAL = globalCss();
+
+  it('turns the outline off for a tabindex=-1 h1 only', () => {
+    expect(GLOBAL).toMatch(/h1\[tabindex=["']?-1["']?\]:is\(:focus,\s*:focus-visible\)\s*\{\s*outline:\s*none;?\s*\}/);
+    expect(GLOBAL).toMatch(/(?:^|[\n}])\s*:focus-visible\s*\{\s*outline:/);
+  });
+
+  it('focusHeading still makes the heading focusable without a tab stop', () => {
+    const heading = document.createElement('h1');
+    heading.textContent = 'Trades';
+    document.body.appendChild(heading);
+    focusHeading(heading);
+    expect(heading.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(heading);
+    heading.remove();
   });
 });

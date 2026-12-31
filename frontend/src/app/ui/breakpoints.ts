@@ -20,6 +20,14 @@ export type Viewport = 'xs' | keyof typeof BREAKPOINTS;
 /** The primary pointer is a mouse or trackpad (spec v254 §1.2, §3). */
 export const FINE_POINTER_QUERY = '(pointer: fine)';
 
+/**
+ * sb-select's mode (spec v277 §2.2, correction 3): the custom listbox on a
+ * fine pointer at the md floor and wider, the native `<select>` everywhere
+ * else -- touch, and any window narrower than 1024px. Built from the two
+ * constants above so neither literal can drift.
+ */
+export const LISTBOX_SELECT_QUERY = `${FINE_POINTER_QUERY} and (min-width: ${BREAKPOINTS.md}px)`;
+
 /** Pure, so the boundary arithmetic can be tested without a browser. */
 export function viewportFor(width: number): Viewport {
   if (width >= BREAKPOINTS.xl) return 'xl';
@@ -49,6 +57,11 @@ export class ViewportService {
   /** True on a fine primary pointer; false where `matchMedia` is missing (jsdom, SSR). */
   readonly finePointer = this.fine.asReadonly();
 
+  private readonly listbox = signal(false);
+
+  /** True where sb-select draws its listbox (`LISTBOX_SELECT_QUERY`); false where `matchMedia` is missing. */
+  readonly listboxSelect = this.listbox.asReadonly();
+
   readonly viewport = computed<Viewport>(() => viewportFor(this.width()));
 
   /** True below `sm` — where the sidebar becomes an overlay. */
@@ -67,5 +80,8 @@ export class ViewportService {
     const pointer = window.matchMedia(FINE_POINTER_QUERY);
     this.fine.set(pointer.matches);
     pointer.addEventListener('change', (event) => this.fine.set(event.matches));
+    const select = window.matchMedia(LISTBOX_SELECT_QUERY);
+    this.listbox.set(select.matches);
+    select.addEventListener('change', (event) => this.listbox.set(event.matches));
   }
 }

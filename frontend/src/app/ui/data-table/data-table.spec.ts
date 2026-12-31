@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  type AnimationCallbackEvent,
   Component,
   TemplateRef,
   computed,
@@ -15,22 +14,23 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
-import { ROW_ENTER_MS } from './row-motion';
 import { compactKeys, drawerKeys, openRowDrawer } from './testing/reachability';
 import { componentCss, ruleBody } from '../testing/component-css';
+import { compileScssFile } from '../testing/compile-scss';
+import { allSources, stripComments } from '../testing/all-sources';
+import { styleRules } from '../testing/style-rules';
 import type { Browser, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AttentionCue } from '../attention/attention';
 import { ATTENTION_STORAGE } from '../attention/attention.service';
 import { Viewport, ViewportService } from '../breakpoints';
-import { EXIT_FALLBACK_MS } from '../motion/exit';
 import { provideMotion } from '../motion/motion.service';
 import { isInline } from '../priority';
 import { RowLink } from '../row-link';
 import { SelectionModel } from '../selection';
 import { viewportStub } from '../testing/viewport-stub';
-import { DataTable, SPINNER_DELAY_MS } from './data-table';
+import { DataTable, SPINNER_DELAY_MS, overflowsX } from './data-table';
 import {
   ColumnDef,
   DetailLink,
@@ -400,7 +400,7 @@ describe('DataTable', () => {
   });
 
   it('shows the empty state only once there is nothing and nothing is loading', () => {
-    host.emptyState.set({ title: 'No trades match this filter', hint: 'Clear the filters' });
+    host.emptyState.set({ title: 'No trades match this filter', reason: 'Trades appear here once one matches.', hint: 'Clear the filters' });
     host.rows.set([]);
     host.loading.set(true);
     fixture.detectChanges();
@@ -411,6 +411,32 @@ describe('DataTable', () => {
     fixture.detectChanges();
     expect(el().querySelector('.empty-title')!.textContent).toContain('No trades match');
     expect(el().querySelector('.empty-hint')!.textContent).toContain('Clear the filters');
+    expect(el().querySelector('.empty-reason')!.textContent).toContain('Trades appear here once one matches.');
+  });
+
+  it('v277 §2.5: every workspace that gives a table an empty state says when rows will appear', () => {
+    const callers = allSources().filter(({ name, source }) =>
+      name.startsWith('app/workspaces/') && name.endsWith('.ts') && /\[emptyState\]=/.test(stripComments(source)));
+    expect(callers.map(({ name }) => name).sort()).toEqual([
+      'app/workspaces/analytics/tabs/benchmark.ts',
+      'app/workspaces/analytics/tabs/edge.ts',
+      'app/workspaces/cancels/cancels-table.ts',
+      'app/workspaces/dashboard/positions-table.ts',
+      'app/workspaces/research/research.ts',
+      'app/workspaces/risk/risk.ts',
+      'app/workspaces/system/events-tab.ts',
+      'app/workspaces/system/users-tab.ts',
+      'app/workspaces/watchlist/ticker-detail.ts',
+      'app/workspaces/watchlist/watchlist.ts',
+    ]);
+    for (const { name, source } of callers) {
+      expect(stripComments(source), name).toMatch(/\breason:\s*'[^']{12,}'/);
+    }
+  });
+
+  it('v277 §2.5: renders the reason the caller gives, with no fallback', () => {
+    expect(readFileSync(join(process.cwd(), 'src/app/ui/data-table/data-table.ts'), 'utf8'))
+      .toContain('<sb-empty-state [title]="state.title" [hint]="state.hint" [reason]="state.reason" />');
   });
 
   it('shows no empty state when the caller did not supply one', () => {
@@ -655,19 +681,19 @@ describe('DataTable rowClass', () => {
   });
 
   it('applies the class only to rows the callback names', () => {
-    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'blink' : null));
+    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'lagging' : null));
     fixture.detectChanges();
 
     const classes = bodyRows().map((r) => r.className);
-    expect(classes).toEqual(['row', 'row blink', 'row']);
+    expect(classes).toEqual(['row', 'row lagging', 'row']);
   });
 
   it('applies in phone mode too -- they are the same rows', () => {
     host.cardsAt.set(true);
-    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'blink' : null));
+    host.rowClass.set((row) => (row.ticker === 'MSFT' ? 'lagging' : null));
     fixture.detectChanges();
 
-    expect(bodyRows().map((r) => r.className)).toEqual(['row', 'row blink', 'row']);
+    expect(bodyRows().map((r) => r.className)).toEqual(['row', 'row lagging', 'row']);
   });
 });
 
@@ -983,6 +1009,125 @@ describe('DataTable row tints leave the insert tint visible (v256 §1)', () => {
   it.each(['.row:hover', '.lagging', '.has-position'])('%s sets the colour only, never the background shorthand', (selector) => {
     expect(tableRule(selector)).toContain('background-color:');
     expect(tableRule(selector)).not.toMatch(/background:/);
+  });
+});
+
+interface AlignRow { id: string; ticker: string; pnl: number }
+
+@Component({
+  imports: [DataTable],
+  template: `<sb-data-table [rows]="rows" [columns]="columns" [visible]="visible" [rowKey]="key" viewportAt="md" [cardsAt]="false" />`,
+})
+class AlignHost {
+  readonly rows: AlignRow[] = [{ id: 'a', ticker: 'AAPL', pnl: 4.2 }];
+  readonly columns: ColumnDef<AlignRow>[] = [
+    { key: 'ticker', header: 'Ticker', value: (row) => row.ticker },
+    { key: 'pnl', header: 'P&L %', value: (row) => row.pnl, numeric: true, sortable: true },
+    { key: 'note', header: 'Note', value: () => 'text' },
+  ];
+  readonly visible = ['ticker', 'pnl', 'note'];
+  readonly key = (row: AlignRow) => row.id;
+}
+
+describe('DataTable rows and alignment (v277 §2.4)', () => {
+  it('keeps every row on one line from a 640px container, and leaves the phone form below it alone', () => {
+    expect(DATA_TABLE_CSS).toMatch(/@container table \(min-width: 640px\)\s*\{\s*tbody tr\.row > td\s*\{\s*white-space:\s*nowrap;\s*\}/);
+    expect(DATA_TABLE_CSS.match(/tbody tr\.row > td\s*\{[^}]*white-space/g)).toHaveLength(1);
+  });
+
+  it('right-aligns figures and left-aligns text, headers included', () => {
+    expect(tableRule('th, td')).toContain('text-align: left');
+    expect(tableRule('.num')).toContain('text-align: right');
+    expect(tableRule('.num.sort, th.num .sort')).toContain('justify-content: flex-end');
+    expect(tableRule('.compact-cell.num')).toContain('text-align: right');
+  });
+
+  it('marks a numeric column\'s header and its cells alike, and no text column', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(AlignHost);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const numeric = (selector: string) => [...el.querySelectorAll(selector)].map((cell) => cell.classList.contains('num'));
+    expect(numeric('thead th')).toEqual([false, true, false]);
+    expect(numeric('tbody tr.row td')).toEqual([false, true, false]);
+  });
+});
+
+describe('DataTable wide tables (v277 §2.4)', () => {
+  const observers: ResizeObserverCallback[] = [];
+
+  beforeEach(() => {
+    observers.length = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { observers.push(callback); }
+      observe(): void {}
+      disconnect(): void {}
+    });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** jsdom lays nothing out: give the scroller its widths, then let the observer report a resize. */
+  function mount(scrollWidth: number, clientWidth: number): HTMLElement {
+    const fixture = TestBed.createComponent(AlignHost);
+    fixture.detectChanges();
+    const table = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('sb-data-table')!;
+    const scroller = table.querySelector<HTMLElement>('.scroller')!;
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: scrollWidth });
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: clientWidth });
+    for (const callback of observers) callback([], {} as ResizeObserver);
+    fixture.detectChanges();
+    return table;
+  }
+
+  it('overflowsX: wider than the box by more than a rounding pixel', () => {
+    expect(overflowsX({ scrollWidth: 1302, clientWidth: 1300 })).toBe(true);
+    expect(overflowsX({ scrollWidth: 1301, clientWidth: 1300 })).toBe(false);
+    expect(overflowsX({ scrollWidth: 0, clientWidth: 0 })).toBe(false);
+  });
+
+  it('flags the host while the table is wider than its box, at a desktop width, and clears it when it fits', () => {
+    expect(mount(2000, 1300).classList).toContain('scrolls');
+    expect(mount(1300, 1300).classList).not.toContain('scrolls');
+  });
+
+  it('pins the symbol, header and cells, while the table scrolls at any width', () => {
+    const table = mount(2000, 1300);
+    expect(table.querySelector('thead th.pin')!.textContent!.trim()).toBe('Ticker');
+    expect(table.querySelector('tbody tr.row td.pin')!.textContent).toContain('AAPL');
+    const pin = tableRule(':host(.scrolls) .pin');
+    for (const declaration of ['position: sticky', 'left: 0', 'z-index: 1', 'background: var(--surface)']) {
+      expect(pin).toContain(declaration);
+    }
+    expect(tableRule(':host(.scrolls) thead th.pin')).toContain('z-index: 3');
+    expect(tableRule(':host(.scrolls) .row:hover .pin')).toContain('background: var(--surface-raised)');
+  });
+
+  it('keeps the phone pin rules: below 640 the symbol pins whether or not the host scrolls', () => {
+    expect(DATA_TABLE_CSS).toMatch(/@container table \(max-width: 639px\)\s*\{[\s\S]*?\.pin\s*\{[^}]*position:\s*sticky/);
+    expect(tableRule('.phone .pin')).toContain('position: sticky');
+  });
+
+  it('keeps the expansion content to the box the reader sees while the table scrolls', () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.withExpansion.set(true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.expander')!.click();
+    fixture.detectChanges();
+    const view = el.querySelector('tr.expansion > td > .expansion-view')!;
+    expect(view.querySelector('.expansion-body')!.textContent).toContain('AAPL detail');
+    const rule = tableRule(':host(.scrolls) .expansion-view');
+    expect(rule).toContain('position: sticky');
+    expect(rule).toContain('left: var(--space-14)');
+    expect(rule).toContain('width: calc(100cqw - 2 * var(--space-14))');
+  });
+
+  it('draws a selected row as the accent tint only: no edge, outline, border or shadow of its own', () => {
+    const selected = styleRules('data-table.css', DATA_TABLE_CSS).filter(({ selector }) => selector.includes('.selected'));
+    expect(selected.length).toBeGreaterThan(0);
+    for (const { selector, body } of selected) expect(body, selector).not.toMatch(/box-shadow|outline|border/);
+    expect(tableRule('tbody tr.row.selected > td')).toContain('background: var(--accent-soft)');
   });
 });
 
@@ -1335,18 +1480,19 @@ describe('DataTable look (v195 Phase 2)', () => {
 });
 
 interface CueRow { id: string; ticker: string }
-const STOP_A: AttentionCue = { kind: 'stop', id: 'a', chip: 'STOP', announce: null, assertive: true };
+const STOP_A: AttentionCue = { kind: 'stop', id: 'a', chip: 'Stop hit', announce: null, assertive: true };
 
 @Component({
   imports: [DataTable],
   template: `<sb-data-table [rows]="rows" [columns]="columns" [visible]="['id', 'ticker']" [rowKey]="key"
-    [rowAttention]="cueFn()" [cardsAt]="cards()" (rowActivate)="activated.push($event)" />`,
+    [rowAttention]="cueFn()" [cardsAt]="cards()" [selection]="selection()" (rowActivate)="activated.push($event)" />`,
 })
 class AttentionHost {
   readonly rows: CueRow[] = [{ id: 'a', ticker: 'AAPL' }, { id: 'b', ticker: 'MSFT' }];
   readonly columns: ColumnDef<CueRow>[] = [{ key: 'id', header: 'Id', compact: { line: 2, order: 1 } }, { key: 'ticker', header: 'Ticker', compact: { line: 1, order: 1 } }];
   readonly key = (row: CueRow) => row.id;
   readonly cards = signal<boolean | null>(false);
+  readonly selection = signal<SelectionModel | null>(null);
   readonly activated: CueRow[] = [];
   readonly cueFn = signal<((row: CueRow) => AttentionCue | null) | null>((row) => (row.id === 'a' ? STOP_A : null));
 }
@@ -1364,12 +1510,12 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     return fixture;
   }
 
-  it('rings a cued row and puts its chip in the identity (pinned) cell, not the first', async () => {
+  it('cues a row and puts its label in the identity (pinned) cell, not the first', async () => {
     const fixture = mount();
     await fixture.whenStable();
     const [a, b] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.row'));
-    expect([...a.classList]).toEqual(expect.arrayContaining(['att', 'att-stop', 'att-ring']));
-    expect(a.querySelector('td.pin[data-att-chip] .att-chip')!.textContent).toBe('STOP');
+    expect([...a.classList]).toEqual(expect.arrayContaining(['att', 'att-stop']));
+    expect(a.querySelector('td.pin[data-att-chip] .att-chip')!.textContent).toBe('Stop hit');
     expect(b.classList).not.toContain('att');
     expect(b.querySelector('.att-chip')).toBeNull();
   });
@@ -1388,18 +1534,54 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     const fixture = mount(true);
     const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('li.compact-row')!;
     expect(card.classList).toContain('att-stop');
-    expect(card.querySelector(':scope > .att-chip')!.textContent).toBe('STOP');
+    expect(card.querySelector(':scope > .att-chip')!.textContent).toBe('Stop hit');
     card.querySelector<HTMLButtonElement>('.compact-hit')!.click();
     expect(written).toEqual(['stop:a']);
   });
 
-  it('no rowAttention: no ring, no chip, nothing written on a click', () => {
+  it('no rowAttention: no cue, no label, nothing written on a click', () => {
     const fixture = mount();
     fixture.componentInstance.cueFn.set(null);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     el.querySelector<HTMLElement>('tbody tr.row td')!.click();
     expect([el.querySelectorAll('.att').length, el.querySelectorAll('.att-chip').length, written]).toEqual([0, 0, []]);
+  });
+
+  it('tells a selected row from a cued one by element: a tint on its cells, an edge and words on its pin cell (v277 §2.4, correction 8)', async () => {
+    const fixture = mount();
+    const selection = new SelectionModel(signal(['a', 'b']));
+    fixture.componentInstance.selection.set(selection);
+    selection.select('a');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const [a, b] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('tbody tr.row'));
+    expect([a.classList.contains('selected'), a.classList.contains('att-stop'), a.querySelector('td.pin .att-chip')?.textContent])
+      .toEqual([true, true, 'Stop hit']);
+    selection.select('b');
+    fixture.detectChanges();
+    expect([a.classList.contains('selected'), a.classList.contains('att'), b.classList.contains('selected'), b.classList.contains('att')])
+      .toEqual([false, true, true, false]);
+    const edge = ruleBody(compileScssFile('styles/_motion.scss'),
+      'tr.att > td[data-att-chip], tr.att:not(:has(> td[data-att-chip])) > td:first-child');
+    expect(edge).toContain('box-shadow: inset 3px 0 0 var(--att-color)');
+    expect(edge).not.toMatch(/background/);
+    expect(tableRule('tbody tr.row.selected > td')).not.toMatch(/box-shadow/);
+  });
+
+  // V277-53b: on an expandable table the first cell is the chevron, which is not pinned and scrolls away.
+  it.each([
+    ['a chevron before the symbol', '<td class="expander-cell"></td><td data-att-chip id="sym"></td><td></td>', 'sym'],
+    ['a picker column before the symbol', '<td class="expander-cell"></td><td></td><td data-att-chip id="sym"></td>', 'sym'],
+    ['no symbol cell', '<td id="first"></td><td></td>', 'first'],
+  ])('draws the cue edge on one cell: %s', (_name, cells, edged) => {
+    const table = document.createElement('table');
+    table.innerHTML = `<tbody><tr class="att att-stop">${cells}</tr><tr><td></td><td data-att-chip></td></tr></tbody>`;
+    const selectors = styleRules('styles/_motion.scss', stripComments(compileScssFile('styles/_motion.scss')))
+      .filter((rule) => rule.selector.startsWith('tr.att') && /box-shadow/.test(rule.body))
+      .flatMap((rule) => rule.selector.split(/,\s*(?=tr\.)/));
+    const matched = Array.from(table.querySelectorAll('td')).filter((td) => selectors.some((s) => td.matches(s)));
+    expect(matched.map((td) => td.id)).toEqual([edged]);
   });
 });
 
@@ -1626,387 +1808,50 @@ describe('DataTable row detail at every width (spec v254 §1.2-§1.4)', () => {
   });
 });
 
-/* Spec v256 §1 "List insert" / "List remove", §2, D3; index Handoff 5-8;
- * Review Focus 1 and 2. Only rows that arrive or leave in a live change of
- * the same set move; everything else re-renders still.
- *
- * Angular never calls (animate.enter)/(animate.leave) here: core decides at
- * import time that animations are unsupported because jsdom has no
- * getAnimations(), and the builder imports core before any setup file can
- * add one. Stubbing it would make every leave removal async and break the
- * synchronous row assertions across the suite. So these tests do what the
- * browser's Angular does: call onRowEnter on each rendered row after a change
- * and onRowLeave on the element of a row that just went, reading the same
- * live diff. The source pin at the end keeps the bindings on the template. */
-const AMD: Row = { id: 'd', ticker: 'AMD', pnl: 1.1, held: '2d' };
-const TSLA: Row = { id: 'e', ticker: 'TSLA', pnl: 0, held: '1d' };
-
+/* v277 §2.6: a row that arrives or leaves appears or goes at once; the table moves nothing. */
 @Component({
   imports: [DataTable],
-  template: `
-    <ng-template #expansion let-row><div class="expansion-body">{{ row.ticker }} detail</div></ng-template>
-    <sb-data-table
-      [rows]="rows()"
-      [columns]="columns"
-      [visible]="['ticker', 'pnl']"
-      [rowKey]="rowKey"
-      [pagination]="pagination()"
-      [cardsAt]="cardsAt()"
-      [rowMotion]="rowMotion()"
-      [expansion]="withExpansion() ? expansionTemplate() : null"
-    />
-  `,
+  template: `<sb-data-table [rows]="rows()" [columns]="columns" [visible]="['ticker', 'pnl']" [rowKey]="rowKey"
+    [pagination]="pagination" [cardsAt]="false" />`,
 })
-class MotionHost {
+class RowsHost {
   readonly rows = signal<Row[]>(ROWS);
-  readonly pagination = signal<PageSpec | null>(null);
-  readonly cardsAt = signal<boolean | null>(false);
-  readonly rowMotion = signal(true);
-  readonly withExpansion = signal(false);
-  readonly expansionTemplate = viewChild.required<TemplateRef<RowContext<Row>>>('expansion');
+  readonly pagination: PageSpec = { total: 3, page: 1, perPage: 4 };
   readonly columns: ColumnDef<Row>[] = [
-    { key: 'ticker', header: 'Ticker', value: (row) => row.ticker, compact: { line: 1, order: 1 } },
-    { key: 'pnl', header: 'P&L %', value: (row) => row.pnl, numeric: true, compact: { line: 1, order: 2 } },
+    { key: 'ticker', header: 'Ticker', value: (row) => row.ticker },
+    { key: 'pnl', header: 'P&L %', value: (row) => row.pnl, numeric: true },
   ];
   readonly rowKey = (row: Row) => row.id;
 }
 
-/** The two callbacks Angular invokes from the template (protected on DataTable). */
-interface RowMotionHooks {
-  onRowEnter(event: AnimationCallbackEvent, row: Row): void;
-  onRowLeave(event: AnimationCallbackEvent, row: Row, counts?: boolean): void;
-}
-
-describe('DataTable rowMotion (v256 §1)', () => {
-  let fixture: ComponentFixture<MotionHost>;
-  let host: MotionHost;
-  let hooks: RowMotionHooks;
-  const settle = () => { fixture.detectChanges(); TestBed.tick(); };
-  const el = (): HTMLElement => fixture.nativeElement;
-  const rowEls = () => [...el().querySelectorAll<HTMLElement>('tbody tr.row, li.compact-row')];
-  const row = (ticker: string) => rowEls().find((r) => r.textContent!.includes(ticker));
-  const label = (r: Element) => r.querySelector('td:not(.expander-cell), .compact-cell')!.textContent!.trim();
-  const entering = () => [...el().querySelectorAll('.row-enter')].map(label);
-  const fillers = () => el().querySelectorAll('tbody tr.filler').length;
-  const byTicker = (ticker: string) => [AMD, TSLA, ...ROWS].find((r) => r.ticker === ticker)!;
-
-  function event(target: Element): AnimationCallbackEvent & { animationComplete: ReturnType<typeof vi.fn> } {
-    return { target, animationComplete: vi.fn() } as unknown as AnimationCallbackEvent & {
-      animationComplete: ReturnType<typeof vi.fn>;
-    };
-  }
-
-  /** What Angular does after a render: the enter hook on every row element (only new ones in a browser; calling it on all is stricter). */
-  function enterAll(): void {
-    for (const r of rowEls()) hooks.onRowEnter(event(r), byTicker(label(r)));
-  }
-
-  /** What Angular does at removal: the leave hook on the element that went. */
-  function leave(target: HTMLElement, ticker: string, counts = true) {
-    const ev = event(target);
-    hooks.onRowLeave(ev, byTicker(ticker), counts);
-    return ev;
-  }
-
-  function mount(animate: boolean | 'live'): void {
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideMotion(animate)],
-    });
-    fixture = TestBed.createComponent(MotionHost);
-    host = fixture.componentInstance;
-    settle();
-    hooks = fixture.debugElement.query(By.directive(DataTable)).componentInstance as unknown as RowMotionHooks;
-    enterAll(); // the browser's first render calls the enter hook on every row
-  }
-
-  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
-  afterEach(() => vi.useRealTimers());
-
-  it('moves nothing on the first render', () => {
-    mount(true);
-    expect(entering()).toEqual([]);
-  });
-
-  it('slides and tints only the row that arrives in a live change; enter never blocks', () => {
-    mount(true);
-    host.rows.set([AMD, ...ROWS]);
-    settle();
-    const amd = event(row('AMD')!);
-    hooks.onRowEnter(amd, AMD);
-    enterAll();
-    expect(entering()).toEqual(['AMD']);
-    expect(amd.animationComplete).toHaveBeenCalledTimes(1);
-  });
-
-  it('moves nothing when no key survives: a page, sort-replaced page or scope change', () => {
-    mount(true);
-    const msft = row('MSFT')!;
-    host.rows.set([AMD, TSLA]);
-    settle();
-    enterAll();
-    const gone = leave(msft, 'MSFT');
-    expect(entering()).toEqual([]);
-    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(msft.classList.contains('row-leave')).toBe(false);
-  });
-
-  it('keeps the tint under reduced motion (the CSS block drops the slide)', () => {
-    mount(false);
-    host.rows.set([AMD, ...ROWS]);
-    settle();
-    enterAll();
-    expect(entering()).toEqual(['AMD']);
-  });
-
-  it('folds a leaving row, inert, until it is gone, leaving no motion trace', () => {
-    mount(true);
-    const msft = row('MSFT')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    const gone = leave(msft, 'MSFT');
-    expect(msft.classList.contains('row-leave')).toBe(true);
-    expect(msft.hasAttribute('inert')).toBe(true);
-    expect(msft.querySelectorAll('td > .row-fold')).toHaveLength(msft.querySelectorAll('td').length);
-    expect(gone.animationComplete).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    settle();
-    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(row('MSFT')).toBeUndefined();
-    expect(el().querySelector('.row-leave, .row-fold, [inert]')).toBeNull();
-    expect(el().querySelector('[style*="will-change"]')).toBeNull();
-  });
-
-  it('removes a row at once under reduced motion, without a fold', () => {
-    mount(false);
-    const msft = row('MSFT')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    const gone = leave(msft, 'MSFT');
-    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(msft.querySelector('.row-fold')).toBeNull();
-    expect(row('MSFT')).toBeUndefined();
-  });
-
-  it('tints a row re-added after a reduced-motion removal: every leave reads the diff', () => {
-    mount(false);
-    const msft = row('MSFT')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    leave(msft, 'MSFT');
-    host.rows.set(ROWS);
-    settle();
-    enterAll();
-    expect(entering()).toEqual(['MSFT']);
-  });
-
-  it('removes at once and moves nothing when rowMotion is off', () => {
-    mount(true);
-    host.rowMotion.set(false);
-    settle();
-    const msft = row('MSFT')!;
-    host.rows.set([AMD, ROWS[0], ROWS[2]]);
-    settle();
-    enterAll();
-    const gone = leave(msft, 'MSFT');
-    expect(entering()).toEqual([]);
-    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(msft.querySelector('.row-fold')).toBeNull();
-  });
-
-  it('holds a filler slot back while a row folds, then fills it', () => {
-    mount(true);
-    host.pagination.set({ total: 3, page: 1, perPage: 4 });
-    settle();
-    expect(fillers()).toBe(1);
-    const msft = row('MSFT')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    leave(msft, 'MSFT');
-    settle();
-    expect(fillers()).toBe(1);
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    settle();
-    expect(fillers()).toBe(2);
-  });
-
-  it('leaves no stuck filler hold when the OS setting flips after a reduced-motion removal', () => {
-    const listeners: Array<(e: { matches: boolean }) => void> = [];
-    const list = {
-      matches: true,
-      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.push(fn),
-      removeEventListener: () => undefined,
-    };
-    const win = window as unknown as { matchMedia?: unknown };
-    const saved = win.matchMedia;
-    win.matchMedia = () => list;
-    try {
-      mount('live');
-      host.pagination.set({ total: 3, page: 1, perPage: 4 });
-      settle();
-      const msft = row('MSFT')!;
-      host.rows.set([ROWS[0], ROWS[2]]);
-      settle();
-      leave(msft, 'MSFT'); // reduced motion: removed at once, nothing folds
-      for (const fn of listeners) fn({ matches: false }); // the OS now allows motion
-      settle();
-      expect(fillers()).toBe(2);
-    } finally {
-      win.matchMedia = saved;
-    }
-  });
-
-  it('holds no filler under reduced motion', () => {
-    mount(false);
-    host.pagination.set({ total: 3, page: 1, perPage: 4 });
-    settle();
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    expect(fillers()).toBe(2);
-  });
-
-  it('folds an open expansion row with its row and counts them as one', () => {
-    mount(true);
-    host.withExpansion.set(true);
-    host.pagination.set({ total: 3, page: 1, perPage: 4 });
-    settle();
-    row('MSFT')!.querySelector<HTMLButtonElement>('.detail-toggle')!.click();
-    settle();
-    const msft = row('MSFT')!;
-    const detail = el().querySelector<HTMLElement>('tr.expansion')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    leave(msft, 'MSFT');
-    const detailGone = leave(detail, 'MSFT', false);
-    expect(detail.classList.contains('row-leave')).toBe(true);
-    settle();
-    expect(fillers()).toBe(1);
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    settle();
-    expect(detailGone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(el().querySelector('tr.expansion')).toBeNull();
-    expect(fillers()).toBe(2);
-  });
-
-  it('does not count an expansion row as a leaving row of its own', () => {
-    mount(true);
-    host.withExpansion.set(true);
-    host.pagination.set({ total: 3, page: 1, perPage: 4 });
-    settle();
-    row('MSFT')!.querySelector<HTMLButtonElement>('.detail-toggle')!.click();
-    settle();
-    const detail = el().querySelector<HTMLElement>('tr.expansion')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    leave(detail, 'MSFT', false);
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    settle();
-    expect(fillers()).toBe(1);
-  });
-
-  it('moves compact cards the same way', () => {
-    mount(true);
-    host.cardsAt.set(true);
-    settle();
-    const msft = row('MSFT')!;
-    host.rows.set([AMD, ROWS[0], ROWS[2]]);
-    settle();
-    enterAll();
-    const gone = leave(msft, 'MSFT');
-    expect(row('AMD')!.classList.contains('row-enter')).toBe(true);
-    expect(msft.querySelector(':scope > .row-fold > .row-fold-inner > .row-fold-pad > .compact-hit')).not.toBeNull();
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(row('MSFT')).toBeUndefined();
-  });
-
-  it('moves nothing on a phone/desktop swap of the same rows', () => {
-    mount(true);
-    const msft = row('MSFT')!;
-    host.cardsAt.set(true);
-    settle();
-    enterAll();
-    const gone = leave(msft, 'MSFT');
-    expect(entering()).toEqual([]);
-    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(msft.querySelector('.row-fold')).toBeNull();
-    expect(el().querySelector('tbody tr.row')).toBeNull();
-    expect(el().querySelectorAll('li.compact-row')).toHaveLength(3);
-  });
-
-  it('replays nothing for an arrived row on a later phone/desktop swap', () => {
-    mount(true);
-    host.rows.set([AMD, ...ROWS]);
-    settle();
-    enterAll();
-    expect(entering()).toEqual(['AMD']);
-    vi.advanceTimersByTime(ROW_ENTER_MS + 100);
-    host.cardsAt.set(true);
-    settle();
-    enterAll();
-    expect(entering()).toEqual([]);
-  });
-
-  it('replays nothing when the detail of an arrived row opens later', () => {
-    mount(true);
-    host.withExpansion.set(true);
-    settle();
-    host.rows.set([AMD, ...ROWS]);
-    settle();
-    enterAll();
-    vi.advanceTimersByTime(ROW_ENTER_MS + 100);
-    row('AMD')!.querySelector<HTMLButtonElement>('.detail-toggle')!.click();
-    settle();
-    const detail = el().querySelector<HTMLElement>('tr.expansion')!;
-    hooks.onRowEnter(event(detail), AMD);
-    expect(el().querySelector('.row-enter')).toBeNull();
-  });
-
-  it('keeps the first fold in the filler hold when a second row leaves mid-fold', () => {
-    mount(true);
-    host.pagination.set({ total: 3, page: 1, perPage: 4 });
-    settle();
-    const msft = row('MSFT')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    leave(msft, 'MSFT');
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS / 2);
-    const aapl = row('AAPL')!;
-    host.rows.set([ROWS[2]]);
-    settle();
-    leave(aapl, 'AAPL');
-    settle();
-    expect(fillers()).toBe(1);
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS / 2);
-    settle();
-    expect(fillers()).toBe(2);
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    settle();
-    expect(fillers()).toBe(3);
-  });
-
-  it('ends a leave cleanly when the table re-sorts mid-fold, keeping the filler hold', () => {
-    mount(true);
-    host.pagination.set({ total: 3, page: 1, perPage: 4 });
-    settle();
-    const msft = row('MSFT')!;
-    host.rows.set([ROWS[0], ROWS[2]]);
-    settle();
-    const gone = leave(msft, 'MSFT');
-    host.rows.set([{ ...ROWS[2], pnl: 9.9 }, { ...ROWS[0], pnl: 5 }]);
-    settle();
-    expect(fillers()).toBe(1);
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    settle();
-    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
-    expect(fillers()).toBe(2);
-    expect([...el().querySelectorAll('tbody tr.row')].map(label)).toEqual(['NVDA', 'AAPL']);
-    expect(el().querySelector('.row-leave, .row-enter, .row-fold')).toBeNull();
-  });
-
-  it('binds the hooks on the row, its expansion and the compact card', () => {
+describe('no row motion (v277 §2.6)', () => {
+  it('declares no rowMotion input, no enter or leave hook and no row-motion module', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/ui/data-table/data-table.ts'), 'utf8');
-    expect(source).toMatch(/<li class="compact-row"[^>]*\(animate\.enter\)="onRowEnter\(\$event, row\)"[^>]*\(animate\.leave\)="onRowLeave\(\$event, row\)"/);
-    expect(source).toMatch(/<tr class="row"[^>]*\(animate\.enter\)="onRowEnter\(\$event, row\)"[^>]*\(animate\.leave\)="onRowLeave\(\$event, row\)"/);
-    expect(source).toMatch(/<tr class="expansion[^>]*\(animate\.enter\)="onRowEnter\(\$event, row\)"[^>]*\(animate\.leave\)="onRowLeave\(\$event, row, false\)"/);
+    expect(source).not.toMatch(/rowMotion|onRowEnter|onRowLeave|animate\.(?:enter|leave)|row-motion|leavingCount/);
+    expect(existsSync(join(process.cwd(), 'src/app/ui/data-table/row-motion.ts'))).toBe(false);
+    expect(existsSync(join(process.cwd(), 'src/testing/row-motion.contract.ts'))).toBe(false);
+  });
+
+  it('adds and drops a row at once, and the filler rows follow the rows shown', () => {
+    TestBed.configureTestingModule({ animationsEnabled: true, providers: [provideZonelessChangeDetection(), provideMotion(true)] });
+    const fixture = TestBed.createComponent(RowsHost);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const tickers = () => [...el.querySelectorAll('tbody tr.row')].map((tr) => tr.querySelector('td')!.textContent!.trim());
+    const fillers = () => el.querySelectorAll('tbody tr.filler').length;
+    expect([tickers(), fillers()]).toEqual([['AAPL', 'MSFT', 'NVDA'], 1]);
+    fixture.componentInstance.rows.set([ROWS[0], ROWS[2]]);
+    fixture.detectChanges();
+    expect([tickers(), fillers()]).toEqual([['AAPL', 'NVDA'], 2]);
+    fixture.componentInstance.rows.set([{ id: 'd', ticker: 'AMD', pnl: 1.1, held: '2d' }, ROWS[0], ROWS[2]]);
+    fixture.detectChanges();
+    expect([tickers(), fillers()]).toEqual([['AMD', 'AAPL', 'NVDA'], 1]);
+    expect(el.querySelector('[class*="row-enter"], [class*="row-leave"], [class*="row-fold"]')).toBeNull();
+  });
+});
+
+describe('the inert compact line (v277 §2.4)', () => {
+  it('draws no ticker-cell hint button, which could not be tapped there', () => {
+    expect(DATA_TABLE_CSS).toMatch(/\.compact-row[^{]*\.ticker-cell > sb-hint[^{]*\{[^}]*display:\s*none/);
   });
 });

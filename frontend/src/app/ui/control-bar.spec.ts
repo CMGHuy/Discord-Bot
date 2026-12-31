@@ -97,8 +97,8 @@ describe('ControlBar one row pattern (v179 §3.3)', () => {
   });
 });
 
-/* v195 Phase 2: Clear is the same quiet control as sb-filter-bar's ghost
- * "Clear all", not an accent link: the accent is for selected state. */
+/* v195 Phase 2: Clear is the same quiet control as the toolbar summary's ghost
+ * "Clear all" (v277 §2.3),not an accent link: the accent is for selected state. */
 describe('ControlBar Clear is a quiet control (v195 Phase 2)', () => {
   const rule = (selector: string) => {
     const found = CONTROL_BAR_CSS.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';

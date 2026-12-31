@@ -9,10 +9,9 @@
 .slot:empty {
   display: none;
 }
-/* baseline: the h1 and the first line of the actions (buttons, counts,
-   chips) share one baseline when they sit on one line (ui-design.md,
-   mixed sizes align on the baseline). flex-start left 44px buttons'
-   labels 8px below the title on every page with actions. */
+/* baseline: the as-of line and the first line of the actions (buttons,
+   counts, chips) share one baseline when they sit on one line (ui-design.md,
+   mixed sizes align on the baseline). */
 .bar {
   display: flex;
   flex-wrap: wrap;
@@ -23,20 +22,6 @@
 .heading {
   flex: 1 1 280px;
   min-width: 0;
-}
-.title {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-title);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-.description {
-  margin: var(--space-4) 0 0;
-  max-width: min(65ch, 100%);
-  color: var(--text-muted);
-  font-size: var(--text-body);
 }
 .actions {
   display: flex;

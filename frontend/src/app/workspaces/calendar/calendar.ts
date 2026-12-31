@@ -177,6 +177,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         emptyTitle="No closed trades this month"
+        emptyWhen="A trade appears on its day once it closes."
         emptyHint="Pick another month, or widen the filters."
         shape="table" [size]="{ rows: 6, cols: 7 }"
         (retry)="store.load()"
@@ -271,7 +272,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         <!-- A failed day request is an empty day by design (calendar.store.ts),
              so there is no error to show; Retry re-selects the day. -->
         <sb-async shape="panel" [size]="{ rows: 6 }" [loading]="store.dayLoading()" [error]="null" [empty]="false"
-                  emptyReason="measured-zero" emptyTitle="No closed trades on this day" (retry)="store.selectDay(day)">
+                  emptyReason="measured-zero" emptyTitle="No closed trades on this day" emptyWhen="Trades appear here on the day they close." (retry)="store.selectDay(day)">
           @if (store.dayDetail() === null || store.dayDetail()!.trades.length === 0) {
             <p class="day-empty">No closed trades on this day under the current filter.</p>
           } @else if (store.dayDetail(); as detail) {

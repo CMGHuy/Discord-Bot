@@ -7,6 +7,7 @@ import { Icon } from '../ui/icon';
 import { SessionStore } from '../stores/session.store';
 import { NavEntry, navEntriesFor } from './nav';
 import { TabBarPrefs } from './tab-bar-prefs';
+import { Wordmark } from './wordmark';
 
 /** One group of the More sheet: a destination, and the pages it links to. */
 export interface MoreGroup {
@@ -42,9 +43,9 @@ export function morePageGroups(entries: readonly NavEntry[], tabs: readonly NavE
  * A modal bottom sheet: scrim, `role=dialog`, focus trapped while open and
  * returned to the More tab on close (FocusTrap restores what had focus).
  * Escape, the scrim, Close and choosing a page all close it; the shell owns
- * the open state. The search field is first, so it takes focus; it only
- * asks (`searchRequested`), and the shell closes the sheet and opens the
- * command palette (V195-20).
+ * the open state. The wordmark heads the sheet (v277 §3.1); the search field
+ * is the first control, so it takes focus; it only asks (`searchRequested`),
+ * and the shell closes the sheet and opens the command palette (V195-20).
  *
  * `display: contents` on the host: the shell's grid must not give this
  * element a cell of its own.
@@ -52,12 +53,13 @@ export function morePageGroups(entries: readonly NavEntry[], tabs: readonly NavE
 @Component({
   selector: 'sb-more-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon, FocusTrap, Button],
+  imports: [RouterLink, Icon, FocusTrap, Button, Wordmark],
   host: { '(document:keydown.escape)': 'onEscape()' },
   template: `
     @if (open()) {
       <div class="scrim" aria-hidden="true" (click)="closed.emit()"></div>
       <div class="sheet elev-overlay sb-sheet-in" role="dialog" aria-modal="true" aria-label="More" sbFocusTrap>
+        <p class="sheet-head"><sb-wordmark /></p>
         <button type="button" class="search" (click)="searchRequested.emit()">
           <span class="glyph" aria-hidden="true"><sb-icon name="search" /></span>
           <span>Search or jump…</span>

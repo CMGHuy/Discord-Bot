@@ -18,7 +18,10 @@ import {
   STATUS_CHIPS,
   chipQuery,
   tradeColumns,
+  tradesBaselineColumns,
+  TRADES_TABLE_ID,
 } from './trades.columns';
+import { readTableColumns } from '../../ui/table-prefs';
 
 /* NG54 — the status chips.
  *
@@ -106,16 +109,24 @@ describe('chipQuery', () => {
 // --- SR16: the two column sets -------------------------------------------
 
 describe('trade column sets', () => {
+  it('puts the symbol first and leaves the short id to the picker (v277 §2.4)', () => {
+    for (const set of [COMPACT_COLUMNS, FULL_COLUMNS, PHONE_COMPACT_COLUMNS]) {
+      expect(set[0]).toBe('ticker');
+      expect(set).not.toContain('num');
+    }
+    expect(tradeColumns().find((c) => c.key === 'num')!.inlineFrom).toBe('sm');
+  });
+
   it('compact is exactly the spec list', () => {
     expect(COMPACT_COLUMNS).toEqual([
-      'num', 'status', 'ticker', 'confidence_level', 'direction', 'badge',
+      'ticker', 'status', 'confidence_level', 'direction', 'badge',
       'now', 'plan', 'pnl_pct', 'r_multiple', 'held', 'opened_at', 'closed_at',
     ]);
   });
 
   it('full is exactly the spec list', () => {
     expect(FULL_COLUMNS).toEqual([
-      'num', 'status', 'ticker', 'confidence_level', 'direction', 'badge',
+      'ticker', 'status', 'confidence_level', 'direction', 'badge',
       'now', 'plan', 'risk_reward', 'r_multiple', 'strategy', 'horizon',
       'pnl_pct', 'realized_pnl_amount', 'held', 'opened_at', 'closed_at',
     ]);
@@ -279,7 +290,7 @@ describe('phone column baseline', () => {
   it('shows the same compact set, with P&L ahead of the 12rem Plan cell', () => {
     expect([...PHONE_COMPACT_COLUMNS].sort()).toEqual([...COMPACT_COLUMNS].sort());
     expect(PHONE_COMPACT_COLUMNS.indexOf('pnl_pct')).toBeLessThan(PHONE_COMPACT_COLUMNS.indexOf('plan'));
-    expect(PHONE_COMPACT_COLUMNS.slice(0, 4)).toEqual(['status', 'ticker', 'pnl_pct', 'plan']);
+    expect(PHONE_COMPACT_COLUMNS.slice(0, 4)).toEqual(['ticker', 'status', 'pnl_pct', 'plan']);
   });
 
   it('only re-orders compact: full is an explicit request for width', () => {
@@ -335,5 +346,43 @@ describe('tradeColumns text renderers (v248)', () => {
     expect(val('r_multiple', { r_multiple: -1.65, price_kind: 'prev_close' })).toBe('−1.65 at prev close');
     expect(val('r_multiple', { r_multiple: 2, status: 'CLOSED' })).toBe('+2.00');
     expect(val('pnl_pct', { pnl_pct: null })).toBe('—');
+  });
+});
+
+describe('Trades figures and the printed plan (v277 §2.4)', () => {
+  const columns = tradeColumns();
+  const def = (key: string) => columns.find((column) => column.key === key)!;
+  /** Single figures: right-aligned in header and cell through `numeric`. */
+  const FIGURES = ['now', 'pnl_pct', 'held', 'entry', 'stop_loss', 'target', 'risk_reward', 'r_multiple', 'shares',
+    'position_value', 'realized_pnl_amount', 'exit_price', 'trigger_price', 'target2', 'follow_score'];
+  /** Words, dates and composite cells: left-aligned. */
+  const TEXT = ['ticker', 'num', 'status', 'direction', 'badge', 'plan', 'strategy', 'horizon', 'tier', 'origin', 'opened_at', 'closed_at'];
+
+  it.each(FIGURES)('%s is a right-aligned figure', (key) => expect(def(key).numeric).toBe(true));
+  it.each(TEXT)('%s is left-aligned text', (key) => expect(def(key).numeric).toBeFalsy());
+
+  it('prints stop and target in the row from 1024 and on the phone card: the plan column', () => {
+    const plan = def('plan');
+    expect(isInline(plan.inlineFrom, 'md')).toBe(true);
+    expect(isInline(plan.inlineFrom, 'xs')).toBe(true);
+    expect(plan.compact).toEqual({ line: 2, order: 1 });
+    for (const set of [COMPACT_COLUMNS, FULL_COLUMNS, PHONE_COMPACT_COLUMNS]) expect(set).toContain('plan');
+  });
+});
+
+describe('Trades defaults without Held (v277 width decision)', () => {
+  it('leaves Held out of the Trades compact defaults, desktop and phone, but keeps it pickable', () => {
+    for (const phone of [false, true]) {
+      expect(tradesBaselineColumns('compact', phone)).toEqual(baselineColumns('compact', phone).filter((k) => k !== 'held'));
+    }
+    expect(tradesBaselineColumns('full', false)).toEqual(FULL_COLUMNS);
+    expect(tradeColumns().map((c) => c.key)).toContain('held');
+  });
+
+  it('keeps Held in a saved arrangement that includes it', () => {
+    const saved = ['ticker', 'held', 'status'];
+    const columns = readTableColumns({ 'tables.trades.compact.columns': saved }, TRADES_TABLE_ID, 'compact',
+      tradesBaselineColumns('compact', false), tradeColumns().map((c) => c.key));
+    expect(columns.slice(0, 3)).toEqual(saved);
   });
 });

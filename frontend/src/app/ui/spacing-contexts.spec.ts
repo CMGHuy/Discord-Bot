@@ -100,8 +100,8 @@ const ROW = (y: string, x: string, row: string, pad: string, gap: string, radius
 });
 
 const CASES: Array<[string, Context, Record<string, string>]> = [
-  ['dense, fine pointer, 1440', { width: 1440, coarse: false, comfortable: false }, ROW('6px', '10px', '34px', '14px', '12px', '3px')],
-  ['dense, fine pointer, 1024', { width: 1024, coarse: false, comfortable: false }, ROW('6px', '10px', '34px', '14px', '12px', '3px')],
+  ['dense, fine pointer, 1440', { width: 1440, coarse: false, comfortable: false }, ROW('6px', '8px', '34px', '14px', '12px', '3px')],
+  ['dense, fine pointer, 1024', { width: 1024, coarse: false, comfortable: false }, ROW('6px', '8px', '34px', '14px', '12px', '3px')],
   ['comfortable, fine pointer, 1440', { width: 1440, coarse: false, comfortable: true }, ROW('12px', '16px', '44px', '20px', '12px', '3px')],
   ['touch: coarse pointer at 1440, comfortable chosen', { width: 1440, coarse: true, comfortable: true }, ROW('10px', '10px', '44px', '14px', '12px', '3px')],
   ['touch: fine pointer at 1023', { width: 1023, coarse: false, comfortable: false }, ROW('10px', '10px', '44px', '14px', '12px', '3px')],
