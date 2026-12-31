@@ -40,6 +40,8 @@ export function windowFor(key: string): number | null {
   imports: [Button, Segmented],
   template: `
     <div class="bar" role="toolbar" aria-label="Chart controls">
+      <!-- A chart's own controls (the equity chart's Interval and Trades), before everything shared. -->
+      <ng-content select="[chart-controls]" />
       @if (ranges().length) {
         <sb-segmented class="range" label="Range" [options]="rangeOptions()" [value]="range() ?? ''"
                       (valueChange)="rangeChange.emit($event)" />
@@ -70,8 +72,10 @@ export function windowFor(key: string): number | null {
           </div>
         }
       }
-      <button sb-button type="button" variant="icon" class="fullscreen" aria-label="Fullscreen"
-              (click)="fullscreen.emit()">⤢</button>
+      @if (showFullscreen()) {
+        <button sb-button type="button" variant="icon" class="fullscreen" aria-label="Fullscreen"
+                (click)="fullscreen.emit()">⤢</button>
+      }
     </div>
   `,
 })
@@ -81,6 +85,8 @@ export class ChartToolbar {
   readonly layers = input<readonly ChartLayer[]>([]);
   readonly ranges = input<readonly ChartRange[]>([]);
   readonly range = input<string | null>(null);
+  /** False for a chart with no fullscreen view (the Dashboard's equity chart). */
+  readonly showFullscreen = input(true);
   readonly rangeChange = output<string>();
   readonly fullscreen = output<void>();
 

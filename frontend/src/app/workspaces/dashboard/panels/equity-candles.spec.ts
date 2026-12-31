@@ -607,7 +607,7 @@ describe('sb-equity-candles', () => {
 
   it('puts the readout on the toggle buttons\' text line on desktop (v246 §A2: last baseline, the fields\' first line is a caption)', () => {
     const sourceCss = componentCss('app/workspaces/dashboard/panels/equity-candles.ts');
-    expect(ruleBody(sourceCss, '.controls, .readout')).toBe('align-self: last baseline;');
+    expect(ruleBody(sourceCss, '.toolbar, .readout')).toBe('align-self: last baseline;');
   });
 
   it('carries no "Paper account" caption under the readout (dropped 2026-10-23)', () => {
@@ -1052,9 +1052,23 @@ describe('sb-equity-candles toggles in sb-field (v246 §A2)', () => {
   });
 
   it('wraps both segmented groups of the toggle row in a field', () => {
-    const row = SOURCE.slice(SOURCE.indexOf('<div class="controls">'), SOURCE.indexOf('@if (readout().length)'));
+    const row = SOURCE.slice(SOURCE.indexOf('<div chart-controls class="controls">'), SOURCE.indexOf('@if (readout().length)'));
     expect(row.match(/<sb-segmented\b/g)).toHaveLength(2);
     expect(row.match(/<sb-field\b/g)).toHaveLength(2);
+  });
+
+  it('sits on the shared chart toolbar, with no Fullscreen button (v277 correction 3)', () => {
+    const { el } = render(response(MIXED));
+    const bar = el.querySelector('sb-chart-toolbar.toolbar [role="toolbar"]')!;
+    expect(bar.getAttribute('aria-label')).toBe('Chart controls');
+    expect([...bar.children].map((c) => c.className)).toEqual(['controls']);
+    expect([...bar.querySelectorAll('sb-segmented')].map((s) => s.classList[0])).toEqual(['timeframe', 'basis']);
+    expect(bar.querySelector('button[aria-label="Fullscreen"]')).toBeNull();
+  });
+
+  it('gives the controls the whole bar, so they wrap on a phone instead of scrolling', () => {
+    expect(SOURCE_CSS).toMatch(/\.controls\s*\{[^}]*flex:\s*1 1 auto;[^}]*flex-wrap:\s*wrap;/);
+    expect(ruleBody(SOURCE_CSS, '.toolbar')).toContain('grid-area: controls;');
   });
 });
 

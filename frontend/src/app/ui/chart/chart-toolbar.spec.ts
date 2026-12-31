@@ -1,4 +1,4 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -139,5 +139,32 @@ describe('rangeKeyFor / windowFor', () => {
   it('maps windows to pills, a null window to the server default 6M', () => {
     expect([rangeKeyFor(null), rangeKeyFor(252), rangeKeyFor(77)]).toEqual(['6M', '1Y', null]);
     expect([windowFor('3M'), windowFor('2Y'), windowFor('5Y')]).toEqual([63, 500, null]);
+  });
+});
+
+@Component({
+  imports: [ChartToolbar],
+  template: `<sb-chart-toolbar [showFullscreen]="false"><div chart-controls class="own">Interval</div></sb-chart-toolbar>`,
+})
+class OwnControls {}
+
+describe('sb-chart-toolbar with the chart\'s own controls (v277 correction 3)', () => {
+  it('puts them first on the bar and leaves Fullscreen out when the chart has none', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: ViewportService, useValue: viewportStub('lg', { finePointer: true }) },
+        { provide: CHART_PREFS_STORE, useValue: new Map<string, string>() },
+      ],
+    });
+    const fixture = TestBed.createComponent(OwnControls);
+    fixture.detectChanges();
+    const bar = (fixture.nativeElement as HTMLElement).querySelector('[role="toolbar"]')!;
+    expect(bar.firstElementChild!.className).toBe('own');
+    expect(bar.querySelector('button')).toBeNull();
+  });
+
+  it('keeps Fullscreen by default', () => {
+    expect(mount('lg', {}).el.querySelector('button[aria-label="Fullscreen"]')).not.toBeNull();
   });
 });

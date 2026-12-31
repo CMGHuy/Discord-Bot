@@ -39,6 +39,7 @@ import { EQUITY_BASES, EQUITY_TIMEFRAMES } from '../../../ui/equity-chart-prefs'
 import { Hint } from '../../../ui/hint';
 import { SegmentOption, Segmented } from '../../../ui/segmented';
 import { Field } from '../../../ui/field';
+import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import {
   WallSpan,
   askedSpan,
@@ -168,31 +169,33 @@ export function targetNeedsOlder(
 @Component({
   selector: 'sb-equity-candles',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Async, Segmented, Button, Hint, Field],
+  imports: [Async, Segmented, Button, Hint, Field, ChartToolbar],
   template: `
     <!-- v246 §A2: each toggle sits in a captioned sb-field ("Interval",
          "Trades"), the label line and bottom edge every control row shares;
          each group's name holds its caption's word. -->
-    <div class="controls">
-      <sb-field label="Interval" size="auto" [fullRow]="true">
-        <sb-segmented
-          class="timeframe"
-          label="Candle interval"
-          [options]="timeframeOptions"
-          [value]="store.tf()"
-          (valueChange)="onTimeframe($event)"
-        />
-      </sb-field>
-      <sb-field label="Trades" size="auto" [fullRow]="true">
-        <sb-segmented
-          class="basis"
-          label="Trades counted"
-          [options]="basisOptions"
-          [value]="store.basis()"
-          (valueChange)="onBasis($event)"
-        />
-      </sb-field>
-    </div>
+    <sb-chart-toolbar class="toolbar" [showFullscreen]="false">
+      <div chart-controls class="controls">
+        <sb-field label="Interval" size="auto" [fullRow]="true">
+          <sb-segmented
+            class="timeframe"
+            label="Candle interval"
+            [options]="timeframeOptions"
+            [value]="store.tf()"
+            (valueChange)="onTimeframe($event)"
+          />
+        </sb-field>
+        <sb-field label="Trades" size="auto" [fullRow]="true">
+          <sb-segmented
+            class="basis"
+            label="Trades counted"
+            [options]="basisOptions"
+            [value]="store.basis()"
+            (valueChange)="onBasis($event)"
+          />
+        </sb-field>
+      </div>
+    </sb-chart-toolbar>
     @if (readout().length) {
       <p class="readout">
         @for (part of readout(); track $index) {
