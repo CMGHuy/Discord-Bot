@@ -1075,7 +1075,7 @@ git -c user.email=caominhgiahuy@gmail.com commit -m "test(v280): freeze the fram
 **Files:**
 - Create: `tests/admin_perf/production_mode.py`
 - Create: `tests/admin_perf/test_production_mode_goldens.py`
-- Create: `tests/admin_perf/golden_prod/*.json` (recorded, 27 files, about 125 KB)
+- Create: `tests/admin_perf/golden_prod/*.json` (recorded, 27 files, about 127 KB)
 
 **Interfaces:**
 - Consumes (V280-7): `tests.parity.pin_production`, `assert_golden`, `write_golden`. Existing:
@@ -1086,7 +1086,7 @@ git -c user.email=caominhgiahuy@gmail.com commit -m "test(v280): freeze the fram
   `compared(name, payload)`. V280-21, V280-25..V280-27 and V280-35..V280-39 run the test file unedited.
 
 What the fixture stands for: the refresher has built all 27 stored views, the crawl has written the daily files, the
-bot has stored quotes and the tape, the snapshot listener is connected, and an Alpaca key is configured (so the Risk
+bot has stored quotes and the tape, the FX job has stored both quote currencies, the snapshot listener is connected, and an Alpaca key is configured (so the Risk
 page's `data_sources.enabled` is `true` before and after V280-21). Every provider function refuses to be called.
 `analytics_seed` gives the request path of the variance band another book than the stored view has, so a route that
 stops reading its stored view shows at once. All bodies are read twice in one app: the second pass is the warm one.
@@ -1114,6 +1114,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib
 import itertools
+import json
 import sys
 from pathlib import Path
 
@@ -1170,11 +1171,19 @@ def _ties_by_id(rows: list) -> list:
             for row in sorted(tie, key=lambda row: row["id"])]
 
 
+def _by_value(points: list) -> list:
+    """The points of a chart come in the store's row order too, and carry no id to break a tie."""
+    return sorted(points, key=lambda point: json.dumps(point, sort_keys=True))
+
+
 def compared(name: str, payload):
     """The body as the golden holds it."""
     body = gb.mask(payload, list(WALL_CLOCK.get(name, ())))
     if name in ("trades", "trades_open"):
         body["items"] = _ties_by_id(body["items"])
+    if name == "analytics_exit_quality":
+        for chart in ("hold_points", "scatter"):
+            body[chart] = _by_value(body[chart])
     return body
 
 
@@ -1215,6 +1224,16 @@ def _store_quotes() -> None:
         "SI=F": {"symbol": "SI=F", "price": None, "change_pct": -1.1,
                  "is_proxy": True, "proxy_symbol": "SLV"},
     }, provider="yfinance")
+
+
+def _store_codes(monkeypatch) -> None:
+    """Each ticker's quote currency, where the refresher's FX job stores it. Without a row
+    every amount of the book is null, and the goldens would pin no money."""
+    from swingbot.core.db.repositories.market_refresh import quote_currency_repo
+    from swingbot.core.marketdata import fx
+    monkeypatch.setattr(fx, "_unknown_until", {})       # "unknown" is remembered for the process
+    for symbol, code in gb.QUOTES.items():
+        quote_currency_repo().put(symbol, code, "known", checked_at=gb.FROZEN_NOW)
 
 
 def _build_views() -> None:
@@ -1259,6 +1278,7 @@ def production_mode(analytics_seed, tmp_path, monkeypatch):
     _freeze_everything(monkeypatch)
     _write_bars()
     _store_quotes()
+    _store_codes(monkeypatch)
     _connect_listener()
     _build_views()
     yield
@@ -1363,7 +1383,17 @@ git grep --no-index -n "$(date +%Y-%m-%d)" -- tests/admin_perf/golden_prod
 git grep --no-index -n "\"source\": \"snapshot\"" -- tests/admin_perf/golden_prod/risk.json
 ```
 
-Expected: no line from the first two, one line from the third. A hit in the second is a wall-clock value that would
+Then the money. A book whose quote currencies are missing records every amount as `null`, and such a golden pins nothing:
+
+```bash
+python -c "import json; g='tests/admin_perf/golden_prod/'; print(json.load(open(g+'calendar_month.json'))['totals']['net_pnl_amount'], [r['realized_pnl_amount'] for r in json.load(open(g+'trades.json'))['items'][:8]])"
+```
+
+Expected: `154.64 [34.8, 120.0, 43.4, -26.04, 60.48, 60.0, 51.72, -40.0]` (measured 2026-12-31). By hand: the first row is
+40.00 USD x 0.8700, the `FX_DAILY_ROWS` rate of 2026-11-04. `golden/` shows 34.88 there: it predates v205's day rate and
+its tests mask those fields. `null` anywhere in this line: fix the fixture and record again before the commit.
+
+Expected of the three greps: no line from the first two, one line from the third. A hit in the second is a wall-clock value that would
 fail tomorrow: add the module that wrote it to `LAZY_MODULES`, delete the uncommitted `golden_prod/` and record again.
 This is the last moment that is allowed.
 
