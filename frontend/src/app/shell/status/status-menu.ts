@@ -1,15 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
+import { ConnectionStore } from '../../stores/connection.store';
 import { IntradayTrendStore } from '../../stores/intraday-trend.store';
 import { LiveValuesStore } from '../../stores/live-values.store';
+import { LiveStore } from '../../stores/live.store';
 import { MarketIndexStore } from '../../stores/market-index.store';
 import { RegimeStore } from '../../stores/regime.store';
+import { SessionStore } from '../../stores/session.store';
+import { Button } from '../../ui/button';
 import { CLOCK } from '../../ui/clock';
 import { num, pct } from '../../ui/format';
 import { Icon } from '../../ui/icon';
 import { scanAge } from '../freshness-chip';
-import { KillswitchState, PHASE_WORDS, StatusEntry, phaseOf, trendWord } from '../live/live-state';
+import { KILLSWITCH_WORDS, KillswitchState, PHASE_WORDS, StatusEntry, awaitingText, heatStripText, liveTime, phaseOf, trendWord } from '../live/live-state';
 import { INDEX_LABELS } from '../tape/tape';
+import { VoiceChip } from '../voice-chip';
 
 /** Correction 8: the menu's indices, in this order. The Dow stays on the Dashboard tape. */
 export const STATUS_MENU_INDICES = ['^GSPC', '^NDX', '^VIX'] as const;
@@ -32,7 +38,7 @@ interface TrendLine { lead: string; numbers: string | null; words: string | null
 @Component({
   selector: 'sb-status-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [RouterLink, Button, Icon, VoiceChip],
   template: `
     @if (states().length) {
       <ul class="status-states" aria-label="Needs attention">
@@ -67,12 +73,21 @@ interface TrendLine { lead: string; numbers: string | null; words: string | null
         }
       </ul>
     </section>
+    <nav class="status-rows" aria-label="Status pages">
+      <a class="status-row sb-hit" data-row="scan" [routerLink]="scanLink()">{{ scanText() }}</a>
+      <a class="status-row sb-hit" data-row="risk" routerLink="/risk">{{ riskText() }}</a>
+      <a class="status-row sb-hit" data-row="awaiting" routerLink="/trades" [queryParams]="pendingParams">{{ awaitingLine() }}</a>
+      <a class="status-row sb-hit" data-row="killswitch" routerLink="/risk">{{ killswitchText() }}</a>
+    </nav>
+    <div class="status-voice"><sb-voice-chip /></div>
+    <button sb-button variant="secondary" type="button" class="status-activity" (click)="activityRequested.emit()">Open activity</button>
   `,
   styleUrl: './status-menu.component.scss',
 })
 export class StatusMenu {
   readonly entries = input.required<readonly StatusEntry[]>();
   readonly killswitch = input.required<KillswitchState>();
+  readonly activityRequested = output<void>();
 
   private readonly market = inject(MarketIndexStore);
   private readonly values = inject(LiveValuesStore);
@@ -101,4 +116,17 @@ export class StatusMenu {
       }] : [];
     });
   });
+
+  private readonly connection = inject(ConnectionStore);
+  private readonly live = inject(LiveStore);
+  private readonly session = inject(SessionStore);
+  /** The Book's own filter for plans waiting for their order (as the dock's awaiting section links). */
+  protected readonly pendingParams = { status: 'PENDING' };
+
+  /** Last scan is System › Health's; a viewer cannot open System, so theirs goes to the Dashboard. */
+  protected readonly scanLink = computed(() => (this.session.isAdmin() ? '/system' : '/dashboard'));
+  protected readonly scanText = computed(() => `Last scan ${liveTime(this.connection.botLastSuccess(), new Date(this.clock()))}`);
+  protected readonly riskText = computed(() => heatStripText(this.live.heat(), this.connection.currency()));
+  protected readonly awaitingLine = computed(() => awaitingText(this.live.awaiting()?.count ?? null));
+  protected readonly killswitchText = computed(() => KILLSWITCH_WORDS[this.killswitch()]);
 }

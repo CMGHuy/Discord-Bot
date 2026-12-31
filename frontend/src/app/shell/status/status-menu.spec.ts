@@ -1,16 +1,21 @@
 import { WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { provideRouter } from '@angular/router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MarketStatus, TapeRow } from '../../api/models';
+import { LiveAwaiting, LiveHeat, MarketStatus, TapeRow } from '../../api/models';
+import { ConnectionStore } from '../../stores/connection.store';
 import { IntradaySegment, IntradayTrendStore } from '../../stores/intraday-trend.store';
+import { LiveStore } from '../../stores/live.store';
+import { SessionStore } from '../../stores/session.store';
+import { VoiceSpeaker, VoiceState } from '../../voice/voice-speaker';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { MarketIndexStore } from '../../stores/market-index.store';
 import { RegimeBanner, RegimeStore } from '../../stores/regime.store';
 import { CLOCK } from '../../ui/clock';
 import { num, pct } from '../../ui/format';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
-import { KillswitchState, StatusInput, statusEntries } from '../live/live-state';
+import { KillswitchState, StatusInput, heatStripText, liveTime, statusEntries } from '../live/live-state';
 import { STATUS_MENU_INDICES, StatusMenu, indexAge } from './status-menu';
 
 const NOW = Date.parse('2026-10-29T13:00:00Z');
@@ -27,6 +32,11 @@ const BANNER: RegimeBanner = {
   words: 'Dip in an uptrend.', pullback: false, accessibleName: 'Regime Correction, stress',
 };
 const SEGMENT: IntradaySegment = { label: 'Down', since: '11:15 ET', tone: 'neg', text: 'Intraday: Down since 11:15 ET', arrow: '↓' };
+const HEAT: LiveHeat = {
+  availability: 'ok', as_of: ago(0), reason: null, open_pct: 4.2, cap_pct: 6, utilisation_pct: 70, open_amount: 2010.4,
+  cap_amount: 2893, headroom_pct: 1.8, headroom_amount: 883, balance: 48210, includes_resting: true,
+};
+const AWAITING: LiveAwaiting = { availability: 'ok', as_of: ago(0), reason: null, count: 3, next_expiry: null };
 const status = (phase: MarketStatus['phase']): MarketStatus => ({
   session: 'extended', phase, last_close_at: null, stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 30, stalled: false },
 });
@@ -35,6 +45,8 @@ let rows: WritableSignal<TapeRow[]>;
 let banner: WritableSignal<RegimeBanner | null>;
 let segment: WritableSignal<IntradaySegment | null>;
 let marketStatus: WritableSignal<MarketStatus | null>;
+let isAdmin: WritableSignal<boolean>;
+let voice: WritableSignal<VoiceState>;
 
 function mount(change: Partial<StatusInput> = {}, killswitch: KillswitchState = 'off'): ComponentFixture<StatusMenu> {
   const fixture = TestBed.createComponent(StatusMenu);
@@ -52,14 +64,21 @@ describe('StatusMenu (v277 §3.2, corrections 8 and 9)', () => {
     banner = signal(null);
     segment = signal(null);
     marketStatus = signal(status('afterhours'));
+    isAdmin = signal(true);
+    voice = signal('live');
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
+        provideRouter([]),
         { provide: CLOCK, useValue: signal(NOW) },
         { provide: MarketIndexStore, useValue: { rows } },
         { provide: RegimeStore, useValue: { banner } },
         { provide: IntradayTrendStore, useValue: { segment } },
         { provide: LiveValuesStore, useValue: { status: marketStatus } },
+        { provide: ConnectionStore, useValue: { botLastSuccess: signal(ago(6)), currency: signal('$') } },
+        { provide: LiveStore, useValue: { heat: signal(HEAT), awaiting: signal(AWAITING) } },
+        { provide: SessionStore, useValue: { isAdmin } },
+        { provide: VoiceSpeaker, useValue: { state: voice, busy: signal(false), unlock: vi.fn(), mute: vi.fn(), rearm: vi.fn() } },
       ],
     });
   });
@@ -92,6 +111,12 @@ describe('StatusMenu (v277 §3.2, corrections 8 and 9)', () => {
     expect(texts(el, '.status-trend p')).toEqual(['Trend: Correction · 3 sessions', 'SPX −8.2% from high', 'Dip in an uptrend.', 'Intraday: Down since 11:15 ET']);
     expect(el.querySelector('.trend-numbers')!.classList).toContain('num');
   });
+
+  it.each<[number | null, string]>([[1, 'Trend: Correction · 1 session'], [null, 'Trend: Correction']])(
+    'words the trend lead for since %s', (since, lead) => {
+      banner.set({ ...BANNER, since });
+      expect(texts(host(mount()), '.trend-lead')).toEqual([lead]);
+    });
 
   it('shows the intraday segment alone when the regime is normal', () => {
     segment.set(SEGMENT);
@@ -130,5 +155,50 @@ describe('StatusMenu (v277 §3.2, corrections 8 and 9)', () => {
 
   it('draws no surface of its own (the popover or drawer does)', () => {
     expect(ruleBody(componentCss('app/shell/status/status-menu.ts'), ':host')).not.toMatch(/background|box-shadow|border:/);
+  });
+
+  it('lays out states, trend, indices, the four rows, voice, then Open activity', () => {
+    banner.set(BANNER);
+    const el = host(mount({ botAlive: false, regime: BANNER }));
+    expect([...el.children].map((child) => child.classList[0]))
+      .toEqual(['status-states', 'status-trend', 'status-indices', 'status-rows', 'status-voice', 'status-activity']);
+  });
+
+  it('words the four rows and links each to the page that owns it', () => {
+    const el = host(mount({}, 'engaged'));
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('nav.status-rows a.status-row')];
+    expect(links.map((a) => a.dataset['row'])).toEqual(['scan', 'risk', 'awaiting', 'killswitch']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/system', '/risk', '/trades?status=PENDING', '/risk']);
+    expect(texts(el, 'a.status-row')).toEqual([
+      `Last scan ${liveTime(ago(6), new Date(NOW))}`, heatStripText(HEAT, '$'), '3 orders waiting', 'Killswitch engaged',
+    ]);
+    expect(links.every((a) => a.classList.contains('sb-hit'))).toBe(true);
+  });
+
+  it('sends a viewer to the Dashboard for the last scan (System is admin-only)', () => {
+    isAdmin.set(false);
+    expect(host(mount()).querySelector('a.status-row[data-row="scan"]')!.getAttribute('href')).toBe('/dashboard');
+  });
+
+  it.each<[KillswitchState, string]>([['engaged', 'Killswitch engaged'], ['unknown', 'Killswitch unknown'], ['off', 'Killswitch off']])(
+    'words the killswitch row %s', (state, text) => expect(texts(host(mount({}, state)), 'a[data-row="killswitch"]')).toEqual([text]));
+
+  it('holds the voice chip in the menu', () => {
+    expect(texts(host(mount()), '.status-voice sb-voice-chip button')).toEqual(['Voice on']);
+  });
+
+  it('asks for the activity drawer from Open activity', () => {
+    const fixture = mount();
+    const asked = vi.fn();
+    fixture.componentInstance.activityRequested.subscribe(asked);
+    const button = host(fixture).querySelector<HTMLButtonElement>('button.status-activity')!;
+    expect(button.textContent!.trim()).toBe('Open activity');
+    expect(button.classList).toContain('secondary');
+    button.click();
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each row a control-height target', () => {
+    expect(ruleBody(componentCss('app/shell/status/status-menu.ts'), '.status-row')).toContain('min-height: var(--control-h)');
   });
 });
