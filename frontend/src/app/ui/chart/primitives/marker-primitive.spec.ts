@@ -20,6 +20,7 @@ function setup(
     fillStyle: '', strokeStyle: '', lineWidth: 0, font: '', textAlign: '', textBaseline: '',
     save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
     fill: vi.fn(), stroke: vi.fn(), fillText: vi.fn(), strokeText: vi.fn(),
+    measureText: vi.fn(() => ({ width: 60 })),
   };
   const target = {
     useBitmapCoordinateSpace: (cb: (s: unknown) => void) => cb({ context, horizontalPixelRatio: 2, verticalPixelRatio: 2 }),
@@ -42,6 +43,22 @@ describe('MarkerPrimitive text (v255)', () => {
     const { context } = setup({ ...SPEC, text: 'BUY 100.00' });
     expect(context.strokeText).toHaveBeenCalledWith('BUY 100.00', 40, 66);
     expect(context.fillText).toHaveBeenCalledWith('BUY 100.00', 40, 66);
+  });
+
+  it('pulls a label near either edge inside the pane, so the price axis does not cut it', () => {
+    // 60px of text in a 400px pane: the centre stays 33px (half plus the halo) from each edge.
+    for (const [x, drawn] of [[395, 367], [4, 33], [400, 367], [0, 33]]) {
+      const { context } = setup({ ...SPEC, text: 'Buy 9.53' }, x);
+      expect(context.strokeText).toHaveBeenCalledWith('Buy 9.53', drawn, 66);
+      expect(context.fillText).toHaveBeenCalledWith('Buy 9.53', drawn, 66);
+    }
+  });
+
+  it('leaves the label of a marker outside the pane with its marker', () => {
+    for (const x of [-20, 420]) {
+      const { context } = setup({ ...SPEC, text: 'Buy 9.53' }, x);
+      expect(context.fillText).toHaveBeenCalledWith('Buy 9.53', x, 66);
+    }
   });
 
   it('writes the label at the micro floor when the token cannot be resolved (v277 §3.3)', () => {
