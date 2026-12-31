@@ -17,7 +17,7 @@ import { TAPE_MIN_DURATION_S, tapeDurationSeconds } from './tape-speed';
 /** Yahoo symbol -> the label the tile shows. `/market/tape` echoes back the
  *  literal symbol it was asked to price, which is never what a reader wants
  *  to see next to a price. */
-const INDEX_LABELS: Record<string, string> = {
+export const INDEX_LABELS: Record<string, string> = {
   '^GSPC': 'S&P 500',
   '^NDX': 'Nasdaq 100',
   '^DJI': 'Dow Jones',
