@@ -3,10 +3,12 @@ import { join } from 'node:path';
 
 import { Component, Type, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PageLoader } from '../routing/page-loader.service';
 import { PageMemoryService } from '../routing/page-memory.service';
 import { RouteTitleService } from '../routing/route-title.service';
+import { focusWorkspaceHeading } from '../shell/route-focus';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
@@ -70,6 +72,13 @@ class WithDestructive {
     this.asking.set(false);
   }
 }
+
+@Component({
+  imports: [Page],
+  template: `<header class="topbar"><h1 class="bar-title">Trades</h1></header>
+    <main class="workspace"><sb-page><div page-primary>Table</div></sb-page></main>`,
+})
+class UnderTheBar {}
 
 /** v252: the page's compiled CSS, wherever it lives. */
 const pageCss = componentCss('app/ui/page.ts');
@@ -193,5 +202,29 @@ describe('sb-page (v195 Phase 4)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el.querySelector('header.bar .heading .as-of-text')!.textContent).toContain('· updating');
+  });
+
+  it("leaves route focus to the bar's h1: the page has none (v277 §3.1)", async () => {
+    const { el } = await render(UnderTheBar);
+    focusWorkspaceHeading(document);
+    expect(document.activeElement).toBe(el.querySelector('header.topbar h1'));
+  });
+
+  it("moves focus to the bar's h1 before the as-of mark's Retry runs (v269, v277 §3.1)", async () => {
+    let focusedAtRetry: Element | null = null;
+    const retry = vi.fn(() => { focusedAtRetry = document.activeElement; });
+    TestBed.overrideProvider(PageLoader, { useValue: { retry } });
+    const { el, fixture } = await render(UnderTheBar);
+    const memory = TestBed.inject(PageMemoryService);
+    memory.showServed('/trades', Date.parse('2026-11-26T14:07:00Z'));
+    memory.settleServed('/trades', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('sb-as-of-mark button.retry')!.click();
+    const h1 = el.querySelector<HTMLElement>('header.topbar h1')!;
+    expect(h1.matches(':focus')).toBe(true);
+    expect(focusedAtRetry).toBe(h1);
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

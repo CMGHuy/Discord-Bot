@@ -1,3 +1,8 @@
+/** v277 §3.1: the page's one h1, in the top bar. Route focus and the as-of
+ *  mark's Retry both land on it. Defined here because nothing in ui/
+ *  imports from shell/; shell/route-focus.ts re-exports it. */
+export const BAR_HEADING_SELECTOR = 'header.topbar h1';
+
 /**
  * Move focus to a page heading as a programmatic target.
  *

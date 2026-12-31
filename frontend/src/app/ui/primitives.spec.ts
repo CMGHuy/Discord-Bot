@@ -118,7 +118,7 @@ describe('no call site hand-rolls a form control', () => {
  * the file, so it needs a reason.
  */
 const PROMOTED_ALLOWLIST = new Map<string, string[]>([
-  // Trade detail's <h1> is a ticker span plus a live sb-status-indicator --
+  // Trade detail's heading row (role=heading, level 2) is a ticker span plus a live sb-status-indicator --
   // rich content, not a string. sb-section-head's `heading` input is
   // `string` only (Task 5's given design); there is no slot to project a
   // component into in its place.

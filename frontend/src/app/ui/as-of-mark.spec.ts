@@ -141,7 +141,7 @@ describe('sb-as-of-mark (v249)', () => {
     expect(alerts()[0]).not.toBe(first);
   });
 
-  it('handles Retry outside any sb-page without throwing and leaves focus where it was (v269)', async () => {
+  it('handles Retry with no bar heading on screen without throwing, and leaves focus where it was (v269, v277)', async () => {
     const elsewhere = document.createElement('button');
     document.body.appendChild(elsewhere);
     elsewhere.focus();
@@ -152,5 +152,23 @@ describe('sb-as-of-mark (v249)', () => {
     expect(retry).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
+  });
+
+  it("hands focus to the bar's h1 before Retry runs (v277 §3.1)", async () => {
+    const top = document.createElement('header');
+    top.className = 'topbar';
+    top.innerHTML = '<h1 class="bar-title">Trades</h1>';
+    document.body.appendChild(top);
+    let focusedAtRetry: Element | null = null;
+    retry.mockImplementation(() => { focusedAtRetry = document.activeElement; });
+    memory.showServed('/trades', T);
+    memory.settleServed('/trades', false);
+    await settle();
+    el.querySelector<HTMLButtonElement>('button.retry')!.click();
+    const h1 = top.querySelector('h1')!;
+    expect(focusedAtRetry).toBe(h1);
+    expect(h1.getAttribute('tabindex')).toBe('-1');
+    expect(retry).toHaveBeenCalledTimes(1);
+    top.remove();
   });
 });

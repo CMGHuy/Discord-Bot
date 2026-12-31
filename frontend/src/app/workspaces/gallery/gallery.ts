@@ -323,8 +323,8 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
   ],
   template: `
     <!-- v195 §5.1: the gallery is the reference for the page template too.
-         Every slot holds a demo of what belongs there; the route title is
-         the h1, as on every page. -->
+         Every slot holds a demo of what belongs there; the bar's h1 carries
+         the route title, as on every page. -->
     <sb-page>
       <!-- The header's actions: the only home for a destructive command,
            always behind its confirm (spec Phase 4). -->
@@ -349,7 +349,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       <div page-primary class="reference">
 
     <!-- -- buttons ------------------------------------------------------ -->
-    <sb-section-head [heading]="'Buttons'" [level]="2" />
+    <sb-section-head [heading]="'Buttons'" />
     <sb-panel>
       <sb-control-row>
         @for (variant of buttonVariants; track variant) {
@@ -378,7 +378,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- destructive actions (v195 Phase 2, Phase 4) -------------------- -->
-    <sb-section-head [heading]="'Destructive actions'" [level]="2" />
+    <sb-section-head [heading]="'Destructive actions'" />
     <sb-panel heading="danger is the killswitch alone; danger-quiet is housekeeping">
       <sb-control-row>
         <button sb-button variant="danger" type="button" data-demo="killswitch"
@@ -394,7 +394,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- form controls -------------------------------------------------- -->
-    <sb-section-head [heading]="'Form controls'" [level]="2" />
+    <sb-section-head [heading]="'Form controls'" />
     <sb-panel>
       <sb-control-row>
         @for (type of textInputTypes; track type) {
@@ -424,7 +424,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- chips ----------------------------------------------------------- -->
-    <sb-section-head [heading]="'Chips'" [level]="2" />
+    <sb-section-head [heading]="'Chips'" />
     <sb-panel>
       <sb-chip-row>
         @for (tone of chipTones; track tone) {
@@ -437,7 +437,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- segmented (v80 D4) ------------------------------------------------ -->
-    <sb-section-head [heading]="'Segmented'" [level]="2" />
+    <sb-section-head [heading]="'Segmented'" />
     <sb-panel>
       <sb-segmented label="Status" [options]="segmentOptions" [(value)]="segmentValue" />
       <p class="sb-help">
@@ -450,10 +450,10 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- composites ------------------------------------------------------ -->
-    <sb-section-head [heading]="'Composites'" [level]="2" />
-    <sb-panel heading="sb-section-head, level 2 (level 1 is the page h1 sb-page renders), back and status slots">
-      <sb-section-head heading="Level 2 heading" [level]="2" />
-      <sb-section-head heading="AAPL" [level]="2">
+    <sb-section-head [heading]="'Composites'" />
+    <sb-panel heading="sb-section-head: an h2 under the bar's h1, back and status slots">
+      <sb-section-head heading="Section heading" />
+      <sb-section-head heading="AAPL">
         <sb-row-link back [link]="['/ui']">Trades</sb-row-link>
         <span status class="num">as of 14:02 · 3 open</span>
       </sb-section-head>
@@ -548,7 +548,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
          (sb-panel's own .panel rule is scoped to its own component by
          Angular's style encapsulation and cannot be borrowed here), so all
          three are local demo-only styles built straight from the tokens. -->
-    <sb-section-head [heading]="'Elevation'" [level]="2" />
+    <sb-section-head [heading]="'Elevation'" />
     <sb-panel heading="L0-L3, judged as a ramp">
       <sb-control-row>
         <div class="elev-step level-0">L0<br />bg</div>
@@ -564,7 +564,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
          so a regression in any one (wrong glyph, absence rendered as zero)
          is visible at a glance rather than only in a unit test's assertion
          text. sb-magnitude sits beside R, its real home (Task 28). -->
-    <sb-section-head [heading]="'Numerics'" [level]="2" />
+    <sb-section-head [heading]="'Numerics'" />
     <sb-panel heading="num / pct / R / signed / money -- positive, negative, zero, absent">
       <div class="numerics-scroll">
       <table class="numerics-demo">
@@ -598,7 +598,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- sb-async: all four branches side by side ------------------------ -->
-    <sb-section-head [heading]="'sb-async -- all four states'" [level]="2" />
+    <sb-section-head [heading]="'sb-async -- all four states'" />
     <sb-panel>
       <sb-segmented label="sb-async state" [options]="asyncDemoOptions" [value]="asyncDemo()"
                     (valueChange)="setAsyncDemo($event)" />
@@ -620,7 +620,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- empty state ------------------------------------------------------ -->
-    <sb-section-head [heading]="'Empty state'" [level]="2" />
+    <sb-section-head [heading]="'Empty state'" />
     <sb-panel>
       <!-- Two grids, not one: cards that open with the 11px reason tag beside cards that open with the
            14px title put two first lines 4px apart in a shared row. -->
@@ -635,7 +635,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- data cells and status --------------------------------------------- -->
-    <sb-section-head [heading]="'Data cells and status'" [level]="2" />
+    <sb-section-head [heading]="'Data cells and status'" />
     <sb-panel>
       <sb-control-row>
         <sb-status-cell [row]="statusCellRow" />
@@ -669,7 +669,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- figures (v80 D4) ------------------------------------------------- -->
-    <sb-section-head [heading]="'Figures'" [level]="2" />
+    <sb-section-head [heading]="'Figures'" />
     <sb-figure-strip>
       <sb-figure label="Expectancy" [value]="0.21" unit="R" tone="pnl" sub="n = 184 closed" />
       <sb-figure label="Win rate" [value]="54.2" unit="%" [decimals]="1" />
@@ -679,7 +679,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-figure-strip>
 
     <!-- -- panel grid (v80 D4) ---------------------------------------------- -->
-    <sb-section-head [heading]="'Panel grid'" [level]="2" />
+    <sb-section-head [heading]="'Panel grid'" />
     <sb-panel-grid track="narrow">
       @for (n of [1, 2, 3, 4]; track n) {
         <sb-panel [heading]="'Narrow track ' + n"><p class="sb-help">220px minimum</p></sb-panel>
@@ -691,7 +691,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       }
     </sb-panel-grid>
 
-    <sb-section-head [heading]="'Metrics and charts'" [level]="2" />
+    <sb-section-head [heading]="'Metrics and charts'" />
     <sb-panel>
       <p class="sb-help">sb-metric-card and sb-metric-chip are deprecated (v80 D4): use sb-figure.</p>
       <sb-control-row>
@@ -722,7 +722,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- v85 shared primitives (R2-01..R2-06) --------------------------------- -->
-    <sb-section-head [heading]="'v85 primitives'" [level]="2" />
+    <sb-section-head [heading]="'v85 primitives'" />
     <sb-panel>
       <!-- v179 §3.3: the one stat tile -- label, value, secondary, N=, hint,
            stacked and left-aligned -- in an auto-fit grid whose rows share
@@ -792,7 +792,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- charts -- one shared chrome (v54 D5) -------------------------------- -->
-    <sb-section-head [heading]="'Charts'" [level]="2" />
+    <sb-section-head [heading]="'Charts'" />
     <p class="section-help">
       The same eight-point series, drawn four ways. Not every chart draws every
       chrome element -- the sparkline deliberately has none (axis, grid, ticks and
@@ -844,7 +844,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- v94 analytics workspace primitives ----------------------------------- -->
-    <sb-section-head [heading]="'Analytics primitives (v94)'" [level]="2" />
+    <sb-section-head [heading]="'Analytics primitives (v94)'" />
     <sb-panel heading="Panel header, panel error and share bar">
       <sb-panel-header title="Sample panel" [n]="128" hint="Definition text for this metric." [tableable]="true" total="42 rows" />
       <sb-panel-error message="Request timed out" />
@@ -878,7 +878,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- icons -------------------------------------------------------------- -->
-    <sb-section-head [heading]="'Icons'" [level]="2" />
+    <sb-section-head [heading]="'Icons'" />
     <sb-panel>
       @for (size of iconSizes; track size) {
         <div class="icon-set">
@@ -890,13 +890,13 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- lifecycle diagram ---------------------------------------------------- -->
-    <sb-section-head [heading]="'Plan lifecycle'" [level]="2" />
+    <sb-section-head [heading]="'Plan lifecycle'" />
     <sb-panel>
       <sb-plan-lifecycle-diagram />
     </sb-panel>
 
     <!-- -- table, pagination, column picker --------------------------------------- -->
-    <sb-section-head [heading]="'Table, pagination, column picker'" [level]="2" />
+    <sb-section-head [heading]="'Table, pagination, column picker'" />
     <sb-panel>
       <sb-column-picker
         tableId="gallery-demo"
@@ -917,7 +917,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     <!-- -- v95: content priority -- four states forced via viewportAt, ------
          the gallery's job is to show them, not to make the reader resize. -->
     <!-- -- v179: compact rows and the row drawer, forced via cardsAt ------- -->
-    <sb-section-head [heading]="'Compact rows and row drawer (v179)'" [level]="2" />
+    <sb-section-head [heading]="'Compact rows and row drawer (v179)'" />
     <sb-panel heading="Phone table -- spec §3.1" [flush]="true" class="compact-demo">
       <p class="section-help">
         Below 640px a table that declares compact slots shows each row as two
@@ -934,7 +934,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     </sb-panel>
 
     <!-- -- v277 §2.6: rows and tabs change in place; the ids stay for the demo's spec. -------- -->
-    <sb-section-head [heading]="'Rows and tabs (v277)'" [level]="2" />
+    <sb-section-head [heading]="'Rows and tabs (v277)'" />
     <sb-panel heading="Rows appear and leave at once -- spec v277 §2.6" id="motion-demo">
       <p class="section-help">
         A new row appears on top and a removed row goes, at once: nothing slides, sweeps or folds.
@@ -974,7 +974,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       </div>
     </sb-panel>
 
-    <sb-section-head [heading]="'Content priority (v95)'" [level]="2" />
+    <sb-section-head [heading]="'Content priority (v95)'" />
     <sb-panel heading="Toolbar sheet -- spec §4.2">
       <p class="section-help">
         A control below its declared floor moves into a labelled sheet
@@ -1061,7 +1061,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     <ng-template #pnlCell let-row><sb-pnl-cell [pct]="row.pnlPct" [amount]="row.pnlAmount" currency="€" /></ng-template>
     <ng-template #confidenceCell let-row><sb-confidence-cell [level]="row.level" [score]="row.score" /></ng-template>
 
-    <sb-section-head [heading]="'Both registers, and the table cell contracts'" [level]="2" />
+    <sb-section-head [heading]="'Both registers, and the table cell contracts'" />
     <p class="sb-help">
       The same strip and table in each density. The rows follow the cell contracts: direction is
       one triangle; the plan is one column, entry → target / stop; P&L carries percent and amount;
@@ -1088,7 +1088,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     }
 
     <!-- -- v54 _5: accessibility and motion ---------------------------------------- -->
-    <sb-section-head [heading]="'Accessibility and motion'" [level]="2" />
+    <sb-section-head [heading]="'Accessibility and motion'" />
     <sb-panel heading="[sbFlash] -- motion that means something">
       <p class="section-help">
         Fires only when the bound value actually changes -- not on first

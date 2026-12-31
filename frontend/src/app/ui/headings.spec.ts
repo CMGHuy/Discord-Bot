@@ -13,10 +13,8 @@ import { styleRules } from './testing/style-rules';
 const HEADINGS: [file: string, selector: string][] = [
   ['app/shell/login/login.component.scss', '.mark'],
   ['app/shell/shell.component.scss', '.bar-title'],
-  ['app/ui/section-head.component.scss', 'h1'],
   ['app/workspaces/credit/public-credit.component.scss', '.credit-title'],
   ['app/workspaces/dashboard/panels/portfolio-value.component.scss', '.figure'],
-  ['app/workspaces/gallery/gallery.component.scss', 'h1'],
   ['app/workspaces/plans/plan-detail.component.scss', '.plan-title'],
   ['app/workspaces/trades/outcome-strip.component.scss', '.tile-value'],
   ['app/workspaces/trades/trade-detail.component.scss', '.trade-title'],

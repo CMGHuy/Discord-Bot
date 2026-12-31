@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -10,19 +13,13 @@ const SOURCE_CSS = componentCss('app/ui/section-head.ts');
 
 @Component({
   imports: [SectionHead],
-  template: `
-    <sb-section-head [heading]="'Trades'" [level]="level">
-      <button actions type="button">Export</button>
-    </sb-section-head>
-  `,
+  template: `<sb-section-head [heading]="'Trades'"><button actions type="button">Export</button></sb-section-head>`,
 })
-class Host {
-  level: 1 | 2 = 1;
-}
+class Host {}
 
 @Component({
   imports: [SectionHead],
-  template: `<sb-section-head heading="AAPL" [level]="1"><span status>as of 14:02</span><a back href="/trades">Trades</a></sb-section-head>`,
+  template: `<sb-section-head heading="AAPL"><span status>as of 14:02</span><a back href="/trades">Trades</a></sb-section-head>`,
 })
 class SlotHost {}
 
@@ -32,9 +29,8 @@ class SlotHost {}
 })
 class BareHost {}
 
-function render(level: 1 | 2 = 1) {
+function render() {
   const f = TestBed.createComponent(Host);
-  f.componentInstance.level = level;
   f.detectChanges();
   return f.nativeElement as HTMLElement;
 }
@@ -44,9 +40,12 @@ describe('SectionHead', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('renders the heading at the requested level', () => {
-    expect(render(1).querySelector('h1')!.textContent).toContain('Trades');
-    expect(render(2).querySelector('h2')!.textContent).toContain('Trades');
+  it('draws its heading as an h2, never an h1: the bar owns the one h1 (v277 §3.1)', () => {
+    const el = render();
+    expect(el.querySelector('h2')!.textContent).toContain('Trades');
+    expect(el.querySelector('h1')).toBeNull();
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/section-head.ts'), 'utf8');
+    expect(source).not.toMatch(/level = input|<h1/);
   });
 
   it('projects actions beside the heading', () => {
@@ -71,10 +70,10 @@ describe('SectionHead', () => {
 describe('SectionHead slots (v80 D4)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   function slots(): HTMLElement { const f = TestBed.createComponent(SlotHost); f.detectChanges(); return f.nativeElement as HTMLElement; }
-  it('renders back before title', () => { const el = slots(); expect(el.querySelector('[back]')!.compareDocumentPosition(el.querySelector('h1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); });
-  it('keeps status in title group', () => { const el = slots(); const group = el.querySelector('h1')!.closest('.title-group'); expect(el.querySelector('[status]')!.closest('.title-group')).toBe(group); });
+  it('renders back before title', () => { const el = slots(); expect(el.querySelector('[back]')!.compareDocumentPosition(el.querySelector('h2')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); });
+  it('keeps status in title group', () => { const el = slots(); const group = el.querySelector('h2')!.closest('.title-group'); expect(el.querySelector('[status]')!.closest('.title-group')).toBe(group); });
   it('keeps actions outside title group', () => expect(render().querySelector('button')!.closest('.title-group')).toBeNull());
-  it('lets long title wrap', () => { expect(SOURCE_CSS).toMatch(/h1 \{[^}]*overflow-wrap: anywhere/); expect(SOURCE_CSS).toMatch(/h2 \{[^}]*overflow-wrap: anywhere/); });
+  it('lets long title wrap', () => { expect(SOURCE_CSS).toMatch(/h2 \{[^}]*overflow-wrap: anywhere/); expect(SOURCE_CSS).not.toMatch(/(^|\s)h1 \{/); });
 });
 
 /* v195 Phase 2 / §1.3: headings are sentence case in the UI face; the
@@ -83,18 +82,13 @@ describe('SectionHead re-skin (v195)', () => {
   const ruleOf = (pattern: RegExp) => SOURCE_CSS.match(pattern)?.[0] ?? '';
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
-  it('sets both heading levels in the UI face at 600, sentence case as given', () => {
-    const h1 = ruleOf(/\sh1 \{[^}]*\}/);
+  it('sets the h2 in the UI face at 600, sentence case as given', () => {
     const h2 = ruleOf(/\sh2 \{[^}]*\}/);
-    for (const heading of [h1, h2]) {
-      expect(heading).toContain('font-family: var(--font-sans)');
-      expect(heading).toContain('font-weight: 600');
-      expect(heading).not.toContain('text-transform');
-    }
-    // v240 §3: -0.02em at --text-title and above; the subhead keeps normal.
-    expect(h1).toContain('letter-spacing: -0.02em');
+    expect(h2).toContain('font-family: var(--font-sans)');
+    expect(h2).toContain('font-weight: 600');
+    expect(h2).not.toContain('text-transform');
+    // v240 §3: the subhead keeps normal tracking.
     expect(h2).toContain('letter-spacing: normal');
-    expect(h1).toContain('font-size: var(--text-title)');
     expect(h2).toContain('font-size: var(--text-subhead)');
   });
 
