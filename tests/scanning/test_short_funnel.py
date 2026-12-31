@@ -263,6 +263,9 @@ class _BaseLog:
     def get_trades(self, **k):
         return []
 
+    def ticker_trades(self, ticker):
+        return []
+
 
 def _base_alert_scan(monkeypatch, reversal_allowed):
     """_sync_run_scan through the real alert loop with an open LONG on the only ticker."""

@@ -22,6 +22,9 @@ class TradeLogFake:
     def get_trades(self, status=None, limit=None):
         return list(self.open)
 
+    def ticker_trades(self, ticker):
+        return [t for t in self.open if t["ticker"] == ticker]
+
     def log_trade(self, **kw):
         self.trace.append("log_trade")
         self.logged.append(kw)

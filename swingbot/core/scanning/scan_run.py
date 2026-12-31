@@ -1129,7 +1129,7 @@ def _try_reversal(item, ap: _AlertPass, existing_trade: dict) -> bool:
         existing_trade, result.trend, conf.score,
         now=datetime.now(timezone.utc),
         recent_flips=reversals_for_ticker(
-            ap.trade_log.get_trades(status=None, limit=None), result.ticker),
+            ap.trade_log.ticker_trades(result.ticker), result.ticker),
         enabled=config.REVERSAL_ENABLED,
         min_hold_hours=config.REVERSAL_MIN_HOLD_HOURS,
         cooldown_hours=config.REVERSAL_COOLDOWN_HOURS,
