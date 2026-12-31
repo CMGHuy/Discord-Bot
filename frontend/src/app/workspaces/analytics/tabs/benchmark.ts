@@ -308,8 +308,8 @@ export function beatLine(p: AnalyticsBenchmark): string {
 <sb-panel class="chart">
   <sb-panel-header title="Cumulative return" [n]="p.range.sessions_n"
     hint="Every line rebased to 0% at the close before the range starts. SPY and QQQ are total return; Nasdaq Comp. and Dow are price only. Tap or hover for each line's cumulative and day %." />
-  <sb-line-chart [series]="chart()" [valueFormat]="pctFmt" [hoverDetail]="true" [zeroLine]="true" />
-  <sb-exposure-strip [dates]="dates()" [bars]="bars()" />
+  <sb-line-chart #returnChart unit="Cumulative return (%)" [series]="chart()" [valueFormat]="pctFmt" [hoverDetail]="true" [zeroLine]="true" />
+  <sb-exposure-strip [inset]="returnChart.plotInset()" [dates]="dates()" [bars]="bars()" />
   <p class="exposure-caption">Exposure: share of equity in open trades per session (faded bars: approximate).</p>
   @if (markerNotes(p).length) { <ul class="markers">@for (m of markerNotes(p); track m) { <li>{{ m }}</li> }</ul> }
 </sb-panel>

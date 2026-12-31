@@ -166,7 +166,7 @@ export function monthTrend(rows: readonly PartialsBreakdownRow[]): LineChartSeri
             <sb-strip-plot [groups]="holds()" unit=" sessions" /></sb-panel>
           <sb-panel class="wide"><sb-panel-header [titleTip]="true" title="Breakdown" [n]="p.population.partial" [hint]="thinHint()" />
             <sb-segmented label="Group by" [options]="dimensions" [value]="dimension()" (valueChange)="dimension.set($any($event))" />
-            @if (dimension() === 'month') { <sb-line-chart [series]="trend()" [valueFormat]="pctFmt" /> }
+            @if (dimension() === 'month') { <sb-line-chart unit="Runner beat all-out (%)" [series]="trend()"[valueFormat]="pctFmt" /> }
             <div class="table-scroll"><table class="breakdown">
               <thead><tr><th>{{ dimensionLabel() }}</th><th>N</th><th>TP1 rate</th><th>TP1 → TP2</th><th>Beat all-out</th><th>Mean ΔR</th><th>Median TP1 → exit</th></tr></thead>
               <tbody>@for (row of rows(); track row.key) {

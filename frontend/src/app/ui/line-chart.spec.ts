@@ -6,6 +6,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CHART_CHROME, token } from './chart/chart-frame';
+import { date } from './format';
 import { LineChart, lineChartXScale, lineChartYScale, seriesPath } from './line-chart';
 import { componentCss, ruleBody } from './testing/component-css';
 
@@ -84,6 +85,7 @@ describe('LineChart', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(LineChart);
     fixture.componentRef.setInput('series', series);
+    fixture.componentRef.setInput('unit', 'Return (%)');
     fixture.detectChanges();
     return fixture;
   }
@@ -178,6 +180,7 @@ describe('LineChart v208 options', () => {
     fixture.componentRef.setInput('series', series);
     fixture.componentRef.setInput('valueFormat', (v: number) => `${v.toFixed(2)}%`);
     if (detail) fixture.componentRef.setInput('hoverDetail', true);
+    fixture.componentRef.setInput('unit', 'Return (%)');
     fixture.detectChanges();
     return fixture;
   }
@@ -268,6 +271,7 @@ describe('LineChart v208 options', () => {
     const on = TestBed.createComponent(LineChart);
     on.componentRef.setInput('series', [{ name: 'a', points: [{ date: '2026-01-01', value: -1 }, { date: '2026-01-02', value: 2 }] }]);
     on.componentRef.setInput('zeroLine', true);
+    on.componentRef.setInput('unit', 'Return (%)');
     on.detectChanges();
     expect(on.nativeElement.querySelector('line.zero')).not.toBeNull();
   });
@@ -281,6 +285,7 @@ describe('LineChart reads SVG_CHART_TOKENS (v246 §A3)', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const fixture = TestBed.createComponent(LineChart);
     fixture.componentRef.setInput('series', series);
+    fixture.componentRef.setInput('unit', 'Return (%)');
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -312,5 +317,92 @@ describe('LineChart reads SVG_CHART_TOKENS (v246 §A3)', () => {
     expect(ruleBody(css, 'line.zero')).toContain(`stroke: var(${CHART_CHROME.axis}); stroke-width: var(--chart-stroke-thin);`);
     expect(css).toContain(`stroke: var(${SVG_CHART_TOKENS.crosshair});`);
     expect(css).not.toMatch(/stroke-width:\s*[\d.]/);
+  });
+});
+
+describe('LineChart axes (v277 §3.3, correction 15)', () => {
+  const at = (date: string, value: number) => ({ date, value });
+  function render(points: { date: string; value: number }[], inputs: Record<string, unknown> = {}) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(LineChart);
+    fixture.componentRef.setInput('series', [{ name: 'a', points }]);
+    fixture.componentRef.setInput('unit', 'ExpR (R)');
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+  const texts = (el: HTMLElement, selector: string) => [...el.querySelectorAll(selector)].map((t) => t.textContent!.trim());
+  const SPAN = [at('2026-01-01', -1), at('2026-01-03', 2), at('2026-01-21', 1)];
+
+  it('names its unit, labels round values in the caller\'s format, and dates both ends', () => {
+    const { el } = render(SPAN, { valueFormat: (v: number) => `${v}R` });
+    expect(texts(el, 'text.unit')).toEqual(['ExpR (R)']);
+    expect(texts(el, 'text.tick.y')).toEqual(['-1R', '0R', '1R', '2R']);
+    const dates = texts(el, 'text.tick.x');
+    expect([dates[0], dates.at(-1)]).toEqual([date('2026-01-01'), date('2026-01-21')]);
+    expect(el.querySelector('svg')!.getAttribute('aria-label')).toBe('ExpR (R) over time');
+    expect(el.querySelectorAll('line.axis')).toHaveLength(2);
+  });
+
+  it('draws every point inside the axes', () => {
+    const { fixture, el } = render(SPAN);
+    const { left, right } = fixture.componentInstance.plotInset();
+    const xs = [...el.querySelector('path.series')!.getAttribute('d')!.matchAll(/[ML] ([\d.]+) /g)].map((m) => Number(m[1]));
+    expect(xs[0]).toBeCloseTo(left, 1);
+    expect(xs.at(-1)).toBeCloseTo(600 - right, 1);
+  });
+
+  it('draws at its box\'s own width, so tick text is never stretched or shrunk', async () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!;
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('plot') ? 291 : 0; },
+    });
+    try {
+      const { fixture, el } = render(SPAN);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const svg = el.querySelector('svg')!;
+      expect(svg.getAttribute('viewBox')).toBe(`0 0 291 ${svg.getAttribute('height')}`);
+      expect(svg.hasAttribute('preserveAspectRatio')).toBe(false);
+    } finally {
+      Object.defineProperty(Element.prototype, 'clientWidth', original);
+    }
+  });
+
+  it('draws a reference line at 0, and none for a value outside the axis', () => {
+    expect(render(SPAN, { referenceLine: 0 }).el.querySelector('line.reference')).not.toBeNull();
+    expect(render(SPAN, { referenceLine: 55 }).el.querySelector('line.reference')).toBeNull();
+    expect(render([at('2026-01-01', 1), at('2026-01-02', 2)], { zeroLine: true }).el.querySelector('line.zero')).toBeNull();
+  });
+
+  it('one date gets one label, a flat series one value', () => {
+    const { el } = render([at('2026-01-01', 5)]);
+    expect(texts(el, 'text.tick.x')).toEqual([date('2026-01-01')]);
+    expect(texts(el, 'text.tick.y')).toEqual(['5.00']);
+  });
+
+  it('never prints one figure twice on a range finer than the format', () => {
+    const { el } = render([at('2026-01-01', 1), at('2026-01-02', 1.006)]);
+    const labels = texts(el, 'text.tick.y');
+    expect(labels).toEqual([...new Set(labels)]);
+    expect(el.querySelectorAll('line.grid')).toHaveLength(labels.length);
+  });
+
+  it('hovers the date nearest in time, the one the axis shows under the pointer', () => {
+    const { fixture, el } = render(SPAN);
+    const svg = el.querySelector('svg')!;
+    svg.getBoundingClientRect = () => ({ left: 0, width: 600 }) as DOMRect;
+    const { left, right } = fixture.componentInstance.plotInset();
+    // 70% of the way is 15 January: nearer the 21st than the 3rd.
+    svg.dispatchEvent(new MouseEvent('pointermove', { clientX: left + 0.7 * (600 - left - right), bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('.tooltip strong')!.textContent).toBe('2026-01-21');
+  });
+
+  it('writes figures in the numeric face at the text floor', () => {
+    const css = componentCss('app/ui/line-chart.ts');
+    expect(ruleBody(css, '.tick')).toContain('font-family: var(--font-num); font-variant-numeric: tabular-nums;');
+    expect(ruleBody(css, '.unit, .tick')).toContain(`font-size: var(${SVG_CHART_TOKENS.labelSize});`);
   });
 });

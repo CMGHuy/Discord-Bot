@@ -278,6 +278,8 @@ describe('BenchmarkTab strip and chart (v208)', () => {
     expect(text(el.querySelector('.stats .strip-line'))).toContain('not evidence of edge');
     expect(el.querySelectorAll('.chart sb-line-chart')).toHaveLength(1);
     expect(el.querySelector('.chart sb-exposure-strip')).not.toBeNull();
+    expect(el.querySelector('.chart text.unit')!.textContent).toBe('Cumulative return (%)');
+    expect(el.querySelector<HTMLElement>('.chart sb-exposure-strip')!.style.paddingLeft).not.toBe('0px');
     expect(text(el.querySelector('.chart .markers'))).toContain('2026-11-03');
   });
   it('marks only the headline alpha tile, by its accent outline, never by a weight above 600 (v277 §1.3)', () => {

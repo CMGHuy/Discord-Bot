@@ -712,7 +712,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       <sb-bar-list [rows]="barListRows" mode="signed" [format]="barListFormat" />
       <sb-donut [slices]="[{label: 'A', count: 3}, {label: 'B', count: 1}, {label: 'Absent', count: 0}]" />
       <sb-scatter [points]="[{x: .2, y: 2, tone: 'pos'}, {x: 1, y: .4, tone: 'neg'}]" xLabel="MAE (R)" yLabel="MFE (R)" />
-      <sb-line-chart [series]="lineChartSeries" />
+      <sb-line-chart unit="Sample value" [series]="lineChartSeries" />
       <sb-time-series kind="area" [points]="timeSeriesEquity" [height]="160" label="Gallery equity curve" />
       <sb-time-series kind="baseline" [points]="timeSeriesDrawdown" valueFormat="r" [height]="120" label="Gallery drawdown in R" />
       <sb-exposure-strip [dates]="exposureDates" [bars]="exposureBars" />
@@ -796,12 +796,12 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     <p class="section-help">
       The same eight-point series, drawn four ways. Not every chart draws every
       chrome element -- the sparkline deliberately has none (axis, grid, ticks and
-      tooltip all read as noise at that size), the line chart and histogram draw no
-      axis or grid line -- but wherever an element IS drawn, it reads from the same
+      tooltip all read as noise at that size), the histogram draws no axis or grid
+      line -- but wherever an element IS drawn, it reads from the same
       CHART_CHROME tokens: axis/tooltip border <code>--border-strong</code>, grid
       <code>--border</code>, tick text <code>--text-muted</code> /
       <code>--text-micro</code>, tooltip surface <code>--surface-overlay</code>.
-      Only the trade chart draws all four.
+      The trade chart and the line chart draw all four.
     </p>
     <sb-panel heading="Sparkline (no chrome by design)">
       <sb-sparkline [points]="chartComparisonSeries" label="Comparison series" />
@@ -809,8 +809,8 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
     <sb-panel heading="Histogram (bin labels as axis text; counts stay body text)">
       <sb-histogram [bins]="chartComparisonBins" />
     </sb-panel>
-    <sb-panel heading="Line chart (tooltip only)">
-      <sb-line-chart [series]="chartComparisonLineSeries" />
+    <sb-panel heading="Line chart (axes, unit and tooltip)">
+      <sb-line-chart unit="Sample value" [series]="chartComparisonLineSeries" />
     </sb-panel>
     <sb-panel heading="Trade chart (axis, grid, tick text and tooltip)">
       <sb-chart-toolbar [chartKey]="'gallery'" [layers]="galleryLayers" [ranges]="galleryRanges" range="6M" />
@@ -867,7 +867,7 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       <sb-heat-grid [rows]="heatGridRows" [cols]="heatGridCols" [cells]="heatGridCells" />
     </sb-panel>
     <sb-panel heading="Small multiples -- one pane per strategy">
-      <sb-small-multiples [panes]="smallMultiplesPanes" />
+      <sb-small-multiples unit="Cumulative R" [panes]="smallMultiplesPanes" />
     </sb-panel>
     <sb-panel heading="Strip plot -- hold time by outcome">
       <sb-strip-plot [groups]="stripPlotGroups" />
