@@ -11,7 +11,7 @@ import {
  * The shell's top bar renders these; workspaces no longer render a heading of
  * their own. One page, one title, and it lives where the design puts it.
  *
- * v195 Phase 3: plus the breadcrumb's detail segment ('NVDA #812', a long
+ * v195 Phase 3: plus the detail segment ('NVDA #812', a long
  * date), which only a detail route knows. It sets it once its data is loaded
  * -- from an effect, never its constructor: the router updates the title
  * after it activates the route, and every title update that moves to another
@@ -39,7 +39,7 @@ export class RouteTitleService {
     this.path = path;
   }
 
-  /** The breadcrumb detail segment; '' is stored as none. */
+  /** The page heading's detail segment; '' is stored as none. */
   setDetail(detail: string | null): void {
     this._detail.set(detail || null);
   }

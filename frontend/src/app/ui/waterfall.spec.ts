@@ -71,7 +71,7 @@ describe('Waterfall draws at its own width (v179 layout audit: 11px text stays 1
     }
   });
 
-  it('keeps tick labels distinct over a span of a few hundredths, however wide (v277 §3.3)', async () => {
+  it('keeps tick labels distinct over a span of a few hundredths in a 900 px host (v277 §3.3)', async () => {
     const original = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!;
     Object.defineProperty(Element.prototype, 'clientWidth', {
       configurable: true, get() { return (this as HTMLElement).classList.contains('host') ? 900 : 0; },

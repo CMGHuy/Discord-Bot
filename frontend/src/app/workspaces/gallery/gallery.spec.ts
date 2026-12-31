@@ -29,7 +29,7 @@ import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 
 // Every mounting test here builds the whole gallery: about 3 s for the first
 // mount on an idle machine and 1.5 s after, past 5 s on a loaded one.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 /** The text of the sb-hint whose aria label is `label` (A4 audit). */
 function hintText(fixture: ComponentFixture<unknown>, label: string): string {
