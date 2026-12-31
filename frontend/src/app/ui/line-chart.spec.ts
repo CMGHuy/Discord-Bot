@@ -370,6 +370,29 @@ describe('LineChart axes (v277 §3.3, correction 15)', () => {
     }
   });
 
+  it('names a date near the middle only where the plot is wide enough for three', async () => {
+    const points = [at('2026-01-01', 1), at('2026-01-11', 2), at('2026-01-21', 3)];
+    const ends = [date('2026-01-01'), date('2026-01-21')];
+    expect(texts(render(points).el, 'text.tick.x')).toEqual([ends[0], date('2026-01-11'), ends[1]]);
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!;
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('plot') ? 291 : 0; },
+    });
+    try {
+      const { fixture, el } = render(points);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(texts(el, 'text.tick.x')).toEqual(ends);
+    } finally {
+      Object.defineProperty(Element.prototype, 'clientWidth', original);
+    }
+  });
+
+  it('leaves the middle unnamed when no date is near it', () => {
+    const { el } = render([at('2026-01-01', 1), at('2026-01-03', 2), at('2026-01-21', 3)]);
+    expect(texts(el, 'text.tick.x')).toEqual([date('2026-01-01'), date('2026-01-21')]);
+  });
+
   it('draws a reference line at 0, and none for a value outside the axis', () => {
     expect(render(SPAN, { referenceLine: 0 }).el.querySelector('line.reference')).not.toBeNull();
     expect(render(SPAN, { referenceLine: 55 }).el.querySelector('line.reference')).toBeNull();

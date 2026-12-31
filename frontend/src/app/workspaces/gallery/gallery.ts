@@ -799,8 +799,9 @@ const LADDER_SHORT: LadderInput = { status: 'ACTIVE', direction: 'bearish', entr
       tooltip all read as noise at that size), the histogram draws no axis or grid
       line -- but wherever an element IS drawn, it reads from the same
       CHART_CHROME tokens: axis/tooltip border <code>--border-strong</code>, grid
-      <code>--border</code>, tick text <code>--text-muted</code> /
-      <code>--text-micro</code>, tooltip surface <code>--surface-overlay</code>.
+      <code>--border</code>, tick text <code>--text-micro</code> (in
+      <code>--text-muted</code>; the line chart's ticks and unit in
+      <code>--text-secondary</code>), tooltip surface <code>--surface-overlay</code>.
       The trade chart and the line chart draw all four.
     </p>
     <sb-panel heading="Sparkline (no chrome by design)">
