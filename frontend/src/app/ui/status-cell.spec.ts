@@ -200,7 +200,8 @@ describe('StatusCell without a price or without a position', () => {
 
   it('a held row with a cached close, or with no current_price field, says "no price"', () => {
     expect(render({ ...unpriced, last_close: 36.86 }).querySelector('.hint')!.textContent!.trim()).toBe('no price');
-    const { current_price: _, ...noField } = live;
+    const noField: Partial<typeof live> = { ...live };
+    delete noField.current_price;
     expect(render(noField).querySelector('.hint')!.textContent!.trim()).toBe('no price');
     expect(render(noField).querySelector('.reason')).toBeNull();
   });

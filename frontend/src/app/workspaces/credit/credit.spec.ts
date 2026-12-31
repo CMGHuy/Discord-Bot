@@ -11,7 +11,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { errorInterceptor } from '../../api/interceptors';
 import { Credit } from '../../api/models';
 import { RouteTitleService } from '../../routing/route-title.service';
-import { routeHeading } from '../../testing/route-heading';
 import { ToastService } from '../../shell/toast.service';
 import { SessionStore } from '../../stores/session.store';
 import { Viewport, ViewportService } from '../../ui/breakpoints';

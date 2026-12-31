@@ -7,6 +7,12 @@ import { componentCss } from '../../../ui/testing/component-css';
 import { ExecutionTab, exclusionCaption } from './execution';
 import { OVERRIDE_FIDELITY_FIXTURE } from './override-fidelity.fixture';
 
+/** The tab's protected chart data, read directly: the charts draw it as SVG. */
+interface ChartData {
+  exitReasonSegments(): { label: string; count: number }[];
+  efficiencyBins(): { label: string; count: number }[];
+}
+
 function render(overrides: Record<string, unknown> = {}) {
   const quality = { exit_reasons: [{ reason: 'tp1', n: 40 }, { reason: 'other', n: 60 }], unmapped_reasons: [{ status: 'closed', text: '', n: 60 }], hold_by_outcome: { ratio: .48, severity: 'low', avg_winner_days: .31, avg_loser_days: .64 }, hold_points: [{ outcome: 'win', days: .31 }, { outcome: 'loss', days: .64 }], efficiency: { bins: [], n: 324, median: .429 }, mae: { bins: [], n: 0, median: null }, scatter: [], coverage: { mfe_r: { non_null: 555, total: 591, pct: 93.9 } }, min_cell_n: 20, ...overrides };
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), { provide: AnalyticsStore, useValue: { scopeN: signal(591), exitQuality: signal(quality), exitQualityError: signal(null), reload: () => {}, journal: signal({ digest: ['Wait for the retest.'] }), journalError: signal(null), overrideFidelity: signal(OVERRIDE_FIDELITY_FIXTURE), overrideFidelityError: signal(null) } }, { provide: PreferencesStore, useValue: { values: () => ({}), update: () => {} } }] });
@@ -14,8 +20,8 @@ function render(overrides: Record<string, unknown> = {}) {
 }
 describe('ExecutionTab', () => { beforeEach(() => TestBed.resetTestingModule());
   it('leads with the four-number verdict before its charts', () => { const { el } = render(); expect(el.querySelector('.verdict')!.compareDocumentPosition(el.querySelector('sb-histogram')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING); expect(el.textContent).toContain('0.43'); expect(el.textContent).toContain('0.48'); });
-  it('keeps unrecorded exits visible and uses hold strips', () => { const { fixture, el } = render(); expect((fixture.componentInstance as any).exitReasonSegments().find((x: any) => x.label === 'unrecorded')?.count).toBe(60); expect(el.querySelector('sb-strip-plot')).not.toBeNull(); expect(el.querySelector('sb-donut')).toBeNull(); });
-  it('names the hold axis and labels the efficiency bins as percentages (v277 §3.3)', () => { const { fixture, el } = render({ efficiency: { bins: [{ lo: 0.5, count: 4 }], n: 4, median: .5 } }); expect(el.querySelector('sb-strip-plot text.unit')?.textContent).toBe('days held'); expect((fixture.componentInstance as any).efficiencyBins()).toEqual([{ label: '50%', count: 4 }]); });
+  it('keeps unrecorded exits visible and uses hold strips', () => { const { fixture, el } = render(); expect((fixture.componentInstance as unknown as ChartData).exitReasonSegments().find((x) => x.label === 'unrecorded')?.count).toBe(60); expect(el.querySelector('sb-strip-plot')).not.toBeNull(); expect(el.querySelector('sb-donut')).toBeNull(); });
+  it('names the hold axis and labels the efficiency bins as percentages (v277 §3.3)', () => { const { fixture, el } = render({ efficiency: { bins: [{ lo: 0.5, count: 4 }], n: 4, median: .5 } }); expect(el.querySelector('sb-strip-plot text.unit')?.textContent).toBe('days held'); expect((fixture.componentInstance as unknown as ChartData).efficiencyBins()).toEqual([{ label: '50%', count: 4 }]); });
   it('mounts Overrides vs engine full width after the verdict, before the charts', () => { const { el } = render(); const panel = el.querySelector('sb-override-fidelity-panel')!; expect(panel).not.toBeNull(); expect(panel.parentElement?.classList.contains('panels')).toBe(false); expect(el.querySelector('.verdict')!.compareDocumentPosition(panel)).toBe(Node.DOCUMENT_POSITION_FOLLOWING); expect(panel.compareDocumentPosition(el.querySelector('sb-histogram')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING); });
 });
 
