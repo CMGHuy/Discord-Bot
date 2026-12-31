@@ -3,9 +3,16 @@
 Usage, piped into the bot container, which mounts data/ and every process's log:
     bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python - \
         --since 2026-01-05T14:30Z --until 2026-01-05T21:00Z" < scripts/perf/headroom_report.py
+    ... python - --cpu-minutes 60
 
 --since/--until (half-open, UTC): scan phases from the scan telemetry,
 `cancel_precision` builds from refresher.log, heap trims from the three logs.
+--cpu-minutes N: the bot container's CPU in 55 s windows. Windows that touch a
+scan are dropped; windows with a 5-minute equity sample are reported apart.
+Each finished window goes to --cpu-file at once and progress to stderr. A rerun
+with the same file samples only what is missing; `--cpu-minutes 0` samples
+nothing and reports the file. The default file is in the container's /tmp, so
+a deploy or `docker compose up` removes it.
 
 Prints one JSON object on stdout. Changes no application state.
 """
@@ -19,14 +26,20 @@ import os
 import re
 import statistics
 import sys
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 
 try:  # the container's own readers; the script arrives on stdin and must also load elsewhere
     from swingbot.core.infra.telemetry_archive import telemetry_rows
 except ImportError:
     telemetry_rows = None
 
+CGROUP_CPU = "/sys/fs/cgroup/cpu.stat"
+WINDOW_S = 55.0
+# A live equity sample re-reads every trade just after the moment stored in its `at`.
+EQUITY_SPAN = timedelta(seconds=10)
 PROCESSES = ("bot", "refresher", "admin")
+FOREVER = datetime.max.replace(tzinfo=timezone.utc)
 
 # logsetup.LOG_FORMAT. The containers run in UTC, so asctime is UTC.
 _LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),(\d{3}) \[\w+\] \[([^\]]+)\] \S+: (.*)$")
@@ -107,6 +120,87 @@ def trim_summary(lines, since: datetime, until: datetime) -> dict:
             for process, trims in sorted(by_process.items())}
 
 
+def _log_spans(bot_lines) -> list[tuple[datetime, datetime]]:
+    """First to last line of each scan id: covers the short lane and the posting."""
+    by_id: dict[str, tuple[datetime, datetime]] = {}
+    for at, scan_id, _message in bot_lines:
+        if scan_id != "-":
+            key = f"{at.date()}/{scan_id}"      # an id is HHMM plus two characters: it can recur
+            by_id[key] = (by_id.get(key, (at, at))[0], at)
+    return list(by_id.values())
+
+
+def scan_spans(rows: list[dict], bot_lines) -> list[tuple[datetime, datetime]]:
+    """When the bot was scanning: finished scans from telemetry, plus the log's scan ids.
+    A scan that started after the last telemetry row is still running: no end."""
+    ends = [(when(row["at"]), row["duration_s"]) for row in scan_rows(rows)]
+    last_end = max((end for end, _s in ends), default=datetime.min.replace(tzinfo=timezone.utc))
+    running = [(at, FOREVER) for at, _id, message in bot_lines
+               if message.startswith("Scan starting:") and at > last_end]
+    return [(end - timedelta(seconds=s), end) for end, s in ends] + _log_spans(bot_lines) + running
+
+
+def _touches(window: dict, spans) -> bool:
+    start = when(window["start"])
+    end = start + timedelta(seconds=window["wall_s"])
+    return any(start <= span_end and span_start <= end for span_start, span_end in spans)
+
+
+def _cores(windows: list[dict]) -> dict:
+    cores = [window["usage_us"] / 1e6 / window["wall_s"] for window in windows]
+    return {"n": len(cores), "cores_mean": round(statistics.fmean(cores), 3) if cores else None,
+            "cores_p50": _median(cores), "cores_max": round(max(cores), 3) if cores else None}
+
+
+def cpu_summary(windows: list[dict], scans, equity) -> dict:
+    """`between_scans.cores_mean` is the acceptance figure."""
+    free = [window for window in windows if not _touches(window, scans)]
+    return {"windows": len(windows), "dropped_scan": len(windows) - len(free),
+            "between_scans": _cores([window for window in free if not _touches(window, equity)]),
+            "with_equity_sample": _cores([window for window in free if _touches(window, equity)])}
+
+
+def read_windows(path: str) -> list[dict]:
+    """The finished windows on file; a line cut off by a kill is skipped."""
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                out.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    return out
+
+
+def usage_us(path: str = CGROUP_CPU) -> int:
+    with open(path, encoding="utf-8") as handle:
+        return int(dict(line.split() for line in handle)["usage_usec"])
+
+
+def sample_cpu(minutes: float, path: str, *, read=usage_us, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
+    """Sample until `path` holds `minutes` worth of windows; each is on disk before the next starts."""
+    windows, target = read_windows(path), math.ceil(minutes * 60 / WINDOW_S)
+    if windows:
+        print(f"cpu: {len(windows)} window(s) already in {path}", file=sys.stderr, flush=True)
+    while len(windows) < target:
+        start, tick, before = datetime.now(timezone.utc), clock(), read()
+        sleep(WINDOW_S)
+        window = {"start": start.isoformat(), "wall_s": round(clock() - tick, 3), "usage_us": read() - before}
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("\n" + json.dumps(window))       # leading newline: a torn last line stays alone
+        windows.append(window)
+        print(f"cpu: {len(windows)}/{target} windows ({100 * len(windows) // target}%)", file=sys.stderr, flush=True)
+    return windows
+
+
+def equity_spans(since: datetime) -> list[tuple[datetime, datetime]]:
+    from swingbot.core.db.repositories.equity_samples import equity_samples_repo
+    rows = equity_samples_repo().list_rows(sources=("live",), since=since)
+    return [(row["at"], row["at"] + EQUITY_SPAN) for row in rows]
+
+
 def _telemetry(data_dir: str) -> list[dict]:
     if telemetry_rows is None:
         raise SystemExit("run this in the bot container or from the repo root: swingbot is not importable")
@@ -126,10 +220,22 @@ def range_report(since: datetime, until: datetime, data_dir: str, log_dir: str) 
             "heap_trim": trim_summary(every_line, since, until)}
 
 
+def cpu_report(minutes: float, path: str, data_dir: str, log_dir: str) -> dict:
+    windows = sample_cpu(minutes, path)
+    if not windows:
+        return cpu_summary([], [], [])
+    first = when(windows[0]["start"])
+    lines = [line for line in log_lines(log_dir, "bot") if line[0] >= first - timedelta(hours=1)]
+    return cpu_summary(windows, scan_spans(_telemetry(data_dir), lines),
+                       equity_spans(first - timedelta(minutes=1)))
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Production headroom report (v281), read-only.")
     parser.add_argument("--since", type=when, help="ISO, UTC, inclusive")
     parser.add_argument("--until", type=when, help="ISO, UTC, exclusive")
+    parser.add_argument("--cpu-minutes", type=float, help="sample the container's CPU; 0 = report the file only")
+    parser.add_argument("--cpu-file", default="/tmp/headroom_cpu.jsonl", help="finished windows, one JSON per line")
     parser.add_argument("--data-dir", default="data")
     parser.add_argument("--log-dir", default="logs")
     return parser
@@ -138,9 +244,16 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.since is None or args.until is None:
+    if (args.since is None) != (args.until is None):
         parser.error("--since and --until go together")
-    print(json.dumps(range_report(args.since, args.until, args.data_dir, args.log_dir), indent=1))
+    if args.since is None and args.cpu_minutes is None:
+        parser.error("give --since and --until, --cpu-minutes, or both")
+    out = {}
+    if args.cpu_minutes is not None:          # first: the range may end after the sampling
+        out["cpu"] = cpu_report(args.cpu_minutes, args.cpu_file, args.data_dir, args.log_dir)
+    if args.since is not None:
+        out = {**range_report(args.since, args.until, args.data_dir, args.log_dir), **out}
+    print(json.dumps(out, indent=1))
     return 0
 
 
