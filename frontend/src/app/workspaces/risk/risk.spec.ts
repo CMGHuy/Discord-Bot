@@ -31,7 +31,6 @@ import { RouteTitleService } from '../../routing/route-title.service';
 import { routeHeading } from '../../testing/route-heading';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { confirmTwoStep } from '../../ui/testing/confirm';
-import { KillswitchChip } from '../../shell/killswitch-chip';
 import { StatTile } from '../../ui/stat-tile';
 
 import { ConnectionStore } from '../../stores/connection.store';
@@ -1476,20 +1475,5 @@ describe('Risk for a viewer (v207)', () => {
     const viewerText = panel((await renderPage(unknown)).nativeElement as HTMLElement).textContent!;
     expect(viewerText).toContain('Current killswitch state is unavailable.');
     expect(viewerText).not.toContain('Choose an explicit action');
-  });
-
-  it('leaves the shell KillswitchChip rendered for a viewer: a read-only link, not a control', () => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
-    });
-    signInAs('viewer');
-    const chip = TestBed.createComponent(KillswitchChip);
-    chip.componentRef.setInput('on', false);
-    chip.detectChanges();
-    const link = (chip.nativeElement as HTMLElement).querySelector('a')!;
-    expect(link.textContent!.trim()).toBe('Armed');
-    expect(link.getAttribute('href')).toBe('/risk');
-    expect((chip.nativeElement as HTMLElement).querySelector('button')).toBeNull();
   });
 });

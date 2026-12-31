@@ -9,7 +9,7 @@ import { PHASE_WORDS as UI_PHASE_WORDS } from '../../ui/attention/phase-words';
 import { STALE_AFTER_SEC } from '../../ui/freshness';
 import {
   DOCK_DEFAULT_OPEN, DOCK_PREF_KEY, KILLSWITCH_WORDS, LiveWarning, LiveWarningInput, PHASE_WORDS, StatusEntry, StatusInput,
-  StatusKind, alarmFor, awaitingText, dockDefaultOpen, heatStripText, heatTone, isStale, liveTime, liveWarnings, phaseOf,
+  StatusKind, awaitingText, dockDefaultOpen, heatStripText, heatTone, isStale, liveTime, liveWarnings, phaseOf,
   readDockOpen, statusEntries, statusSummary, trendWord, warningLabel, writeDockOpen,
 } from './live-state';
 
@@ -67,28 +67,6 @@ describe('liveWarnings', () => {
   it('names each warning', () => {
     expect((['heat-near-cap', 'over-cap', 'stale', 'disconnected', 'bot-down', 'killswitch'] as LiveWarning[]).map(warningLabel))
       .toEqual(['Heat near cap', 'Over cap', 'Data stale', 'Disconnected', 'Bot down', 'Killswitch active']);
-  });
-});
-
-describe('alarmFor: the top bar alarm, in exactly three conditions', () => {
-  const base = { lastSuccess: ago(2), now: NOW, streamState: 'live' as const, botAlive: true, sessionActive: true };
-  it('is null when nothing is wrong, and before /health answers', () => {
-    expect(alarmFor(base)).toBeNull();
-    expect(alarmFor({ ...base, botAlive: null, lastSuccess: null })).toBeNull();
-  });
-  it.each([[16, 'Data stale 16 min'], [59, 'Data stale 59 min'], [300, 'Data stale 5h'], [3000, 'Data stale 2d']])(
-    'words a %s-minute-old success as %s', (min, text) => expect(alarmFor({ ...base, lastSuccess: ago(min) })).toEqual({ kind: 'stale', text }));
-  it('words a missing success as plain Data stale', () => {
-    expect(alarmFor({ ...base, lastSuccess: null })).toEqual({ kind: 'stale', text: 'Data stale' });
-  });
-  it('raises no stale alarm outside the scan session (evenings, weekends)', () => {
-    expect(alarmFor({ ...base, sessionActive: false, lastSuccess: ago(3000) })).toBeNull();
-    expect(alarmFor({ ...base, sessionActive: false, lastSuccess: ago(300), botAlive: false })).toEqual({ kind: 'bot-down', text: 'Bot down' });
-  });
-  it('puts bot-down over disconnected over stale', () => {
-    const all = { ...base, lastSuccess: ago(60), streamState: 'dead' as const, botAlive: false };
-    expect(alarmFor(all)).toEqual({ kind: 'bot-down', text: 'Bot down' });
-    expect(alarmFor({ ...all, botAlive: true })).toEqual({ kind: 'disconnected', text: 'Disconnected' });
   });
 });
 

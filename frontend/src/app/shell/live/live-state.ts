@@ -12,7 +12,7 @@ export { PHASE_WORDS, phaseOf };
 
 /**
  * Live state, worded once -- v203 (spec v202 §3, §4, §6). The edge tab, the
- * strip, the alarm chip and the dock sections all read these, so a state
+ * strip, the status button and the dock sections all read these, so a state
  * never reads two ways on two surfaces. Pure, and table-driven.
  * v277 §3.2: the status button's ranked states are worded here too (statusEntries).
  */
@@ -26,12 +26,9 @@ export interface LiveWarningInput {
   sessionActive: boolean | null;
 }
 
-export type AlarmKind = 'bot-down' | 'disconnected' | 'stale';
-export interface Alarm { kind: AlarmKind; text: string; }
 export type HeatTone = 'unknown' | 'ok' | 'near' | 'over';
 
 const NEAR_CAP_PCT = 80;
-const MINUTE_MS = 60_000;
 const BERLIN = 'Europe/Berlin';
 
 /** True when `lastSuccess` is absent, unreadable or older than the window. */
@@ -82,29 +79,6 @@ export function liveWarnings(input: LiveWarningInput): LiveWarning[] {
 
 export function warningLabel(warning: LiveWarning): string {
   return WARNING_LABELS[warning];
-}
-
-/** 'Data stale 12 min' / '… 5h' / '… 2d'; plain 'Data stale' with no time. */
-function staleText(lastSuccess: string | null, now: Date): string {
-  const at = lastSuccess ? Date.parse(lastSuccess) : Number.NaN;
-  if (Number.isNaN(at)) return 'Data stale';
-  const minutes = Math.floor(Math.max(0, now.getTime() - at) / MINUTE_MS);
-  if (minutes < 60) return `Data stale ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `Data stale ${hours}h` : `Data stale ${Math.floor(hours / 24)}d`;
-}
-
-type AlarmInput = Omit<LiveWarningInput, 'utilisationPct' | 'killswitchOn'>;
-const ALARM_RULES: readonly (readonly [AlarmKind, (i: AlarmInput) => boolean, (i: AlarmInput) => string])[] = [
-  ['bot-down', (i) => i.botAlive === false, () => 'Bot down'],
-  ['disconnected', (i) => disconnected(i.streamState), () => 'Disconnected'],
-  ['stale', scanStale, (i) => staleText(i.lastSuccess, i.now)],
-];
-
-/** The top bar's alarm (spec v202 §3): only while it applies, else null. */
-export function alarmFor(input: AlarmInput): Alarm | null {
-  const rule = ALARM_RULES.find(([, applies]) => applies(input));
-  return rule ? { kind: rule[0], text: rule[2](input) } : null;
 }
 
 const percent = (value: number) => `${Number(value.toFixed(1))}%`;

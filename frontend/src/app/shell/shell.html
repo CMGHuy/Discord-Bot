@@ -75,10 +75,7 @@
       <!-- v277 §3.1: the page's one h1. Only it shrinks: it ellipsises, its
            full words in the hint and in document.title. -->
       <h1 class="bar-title" [attr.title]="heading()">{{ heading() }}</h1>
-      <!-- v203 (spec v202 D5): only the killswitch chip stays, plus the alarm
-           chip while the bot is down, the stream is down or data is stale.
-           Freshness, connection and the clock live in the Live dock and the
-           strip. The alarm opens the dock (DockState.reveal). -->
+      <!-- v277 §3.2: the status button reads the most serious state and opens the rest. -->
       <div class="status-cluster">
         <!-- v207: a viewer sees a read-only label first in the cluster. Desktop
              and tablet read "Read-only · <name>" (name ellipsised past 16rem);
@@ -98,8 +95,7 @@
         <!-- v227: speech for simple-channel posts. Every width, never in a menu:
              browsers need this chip's tap on every load before they speak. -->
         <sb-voice-chip />
-        <sb-alarm-chip [alarm]="alarm()" (reveal)="dock.reveal()" />
-        <sb-killswitch-chip [on]="killswitchOn()" [stale]="killswitchStale()" />
+        <sb-status-button [entries]="statusEntries()" [killswitch]="killswitchState()" (activityRequested)="dock.reveal()" />
       </div>
       <!-- v195 §3.1: the command palette's trigger (Ctrl K), after the cluster
            from v203. A phone uses the search icon instead. -->
@@ -148,6 +144,10 @@
       />
     </header>
 
+    <!-- v277 §3.2: ranks 2-4 (bot down, disconnected, market shock) as banners directly under
+         the bar; the killswitch strip and the refresher banner below carry ranks 1 and 5. -->
+    <sb-status-banners [entries]="statusEntries()" />
+
     <!-- The ticker tape, a strip under the bar (spec Phase 3); what it shows
          is still tape-prefs' call. -->
     <div class="tape-strip">
@@ -166,7 +166,7 @@
                      [lastSuccess]="connection.botLastSuccess()" [now]="liveNow()" (opened)="dock.openSheet()" />
     }
 
-    <!-- Engaged killswitch: the chip above is the state on every page; this
+    <!-- Engaged killswitch: the status button is the state on every page; this
          strip is the alarm, full width and never truncated. -->
     @if (killswitchOn() === true) {
       <div class="killswitch-strip" role="alert">KILLSWITCH ENGAGED</div>

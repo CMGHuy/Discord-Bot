@@ -38,14 +38,12 @@ import { RouteRefreshService } from '../routing/route-refresh.service';
 import { RouteTitleService } from '../routing/route-title.service';
 import { SessionStore } from '../stores/session.store';
 import { ParentLink } from './parent-link';
-import { KillswitchChip } from './killswitch-chip';
 import { MoreSheet } from './more-sheet';
 import { TabBarEditor } from './tab-bar-editor';
 import { CommandPalette, isPaletteShortcut, shortcutLabel } from './palette/command-palette';
 import { PhoneTabBar } from './phone-tab-bar';
 import { RefresherBanner } from './refresher-banner';
 import { RegimeBannerComponent } from './regime-banner';
-import { AlarmChip } from './alarm-chip';
 import { IntradayPill } from './intraday-pill';
 import { ShockPill } from './shock-pill';
 import { navEntriesFor, navEntryFor } from './nav';
@@ -60,7 +58,11 @@ import { LiveEdgeTab } from './live/live-edge-tab';
 import { LiveFoldStrip } from './live/live-fold-strip';
 import { LiveSheet } from './live/live-sheet';
 import { LiveStrip } from './live/live-strip';
-import { alarmFor, heatStripText, liveWarnings } from './live/live-state';
+import { KillswitchState, heatStripText, liveWarnings, phaseOf, statusEntries as rankedStatus } from './live/live-state';
+import { StatusBanners } from './status/status-banners';
+import { StatusButton } from './status/status-button';
+import { LiveValuesStore } from '../stores/live-values.store';
+import { RegimeStore } from '../stores/regime.store';
 import { Tape } from './tape/tape';
 import { AttentionToasts } from './attention-toasts';
 import { ToastHost } from './toast-host';
@@ -100,8 +102,8 @@ const ZOOM_DEFAULT = 100;
 @Component({
   selector: 'sb-shell',
   imports: [
-    RouterOutlet, RouterLink, AlarmChip, ToastHost,
-    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, ParentLink, KillswitchChip, VoiceChip, ProfileMenu, Tape,
+    RouterOutlet, RouterLink, StatusButton, ToastHost,
+    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, ParentLink, StatusBanners, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
     LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill, IntradayPill,
   ],
@@ -324,12 +326,11 @@ export class Shell {
    * looking at Trades. This is one observation re-read on a `risk` event, not a
    * second copy of the risk workspace's state.
    *
-   * Three-valued (v195): `null` until the first answer, so the top bar's
-   * killswitch chip says nothing rather than a guessed "Armed".
+   * Three-valued (v195): `null` until the first answer, so the status button
+   * raises no killswitch state before the first answer.
    */
   protected readonly killObservation = signal<Killswitch | null>(null);
   protected readonly killswitchOn = computed(() => this.killObservation()?.on ?? null);
-  protected readonly killswitchStale = computed(() => this.killObservation()?.availability?.state === 'unavailable');
 
   /* -- v203: the Live dock (spec v202 §4) ------------------------------ */
 
@@ -340,7 +341,7 @@ export class Shell {
   /** The shell clock as a Date, so every live surface ages on one tick. */
   protected readonly liveNow = computed(() => new Date(this.clock()));
   /** Every warning that applies, worded once in live-state.ts. The
-   *  killswitch reading is the chip's own, so the bar and the tab agree. */
+   *  killswitch reading is the status button's own, so the bar and the tab agree. */
   protected readonly dockWarnings = computed(() => liveWarnings({
     utilisationPct: this.live.heat()?.utilisation_pct ?? null,
     lastSuccess: this.connection.botLastSuccess(),
@@ -353,15 +354,33 @@ export class Shell {
   protected readonly heatText = computed(() => heatStripText(this.live.heat(), this.connection.currency()));
   protected readonly awaitingCount = computed(() => this.live.awaiting()?.count ?? null);
 
-  /** The top bar's alarm (spec v202 §3): bot down, stream down or stale data,
-   *  worded once by alarmFor. Null while all is well and before /health
-   *  answers, so a healthy bar carries no alarm. */
-  protected readonly alarm = computed(() => alarmFor({
-    lastSuccess: this.connection.botLastSuccess(),
-    now: this.liveNow(),
-    streamState: this.connection.state(),
+  /* -- v277 §3.2: the status button and its banners -------------------- */
+
+  private readonly liveValues = inject(LiveValuesStore);
+  private readonly regime = inject(RegimeStore).banner;
+
+  /** Engaged on an answer that says so; unknown once a read has failed; off before the first answer. */
+  readonly killswitchState = computed<KillswitchState>(() => {
+    const observed = this.killObservation();
+    if (observed?.on === true) return 'engaged';
+    return observed?.availability?.state === 'unavailable' ? 'unknown' : 'off';
+  });
+
+  /** Every state that applies, worst first, worded once in live-state.ts; the
+   *  button, its menu and the banners all read this one list. */
+  readonly statusEntries = computed(() => rankedStatus({
+    killswitch: this.killswitchState(),
     botAlive: this.connection.botAlive(),
-    sessionActive: this.connection.botSessionActive(),
+    streamState: this.connection.state(),
+    lastSuccess: this.connection.botLastSuccess(),
+    now: this.clock(),
+    sessionActive: this.connection.botSessionActive() ?? true,
+    utilisationPct: this.live.heat()?.utilisation_pct ?? null,
+    shock: this.shock(),
+    pricesPaused: this.liveValues.stalled(),
+    regime: this.regime(),
+    intraday: this.intradaySegment(),
+    phase: phaseOf(this.liveValues.status()),
   }));
 
   constructor() {

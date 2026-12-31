@@ -20,7 +20,6 @@ const WARNING_ICON = 'name="risk"';
 
 const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>> = {
   'styles.scss': ['app/workspaces/risk/risk.ts', 'class="refetch-failed"'],
-  'app/shell/alarm-chip.component.scss': ['app/shell/alarm-chip.ts', WARNING_ICON],
   'app/shell/live/live-awaiting-section.component.scss': ['app/shell/live/live-awaiting-section.ts', WARNING_ICON],
   'app/shell/live/live-activity-section.component.scss': ['app/shell/live/live-activity-section.ts', WARNING_ICON],
   'app/shell/live/live-bot-section.component.scss': ['app/shell/live/live-bot-section.ts', WARNING_ICON],

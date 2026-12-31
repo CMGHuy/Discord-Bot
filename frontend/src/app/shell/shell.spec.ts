@@ -31,6 +31,7 @@ import { intradayStoreStub } from '../stores/intraday-trend.fixture';
 import { IntradayTrendStore } from '../stores/intraday-trend.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
+import { ConnectionStore } from '../stores/connection.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
 import { Viewport, ViewportService } from '../ui/breakpoints';
@@ -204,11 +205,11 @@ describe('shell navigation', () => {
 
     const main = el.querySelector('.main') as HTMLElement;
     expect(Array.from(main.children).map((c) => c.tagName.toLowerCase()))
-      .toEqual(['header', 'div', 'sb-regime-banner', 'sb-refresher-banner', 'div']);
+      .toEqual(['header', 'sb-status-banners', 'div', 'sb-regime-banner', 'sb-refresher-banner', 'div']);
     // v203 Moved: the workspace now sits in .workspace-row beside the Live column.
-    expect(main.children[4].classList).toContain('workspace-row');
+    expect(main.children[5].classList).toContain('workspace-row');
     expect(main.querySelector(':scope > .workspace-row > main.workspace')).not.toBeNull();
-    expect(main.children[1].classList).toContain('tape-strip');
+    expect(main.children[2].classList).toContain('tape-strip');
     expect(main.querySelector(':scope > .tape-strip > sb-tape')).not.toBeNull();
     expect(el.querySelector('header.topbar sb-tape')).toBeNull();
   });
@@ -746,7 +747,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     const cluster = el.querySelector('.status-cluster')!;
     expect(cluster.firstElementChild!.tagName.toLowerCase()).toBe('sb-read-only-badge');
     expect(cluster.querySelector('sb-read-only-badge')!.textContent).toContain('Read-only · viewer1');
-    expect(cluster.querySelector('sb-killswitch-chip')).not.toBeNull();
+    expect(cluster.querySelector('sb-status-button')).not.toBeNull();
   });
 
   it('shows no badge to the admin (v207)', async () => {
@@ -1080,63 +1081,75 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     bot_session_active: true, bot_scan_paused: false, progress: null, ...overrides,
   });
 
-  it('keeps only the voice, alarm and killswitch chips in the cluster, hidden at no width', async () => {
+  it('keeps only the voice chip and the status button in the cluster, hidden at no width', async () => {
     // v203 Retired 'puts the killswitch and freshness chips in the cluster' and
     // 'ages the freshness chip …' (spec v202 D5: freshness, connection and the clock
     // live in the dock and strip; V203-4's botRows pins the freshness words).
-    // v227: the voice chip joins, before the alarm chip.
+    // v227: the voice chip joins, before the status button.
     const { el } = await mount();
     const cluster = el.querySelector('header.topbar > .status-cluster')!;
     expect([...cluster.children].map((c) => c.tagName.toLowerCase()))
-      .toEqual(['sb-voice-chip', 'sb-alarm-chip', 'sb-killswitch-chip']);
+      .toEqual(['sb-voice-chip', 'sb-status-button']);
     expect(el.querySelector('header.topbar sb-freshness-chip, header.topbar sb-connection-status')).toBeNull();
     const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(css).not.toMatch(/(sb-killswitch-chip|sb-alarm-chip|sb-voice-chip|\.status-cluster)[^{}]*\{[^}]*display:\s*none/);
+    expect(css).not.toMatch(/(sb-status-button|sb-voice-chip|\.status-cluster)[^{}]*\{[^}]*display:\s*none/);
   });
 
-  const alarmText = (el: HTMLElement) =>
-    el.querySelector('header.topbar > .status-cluster > sb-alarm-chip button.alarm-chip .text')?.textContent?.trim() ?? null;
+  const statusLabel = (el: HTMLElement) =>
+    el.querySelector('header.topbar > .status-cluster > sb-status-button .status-label')?.textContent?.trim() ?? null;
+  const bannerKinds = (el: HTMLElement) =>
+    [...el.querySelectorAll('.main > sb-status-banners .status-banner')].map((banner) => banner.getAttribute('data-kind'));
 
-  it('raises no alarm before /health answers, nor while all is well', async () => {
+  it('reads the market phase before /health answers and while all is well, with no banner', async () => {
     const { fixture, el, backend } = await mount();
-    expect(alarmText(el)).toBeNull();                  // botAlive still null: a cold load is no alarm
+    expect(statusLabel(el)).toBe('Market open');               // botAlive still null: a cold load raises nothing
     for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scanStatus({}));
     await settle(fixture);
-    expect(alarmText(el)).toBeNull();                  // last success 12 min ago, under the 900 s rule
+    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Market open', []]);
   });
 
-  it.each([
-    ['the bot is not alive', { bot_alive: false }, 'Bot down'],
-    ['the last success is older than 900 s', { bot_last_success: '2026-10-27T11:40:00Z' }, 'Data stale 20 min'],
-    ['no tick ever succeeded', { bot_last_success: null }, 'Data stale'],
-  ])('raises the alarm chip when %s', async (_, overrides, text) => {
+  it.each<[string, Record<string, unknown>, string, string[]]>([
+    ['the bot is not alive', { bot_alive: false }, 'Bot down', ['bot-down']],
+    ['the last success is older than 900 s', { bot_last_success: '2026-10-27T11:40:00Z' }, 'Data stale', []],
+    ['no tick ever succeeded', { bot_last_success: null }, 'Data stale', []],
+  ])('reads the status when %s', async (_, overrides, label, banners) => {
     const { fixture, el, backend } = await mount();
     for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scanStatus(overrides));
     await settle(fixture);
-    expect(alarmText(el)).toBe(text);
+    expect([statusLabel(el), bannerKinds(el)]).toEqual([label, banners]);
   });
 
-  it('raises Disconnected when the event stream degrades', async () => {
+  it('reads Data stale for a degraded stream and Disconnected, with its banner, once the fallback fails too', async () => {
     class DegradedStream extends FakeEventStream {
       override state(): 'degraded' {
         return 'degraded';
       }
     }
     TestBed.overrideProvider(EventStream, { useValue: new DegradedStream() });
-    const { el } = await mount();
-    expect(alarmText(el)).toBe('Disconnected');
+    const { fixture, el } = await mount();
+    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Data stale', []]);
+    patchState(unprotected(TestBed.inject(ConnectionStore)), { unreachable: true });
+    await settle(fixture);
+    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Disconnected', ['disconnected']]);
   });
 
-  it('shows no killswitch state until the risk endpoint answers, then the answer', async () => {
+  it('raises no killswitch state until the risk endpoint answers, then Killswitch engaged and the strip', async () => {
     const { fixture, el, backend } = await mount();
-    const chip = () => el.querySelector('sb-killswitch-chip a');
-    expect(chip()).toBeNull();
+    expect(statusLabel(el)).toBe('Market open');
+    for (const request of backend.match((r) => r.url.endsWith('/risk/killswitch'))) request.flush({ killswitch: { on: true } });
+    await settle(fixture);
+    expect(statusLabel(el)).toBe('Killswitch engaged');
+    expect(el.querySelector('.killswitch-strip')).not.toBeNull();
+    expect(el.querySelector('sb-killswitch-chip, sb-alarm-chip')).toBeNull();
+  });
+
+  it('reads Killswitch unknown after a failed read', async () => {
+    const { fixture, el, backend } = await mount();
     for (const request of backend.match((r) => r.url.endsWith('/risk/killswitch'))) {
-      request.flush({ killswitch: { on: true } });
+      request.flush({}, { status: 503, statusText: 'unavailable' });
     }
     await settle(fixture);
-    expect(chip()!.textContent!.trim()).toBe('Halted');
-    expect(el.querySelector('.killswitch-strip')).not.toBeNull();
+    expect(statusLabel(el)).toBe('Killswitch unknown');
   });
 
   it('writes ui.density and data-density from the profile menu', async () => {
@@ -1358,8 +1371,8 @@ describe('shell on a phone (v195 Phase 3)', () => {
     expect(search.getAttribute('aria-label')).toBe('Search or jump to a page');
     // The magnifier: sb-icon's default label for 'search' (V195-14).
     expect(search.querySelector('sb-icon')!.getAttribute('title')).toBe('Search');
-    expect(bar.querySelector('.status-cluster sb-killswitch-chip')).not.toBeNull();
-    expect(bar.querySelector('.status-cluster sb-alarm-chip')).not.toBeNull();
+    expect(bar.querySelector('.status-cluster sb-status-button')).not.toBeNull();
+    expect(bar.querySelector('sb-alarm-chip, sb-killswitch-chip')).toBeNull();
   });
 
   it('opens the More sheet from the More tab, and the tab closes it again', async () => {
@@ -1764,22 +1777,26 @@ describe('shell live dock (v203)', () => {
     expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
   });
 
-  it('opens the collapsed dock from the alarm chip', async () => {
-    const { fixture, el, backend } = await mount('/trades');
-    for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
+  /** v277 §3.2: the status menu's "Open activity" asks for the Live panel (the dock until V277-63). */
+  async function openActivity(fixture: ComponentFixture<Shell>, el: HTMLElement): Promise<void> {
+    el.querySelector<HTMLButtonElement>('header.topbar button.status-trigger')!.click();
     await settle(fixture);
-    el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
+    el.querySelector<HTMLButtonElement>('sb-status-menu button.status-activity')!.click();
     await settle(fixture);
+  }
+
+  it('opens the collapsed dock from Open activity', async () => {
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
     expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
   });
 
-  it('opens the sheet from the alarm chip below 1024 px', async () => {
+  it('opens the sheet from Open activity below 1024 px', async () => {
+    installDialogPolyfill();                              // below md the status menu is a <dialog> drawer
     narrow.set(true);
-    const { fixture, el, backend } = await mount('/trades');
-    for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
-    await settle(fixture);
-    el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
-    await settle(fixture);
+    viewport.set('sm');
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
     expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
   });
 
@@ -1829,12 +1846,10 @@ describe('shell live dock (v203)', () => {
       expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
     });
 
-    it('opens the sheet from the alarm chip while folded', async () => {
-      const { fixture, el, backend } = await mount('/trades');
-      for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
+    it('opens the sheet from Open activity while folded', async () => {
+      const { fixture, el } = await mount('/trades');
       await fold(fixture);
-      el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
-      await settle(fixture);
+      await openActivity(fixture, el);
       expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
     });
 
@@ -1929,14 +1944,13 @@ describe('shell phone shock pill (v210)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('shows SHOCK in the phone status cluster, before the alarm and killswitch chips', () => {
+  it('shows SHOCK in the phone status cluster, before the status button', () => {
     const el = mount(true, shockState);
     const cluster = el.querySelector('header.topbar .status-cluster')!;
     expect(cluster.querySelector('sb-shock-pill .shock-pill')!.textContent!.trim()).toBe('SHOCK');
     const tags = [...cluster.children].map((c) => c.tagName.toLowerCase());
     expect(tags.indexOf('sb-shock-pill')).toBeGreaterThanOrEqual(0);
-    expect(tags.indexOf('sb-shock-pill')).toBeLessThan(tags.indexOf('sb-alarm-chip'));
-    expect(tags.indexOf('sb-shock-pill')).toBeLessThan(tags.indexOf('sb-killswitch-chip'));
+    expect(tags.indexOf('sb-shock-pill')).toBeLessThan(tags.indexOf('sb-status-button'));
   });
 
   it('shows RECOVERY on a phone too', () => {
@@ -1967,13 +1981,13 @@ describe('shell voice notifications (v227)', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it('mounts the chip after the viewer badge and before the alarm chip', () => {
+  it('mounts the chip after the viewer badge and before the status button', () => {
     const html = readSource('src/app/shell/shell.html');
     const cluster = html.slice(html.indexOf('class="status-cluster"'));
     const at = (tag: string) => cluster.indexOf(tag);
     expect(at('<sb-voice-chip />')).toBeGreaterThan(at('<sb-read-only-badge'));
     expect(at('<sb-voice-chip />')).toBeGreaterThan(at('<sb-shock-pill'));
-    expect(at('<sb-voice-chip />')).toBeLessThan(at('<sb-alarm-chip'));
+    expect(at('<sb-voice-chip />')).toBeLessThan(at('<sb-status-button'));
   });
 
   it('never lets the chip shrink on a phone', () => {
@@ -2104,8 +2118,8 @@ describe('shell regime banner (v239)', () => {
   it.each([true, false])('sits directly after the tape strip, outside the top bar (phone=%s)', (phone) => {
     const main = mount(phone).querySelector('.main')!;
     const tags = [...main.children].map((c) => c.tagName.toLowerCase());
-    expect(tags.indexOf('sb-regime-banner')).toBe(tags.indexOf('header') + 2);
-    expect(main.children[1].classList).toContain('tape-strip');
+    expect(tags.indexOf('sb-regime-banner')).toBe(tags.indexOf('header') + 3);
+    expect(main.children[2].classList).toContain('tape-strip');
     expect(main.querySelector('header.topbar sb-regime-banner')).toBeNull();
     expect(main.querySelector('sb-regime-banner .lead')?.textContent?.trim()).toBe('Trend: Correction');
   });
@@ -2127,6 +2141,20 @@ describe('shell attention live regions (v253 §2.2)', () => {
     expect(region('assertive')[0].textContent!.trim()).toBe('NVDA stop hit, −1.0R');
     expect(region('polite')[0].textContent!.trim()).toBe('AAPL entry filled');
     expect(region('polite')[0].getAttribute('aria-atomic')).toBe('true');
+  });
+
+  it('keeps a trade cue out of the status label: a stop reaches the announcer, the label keeps its ranked state (motion removed)', () => {
+    TestBed.configureTestingModule({ providers: [provideMotion(false)] });
+    const fixture = createShell();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const label = () => el.querySelector('sb-status-button .status-label')!.textContent!.trim();
+    expect(label()).toBe('Market open');
+    TestBed.inject(AttentionService).announce({ kind: 'stop', id: 'p1', chip: 'STOP', announce: 'NVDA stop hit, −1.0R', assertive: true });
+    fixture.detectChanges();
+    expect(el.querySelector('.att-live[aria-live="assertive"]')!.textContent!.trim()).toBe('NVDA stop hit, −1.0R');
+    expect(label()).toBe('Market open');
+    expect(el.querySelector('sb-status-button .status-polite')!.textContent!.trim()).toBe('');
   });
 });
 
