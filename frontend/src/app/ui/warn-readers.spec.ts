@@ -33,6 +33,7 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/shell/regime-banner.component.scss': ['app/shell/regime-banner.ts', WARNING_ICON],
   'app/shell/scan-progress.component.scss': ['app/shell/scan-progress.ts', WARNING_ICON],
   'app/shell/status/status-button.component.scss': ['app/shell/status/status-button.ts', WARNING_ICON],
+  'app/shell/status/status-banners.component.scss': ['app/shell/status/status-banners.ts', WARNING_ICON],
   'app/shell/toast-host.component.scss': ['app/shell/toast-host.ts', '[name]="meta.icon"'],
   'app/shell/toast-host.ts': ['app/shell/toast-host.ts', '[name]="meta.icon"'],
   'app/shell/voice-chip.component.scss': ['app/shell/voice-chip.ts', 'class="speaker"'],

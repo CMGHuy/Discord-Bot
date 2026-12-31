@@ -1,0 +1,37 @@
+@use 'sb' as *;
+
+/* v277 §3.2: ranks 2-4 as full-width strips under the bar, in the family of
+   the killswitch strip and the refresher banner. A state, never a control. */
+:host {
+  display: block;
+}
+
+.status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-14);
+  font-size: var(--text-chip);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Ranks 2 and 3: fills and stops are no longer tracked. */
+.status-banner[data-kind='bot-down'],
+.status-banner[data-kind='disconnected'] {
+  background: var(--neg-soft);
+  border-bottom: 1px solid var(--neg);
+  color: var(--neg);
+}
+
+/* Rank 4: a warning, always with the risk glyph and its words (warn-readers KEEP). */
+.status-banner[data-kind='shock'] {
+  background: var(--warn-soft);
+  border-bottom: 1px solid var(--warn);
+  color: var(--warn);
+}
+
+.glyph {
+  flex: none;
+}
