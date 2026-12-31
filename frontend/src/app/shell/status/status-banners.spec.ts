@@ -18,7 +18,7 @@ const SHOCK: TapeShock = {
   qqq_atr_move: null, vix_level: null, vix_chg_pct: null, vix_missing: false,
 };
 const REGIME: RegimeBanner = {
-  kind: 'reading', tone: 'correction', label: 'Correction', since: 3, numbers: null, words: null, pullback: false, accessibleName: 'Regime Correction',
+  kind: 'reading', label: 'Correction', since: 3, numbers: null, words: null,
 };
 
 function mount(change: Partial<StatusInput> = {}): ComponentFixture<StatusBanners> {

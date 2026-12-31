@@ -4,27 +4,18 @@ import { ApiClient } from '../api/api-client';
 import { EventStream, MARKET_DATA_MIN_INTERVAL_MS } from '../api/event-stream';
 import { IntradayFlip, IntradayHold, IntradayResponse, IntradayStateName } from '../api/models';
 
-/** What the banner (V259-20) and the phone pill render; `null` means hidden. */
+/** The intraday state the status button and its menu read; `null` means hidden. */
 export interface IntradaySegment {
   label: 'Up' | 'Down' | 'Neutral' | 'Off hours' | 'No data';
   /** "11:15 ET"; null when the state carries no time. */
   since: string | null;
-  tone: 'pos' | 'neg' | 'muted';
   /** "Intraday: Down since 11:15 ET" */
   text: string;
-  arrow: '↑' | '↓' | '→' | '·';
 }
 
-type SegmentLook = Pick<IntradaySegment, 'label' | 'tone' | 'arrow'>;
-
-/** Grey for Neutral, Off hours and No data (spec § 3). */
-const LOOK: Record<IntradayStateName, SegmentLook> = {
-  UP: { label: 'Up', tone: 'pos', arrow: '↑' },
-  DOWN: { label: 'Down', tone: 'neg', arrow: '↓' },
-  NEUTRAL: { label: 'Neutral', tone: 'muted', arrow: '→' },
-  OFF_HOURS: { label: 'Off hours', tone: 'muted', arrow: '·' },
+const LABELS: Record<IntradayStateName, IntradaySegment['label']> = {
+  UP: 'Up', DOWN: 'Down', NEUTRAL: 'Neutral', OFF_HOURS: 'Off hours',
 };
-const NO_DATA: SegmentLook = { label: 'No data', tone: 'muted', arrow: '·' };
 
 const ET_CLOCK = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -42,11 +33,12 @@ export function etClock(iso: string | null | undefined): string | null {
  *  Mode not off with no state (store unreadable) reads "No data". */
 export function intradaySegment(res: IntradayResponse | null): IntradaySegment | null {
   if (!res || res.mode === 'off') return null;
-  const look = (res.state && LOOK[res.state.state]) || NO_DATA;
-  const clock = res.state && look !== NO_DATA ? etClock(res.state.since) : null;
+  const known = res.state ? LABELS[res.state.state] : undefined;
+  const label = known ?? 'No data';
+  const clock = res.state && known ? etClock(res.state.since) : null;
   const since = clock ? `${clock} ET` : null;
-  const text = since ? `Intraday: ${look.label} since ${since}` : `Intraday: ${look.label}`;
-  return { ...look, since, text };
+  const text = since ? `Intraday: ${label} since ${since}` : `Intraday: ${label}`;
+  return { label, since, text };
 }
 
 /** v259: SPY's intraday trend, today's flips and holds, refetched after each

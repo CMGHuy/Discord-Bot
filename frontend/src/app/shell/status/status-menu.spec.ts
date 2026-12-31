@@ -28,10 +28,10 @@ const row = (symbol: string, price: number | null, change: number | null, ageS: 
   symbol, price, change_pct: change, age_s: ageS, context_kind: null, context_label: null, sort_rank: 2,
 });
 const BANNER: RegimeBanner = {
-  kind: 'reading', tone: 'correction', label: 'Correction · Stress', since: 3, numbers: 'SPX −8.2% from high',
-  words: 'Dip in an uptrend.', pullback: false, accessibleName: 'Regime Correction, stress',
+  kind: 'reading', label: 'Correction · Stress', since: 3, numbers: 'SPX −8.2% from high',
+  words: 'Dip in an uptrend.',
 };
-const SEGMENT: IntradaySegment = { label: 'Down', since: '11:15 ET', tone: 'neg', text: 'Intraday: Down since 11:15 ET', arrow: '↓' };
+const SEGMENT: IntradaySegment = { label: 'Down', since: '11:15 ET', text: 'Intraday: Down since 11:15 ET' };
 const HEAT: LiveHeat = {
   availability: 'ok', as_of: ago(0), reason: null, open_pct: 4.2, cap_pct: 6, utilisation_pct: 70, open_amount: 2010.4,
   cap_amount: 2893, headroom_pct: 1.8, headroom_amount: 883, balance: 48210, includes_resting: true,

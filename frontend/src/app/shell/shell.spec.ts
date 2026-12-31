@@ -1786,8 +1786,8 @@ describe('shell tab-bar editor (v240 §6)', () => {
 });
 
 const REGIME_READING: RegimeBanner = {
-  kind: 'reading', tone: 'correction', label: 'Correction', since: 3, numbers: null,
-  words: 'Dip in an uptrend.', pullback: false, accessibleName: 'Regime Correction, 3 sessions',
+  kind: 'reading', label: 'Correction', since: 3, numbers: null,
+  words: 'Dip in an uptrend.',
 };
 
 describe('shell status from the market feeds (v277 §3.2: the trend strip, pills and tape state folded in)', () => {

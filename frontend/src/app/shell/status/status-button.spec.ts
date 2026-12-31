@@ -40,7 +40,7 @@ const calm: StatusInput = {
   sessionActive: true, utilisationPct: 50, shock: null, pricesPaused: false, regime: null, intraday: null, phase: 'regular',
 };
 const REGIME: RegimeBanner = {
-  kind: 'reading', tone: 'correction', label: 'Correction', since: 3, numbers: null, words: null, pullback: false, accessibleName: 'Regime Correction',
+  kind: 'reading', label: 'Correction', since: 3, numbers: null, words: null,
 };
 const SHOCK: TapeShock = {
   label: 'SHOCK', since: null, as_of: null, breadth_pct: null, sectors_down: null, sectors_total: null, spy_atr_move: null,

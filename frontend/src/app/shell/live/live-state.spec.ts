@@ -128,11 +128,9 @@ describe('the status menu rows worded here (v277 §3.2)', () => {
 });
 
 const regimeAt = (label: string): RegimeBanner => ({
-  kind: 'reading', tone: 'correction', label, since: 3, numbers: null, words: null, pullback: false, accessibleName: `Regime ${label}`,
+  kind: 'reading', label, since: 3, numbers: null, words: null,
 });
-const intradayAt = (label: IntradaySegment['label']): IntradaySegment => ({
-  label, since: '11:15 ET', tone: label === 'Down' ? 'neg' : 'muted', text: `Intraday: ${label}`, arrow: '·',
-});
+const intradayAt = (label: IntradaySegment['label']): IntradaySegment => ({ label, since: '11:15 ET', text: `Intraday: ${label}` });
 const shockAt = (label: ShockLabel): TapeShock => ({
   label, since: null, as_of: null, breadth_pct: null, sectors_down: null, sectors_total: null, spy_atr_move: null,
   qqq_atr_move: null, vix_level: null, vix_chg_pct: null, vix_missing: false,
