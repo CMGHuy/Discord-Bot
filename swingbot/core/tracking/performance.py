@@ -749,6 +749,18 @@ def _load_open_trade_records(ticker: str | None = None) -> list[dict]:
     return [_json_record(row) for row in trades_repo().open_rows(ticker)]
 
 
+def _load_ticker_trade_records(ticker: str) -> list[dict]:
+    """v281: one ticker's rows, any status, in the same shape."""
+    from swingbot.core.db.repositories.trades import trades_repo
+    return [_json_record(row) for row in trades_repo().rows_for_ticker(ticker)]
+
+
+def _load_settled_trade_records(confidence_level: int) -> list[dict]:
+    """v281: the finished rows of one confidence level, in the same shape."""
+    from swingbot.core.db.repositories.trades import trades_repo
+    return [_json_record(row) for row in trades_repo().settled_rows(confidence_level)]
+
+
 def _manual_close_quote(ticker: str) -> float | None:
     """The live price a manual close settles at when its caller has none.
     Never raises: a network hiccup must never block the close itself."""
@@ -828,6 +840,28 @@ class TradeLog:
             return _load_open_trade_records(ticker)
         return [t for t in self._all() if t["status"] == "open"
                 and (ticker is None or t["ticker"] == ticker)]
+
+    def ticker_trades(self, ticker: str) -> list[dict]:
+        """v281: one ticker's trades in any status, matched exactly. Inside an admin
+        read scope the memoised read is filtered, as in `_open_trades`."""
+        if not read_memo.active():
+            return _load_ticker_trade_records(ticker)
+        return [t for t in self._all() if t["ticker"] == ticker]
+
+    def settled_trades(self, confidence_level: int) -> list[dict]:
+        """v281: the finished trades of one confidence level, read fresh on every call,
+        so a trade closed a moment ago is in. Both ledgers and lanes: `get_stats`
+        applies its own ledger rule."""
+        if not read_memo.active():
+            return _load_settled_trade_records(confidence_level)
+        from swingbot.core.db.repositories.trades import SETTLED_STATUSES
+        return [t for t in self._all() if t["status"] in SETTLED_STATUSES
+                and t.get("confidence_level") == confidence_level]
+
+    def open_count(self) -> int:
+        """v281: exactly `get_stats()["open"]`, from the open rows alone. No finished
+        trade can add an open row: every leg of one expands to a win or a loss."""
+        return self.get_stats(trades=self._open_trades())["open"]
 
     def _listing_base(self, status: str | None) -> list[dict]:
         """What `get_trades` filters: an open listing never needs closed rows."""
@@ -1289,11 +1323,10 @@ class TradeLog:
     def get_stats(self, confidence_level: int = None, trades: list | None = None,
                   *, expand: bool = True, ledger: str | None = "main") -> dict:
         """
-        `ledger` defaults to "main" (v93 ledger-separation rule). Several
-        Discord command call sites (scanning/loops.py and scanning/presence.py's
-        `open_count = trade_log.get_stats()["open"]`) rely on this default
-        rather than passing `ledger="main"` explicitly -- changing this default
-        would silently reintroduce main+weak pooling at those call sites.
+        `ledger` defaults to "main" (v93 ledger-separation rule). `open_count()`
+        and with it every "N open trades" text rely on this default rather than
+        passing `ledger="main"` explicitly -- changing this default would
+        silently reintroduce main+weak pooling at those call sites.
 
         `trades`, if given, overrides the base trade set the stats are
         computed over (e.g. the dashboard's "Today" mode passing in just
@@ -1512,11 +1545,7 @@ class TradeLog:
         caller) sees only regular trades, so an outlook trade never blocks or
         reverses a regular one; the outlook run passes "next_session".
         """
-        return next(
-            (t for t in self._all()
-             if t["ticker"] == ticker and t["status"] == "open" and t.get("origin") == origin),
-            None,
-        )
+        return next((t for t in self._open_trades(ticker) if t.get("origin") == origin), None)
 
     def close_trade_reversed(self, trade_id: str, exit_price: float) -> dict | None:
         """Close an open trade early because the opposite setup has taken over.
