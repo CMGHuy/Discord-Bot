@@ -1129,10 +1129,17 @@ describe('sb-equity-candles draws few candles as a line (v277 §3.3)', () => {
     const r = render(response(MIXED));
     expect(kind(r.fixture)).toBe('Line');
     expect(r.fixture.componentInstance['seam']?.current()?.time).toBe('2026-10-20');
-    const attached = vi.spyOn(inner(r.fixture).chart, 'removeSeries');
+    const removed = vi.spyOn(inner(r.fixture).chart, 'removeSeries');
+    const attached = [r.fixture.componentInstance['seam']!, r.fixture.componentInstance['baseline']!]
+      .map((primitive) => vi.spyOn(primitive, 'attached'));
     load(r, [...dailyCandles(20).map((c) => ({ ...c, approx: true })), candle('2026-10-20')]);
-    expect(attached).toHaveBeenCalledTimes(1);
+    expect(removed).toHaveBeenCalledTimes(1);
     expect(kind(r.fixture)).toBe('Candlestick');
+    // current() answers from the stored spec, so only the attachment shows either one is drawn.
+    for (const spy of attached) {
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0][0].series).toBe(inner(r.fixture).series);
+    }
     expect(r.fixture.componentInstance['seam']?.current()?.time).toBe('2026-10-20');
     r.fixture.componentInstance['onCrosshair']({ logical: 20 });
     r.fixture.detectChanges();
