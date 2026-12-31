@@ -5,10 +5,11 @@
  * docs/superpowers/specs/2026-10-19-v179-mobile-layout-consistency-design.md §3.5, §6a.6).
  *
  * Visits every route and tab (layout-audit-lib.mjs ROUTES) at each width,
- * headless, on browse.mjs's persistent profile, and reports thirteen checks:
+ * headless, on browse.mjs's persistent profile, and reports fourteen checks:
  *   overflow   the page (document, body or the shell's <main> pane) is wider than the viewport
  *   offscreen  text past the right edge of the viewport, outside any scroll box
- *   clipped    text cut by its own overflow/ellipsis or by an overflow:hidden ancestor (never sr-only)
+ *   clipped    text cut by its own overflow/ellipsis or by an overflow:hidden ancestor (never sr-only;
+ *              the bar's title excepted: see title)
  *   tap        an interactive hit area under 44x44px (widths <= 1023 only; counts .sb-hit's ::after
  *              and a checkbox's label)
  *   text       text under 11px (SVG text at its rendered size)
@@ -22,23 +23,24 @@
  *   rail-label an icon-rail entry (nav.rail a.rail-link; widths >= 640 only, the phone navigates by
  *              its tab bar) with no accessible name, no aria-describedby role="tooltip", or a
  *              tooltip whose text is not its name (v247 Decision 12, spec v240 §5). Never allowed.
- *   dock       from 1024px the docked Live column (aside.live-column) missing, over main.workspace's
- *              content box, or a live strip beside it; below 1024px a docked column, no live strip,
- *              or a sheet that a tap on the strip does not open inside the viewport (spec v202 §8).
+ *   status     once per width, the status menu opened from the bar (a popover from 1024px, a drawer
+ *              below), then "Open activity" from it: each must open, stay inside the viewport without
+ *              sideways scroll, clip no text and, on touch, hold no target under 44px (spec v277 §3.2).
  *              Never allowed.
+ *   title      at 390, 640 and 1024 the bar's h1 gets less than 96px, or is missing (spec v277 §3.1).
+ *              The title may ellipsise above that, so `clipped` skips it. Never allowed.
  *   profile-menu  at widths below 640 the profile menu, opened from sb-profile-menu .avatar, must sit
  *              inside the viewport and its Theme row show two segments at least 44px wide (spec v225).
  *              Never allowed.
  *   transition  (--mid-transition only) an overlay case whose opening animation never started (spec v277 §2.6), or
  *              an in-app navigation that never replaced the page it was entered from. A case's findings end in [<case>].
  *   open       (--open detail,dialog) each OPEN_PROBES route opens a row detail or the gallery
- *              confirm and is judged for sideways scroll, 44px targets and, from 1024px, the live
- *              column's fold (spec v254 Tests). Never allowed.
+ *              confirm and is judged for sideways scroll and 44px targets (spec v254 Tests). Never allowed.
  *   fullscreen: each OPEN_PROBES.fullscreen chart opens fullscreen on a fixture payload; its size,
  *              the Layers menu below 640 and browser Back are judged, and on the open plan the live
  *              pill's STALE and CLOSED states; on the overview the daily-R heatmap, its day panel (both
  *              ways out, its link and Back) and the equity fullscreen, on fixed analytics fixtures.
- * The dock check alone runs with sb-toast-host hidden (phone toasts cover the live strip it taps);
+ * The status check alone runs with sb-toast-host hidden (phone toasts cover the panels it opens);
  * every other check, the frozen measure and its screenshot include any toasts.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
  * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route) and measures
@@ -66,7 +68,7 @@
  * `--session viewer` (v275) signs in on its own profile as AUDIT_VIEWER_USERNAME / AUDIT_VIEWER_PASSWORD
  * (environment, else .env; never printed); `--session anonymous` runs on a fresh empty profile and stops
  * if it finds a session. Both visit only the ROUTES entries whose `sessions` name them (today /credit),
- * skip the rail, dock and profile-menu checks when logged out, report keys such as `/credit [viewer]`,
+ * skip the rail, status, title and profile-menu checks when logged out, report keys such as `/credit [viewer]`,
  * write to <tmp>/swingbot-layout-audit-<session>, and refuse --prune, --open and --mid-transition.
  *
  * `--theme navy` seeds `ui.theme` before every page load (default desk, Trading desk) and stops with exit 2 when
@@ -83,10 +85,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
-  DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, THEME_KEY, TOUCH_MAX_WIDTH,
+  BAR_TITLE_SELECTOR, STATUS_SELECTORS, statusPanelSelector, statusVerdict, titleVerdict, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, THEME_KEY, TOUCH_MAX_WIDTH,
   OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, TOASTS_OFF_CSS, openVerdict,
   PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
-  appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
+  appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings, markRoutedPage, routedPageGone, staleRouteFindings,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
@@ -108,7 +110,7 @@ const DEFAULT_ALLOW = join(HERE, 'layout-audit.allow.json');
 class CannotRun extends Error {}
 
 /** Runs inside the page (page.evaluate): self-contained, no imports, no closures over module scope. */
-function auditPage({ touch, minTap, minText, maxBaseline, maxCenter, hiddenSrc, geometrySrc }) {
+function auditPage({ touch, minTap, minText, maxBaseline, maxCenter, mayClip, scope = null, hiddenSrc, geometrySrc }) {
   const isVisuallyHidden = new Function(`return ${hiddenSrc}`)();
   const geo = new Function(`return (${geometrySrc})()`)();
   const vw = document.documentElement.clientWidth;
@@ -175,7 +177,7 @@ function auditPage({ touch, minTap, minText, maxBaseline, maxCenter, hiddenSrc, 
     const r = el.getBoundingClientRect();
     const box = container(el);
     if (!box && r.right > vw + 1) add('offscreen', el, `right edge at ${Math.round(r.right)}px of ${vw}px`);
-    const clipped = clipDetail(el, r, box);
+    const clipped = el.matches(mayClip) ? null : clipDetail(el, r, box);
     if (clipped) add('clipped', el, clipped);
     const px = textPx(el);
     if (px < minText - 0.05) add('text', el, `${px.toFixed(1)}px`);
@@ -217,7 +219,7 @@ function auditPage({ touch, minTap, minText, maxBaseline, maxCenter, hiddenSrc, 
   const isRow = (cs) => (/flex/.test(cs.display) ? cs.flexDirection.startsWith('row') : /grid/.test(cs.display));
 
   function checkBaselines(el) {
-    // Landmark columns (main, aside, nav) are regions side by side, not text on one line (v203's dock).
+    // Landmark columns (main, aside, nav) are regions side by side, not text on one line.
     const marks = [...el.children]
       .filter((k) => !/^(MAIN|ASIDE|NAV)$/.test(k.tagName) && visible(k) && getComputedStyle(k).position !== 'absolute')
       .map(baselineOf).filter(Boolean);
@@ -299,7 +301,7 @@ function auditPage({ touch, minTap, minText, maxBaseline, maxCenter, hiddenSrc, 
     main ? main.scrollWidth - main.clientWidth : 0);
   if (overflowPx > 0) findings.push({ check: 'overflow', selector: 'document', text: '', detail: `${overflowPx}px wider than the viewport` });
 
-  for (const el of document.querySelectorAll('body *')) {
+  for (const el of scope ? document.querySelectorAll(`${scope} *`) : document.querySelectorAll('body *')) {
     if (!visible(el)) continue;
     if (ownText(el) && !srOnly(el)) checkText(el);
     if (touch && el.matches(INTERACTIVE)) checkTap(el);
@@ -424,72 +426,8 @@ async function auditRailLabels(page, width) {
   return findings;
 }
 
-/** How long the opened live sheet gets for its entrance before it is measured. */
+/** How long an opened menu, sheet or drawer gets for its entrance before it is measured. */
 const SHEET_SETTLE_MS = 400;
-
-/** Runs inside the page (page.evaluate): the dock check's DOM facts. Self-contained. */
-function measureDock() {
-  const rect = (el) => {
-    const r = el?.getBoundingClientRect();
-    return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
-  };
-  const workspace = document.querySelector('main.workspace');
-  const outer = rect(workspace);
-  const s = workspace ? getComputedStyle(workspace) : null;
-  const content = outer && s ? {
-    ...outer,
-    left: outer.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft),
-    right: outer.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight),
-  } : null;
-  const root = document.documentElement;
-  return {
-    column: rect(document.querySelector('aside.live-column')),
-    workspace: content,
-    strip: Boolean(rect(document.querySelector('sb-live-strip button.live-strip'))),
-    detailOpen: Boolean(document.querySelector('sb-split-host.split.open')),
-    folded: Boolean(document.querySelector('aside.live-column.folded')),
-    viewport: { width: root.clientWidth, height: root.clientHeight },
-  };
-}
-
-/** Runs inside the page: the open live sheet's dialog rect, or null. Self-contained. */
-function measureSheet() {
-  const r = document.querySelector('sb-live-sheet [role=dialog]')?.getBoundingClientRect();
-  return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
-}
-
-/** Tap the live strip, measure the sheet it opens, then close it with Escape. */
-async function openSheet(page, width) {
-  try {
-    await page.locator('sb-live-strip button.live-strip').tap({ timeout: 2000 });
-  } catch (error) {
-    console.error(`  live strip @${width}: cannot tap (${String(error).split('\n')[0]})`);
-    return null;
-  }
-  // 5 s, not 2: on a slow replica a still-rendering tab delayed a sheet that opens in ~100 ms
-  // once settled, and the run reported sheet-not-opened on a different tab each time.
-  await page.locator('sb-live-sheet [role=dialog]').waitFor({ state: 'visible', timeout: 5000 }).catch(() => null);
-  await page.waitForTimeout(SHEET_SETTLE_MS);
-  const sheet = await page.evaluate(measureSheet);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(SHEET_SETTLE_MS);
-  return sheet;
-}
-
-/**
- * The dock check (spec v202 §8 "Layout"): from DOCK_MIN_WIDTH the docked column sits beside the
- * workspace, never over its content; below it the live strip opens the dock as a sheet inside the
- * viewport. Judged by dockVerdict on measured facts.
- */
-async function auditDock(page, width) {
-  // The strip mounts once the viewport signal settles; give a slow route a moment before judging.
-  if (width < DOCK_MIN_WIDTH) await page.locator('sb-live-strip button.live-strip').waitFor({ timeout: 2000 }).catch(() => null);
-  const facts = { ...(await page.evaluate(measureDock)), width, sheet: null };
-  if (width < DOCK_MIN_WIDTH && facts.strip) facts.sheet = await openSheet(page, width);
-  const verdict = dockVerdict(facts);
-  if (verdict.ok) return [];
-  return [{ check: 'dock', selector: DOCK_SELECTORS[verdict.reason], text: '', detail: `live dock ${verdict.reason} at ${width}px` }];
-}
 
 /** How long an opened detail or dialog gets for its entrance, and for its exit. */
 const OPEN_SETTLE_MS = 800;
@@ -517,16 +455,72 @@ async function clickFirst(page, selectors, touch) {
   return false;
 }
 
+/** Runs inside the page: the open status menu or activity drawer. Self-contained. */
+function measurePanel(selector) {
+  const root = document.documentElement;
+  const panel = document.querySelector(selector);
+  const r = panel?.getBoundingClientRect();
+  const boxes = panel ? [root, panel, ...panel.querySelectorAll('.body')] : [root];
+  return {
+    box: r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null,
+    viewport: { width: root.clientWidth, height: root.clientHeight },
+    overflowPx: Math.max(0, ...boxes.map((el) => el.scrollWidth - el.clientWidth)),
+  };
+}
+
+/** Press `opener`, then measure `panel` with the page's own text and hit-area rules, limited to it. */
+async function openStatusPanel(page, panel, opener, width, opts, limits) {
+  const selector = statusPanelSelector(panel, width);
+  await clickFirst(page, [opener], width <= TOUCH_MAX_WIDTH)
+    .catch((error) => console.error(`  status ${panel} @${width}: cannot press ${opener} (${String(error).split('\n')[0]})`));
+  await page.locator(selector).first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => null);
+  await page.waitForTimeout(SHEET_SETTLE_MS);
+  const facts = await page.evaluate(measurePanel, selector);
+  const found = facts.box
+    ? await page.evaluate(auditPage, { ...limits, scope: selector, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() })
+    : [];
+  await page.screenshot({ path: join(opts.out, `status-${panel}@${width}${themeSuffix(opts.theme)}.png`) });
+  const of = (...checks) => found.filter((f) => checks.includes(f.check));
+  return { ...facts, width, clipped: of('clipped', 'offscreen'), small: of('tap') };
+}
+
+function statusFinding(panel, facts) {
+  const reason = statusVerdict(facts);
+  if (!reason) return [];
+  const worst = { clipped: facts.clipped, 'tap-under-44': facts.small }[reason]?.[0];
+  return [{
+    check: 'status', selector: worst?.selector ?? statusPanelSelector(panel, facts.width), text: worst?.text ?? '',
+    detail: `status ${panel} ${reason} at ${facts.width}px${worst ? ` (${worst.detail})` : ''}`,
+  }];
+}
+
+/** The status check (spec v277 correction 10): the status menu, then "Open activity" from inside it. */
+async function auditStatus(page, width, opts, limits) {
+  const menu = await openStatusPanel(page, 'menu', STATUS_SELECTORS.trigger, width, opts, limits);
+  const findings = statusFinding('menu', menu);
+  if (menu.box) {
+    const activity = await openStatusPanel(page, 'activity', STATUS_SELECTORS.activity, width, opts, limits);
+    findings.push(...statusFinding('activity', activity));
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(SHEET_SETTLE_MS);
+  return findings;
+}
+
+/** The title floor (spec v277 §3.1): the box the bar leaves its title, not the text's own width. */
+async function auditTitle(page, width) {
+  const title = await page.evaluate((selector) => {
+    const r = document.querySelector(selector)?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  }, BAR_TITLE_SELECTOR);
+  const reason = titleVerdict({ width, title });
+  if (!reason) return [];
+  const has = title ? `, has ${Math.round(title.right - title.left)}px` : '';
+  return [{ check: 'title', selector: BAR_TITLE_SELECTOR, text: '', detail: `${reason} at ${width}px${has}` }];
+}
+
 const openFinding = (kind, width) => ({ reason, selector }) =>
   ({ check: 'open', selector, text: kind, detail: `${kind} ${reason} at ${width}px` });
-
-/** The fold, judged only where the column docks: below it nothing taps the live strip here. */
-async function openDockFindings(page, width) {
-  if (width < DOCK_MIN_WIDTH) return [];
-  const verdict = dockVerdict({ ...(await page.evaluate(measureDock)), width, sheet: null });
-  if (verdict.ok) return [];
-  return [{ check: 'dock', selector: DOCK_SELECTORS[verdict.reason], text: '', detail: `live dock ${verdict.reason} at ${width}px` }];
-}
 
 /** The compact chart is judged on a fixture payload like the fullscreen ones: a cold market-data fetch
  *  takes longer than the probe waits, and the verdict is about layout, not about the feed (V255-15c). */
@@ -539,7 +533,7 @@ async function probeOpen(page, kind, probe, width, opts) {
   }
 }
 
-/** Open, settle, judge (openVerdict, the dock's fold), shoot, Escape. */
+/** Open, settle, judge (openVerdict), shoot, Escape. */
 async function openAndJudge(page, kind, probe, width, opts) {
   const finding = openFinding(kind, width);
   if (!(await clickFirst(page, probe.open, width <= TOUCH_MAX_WIDTH))) {
@@ -548,12 +542,11 @@ async function openAndJudge(page, kind, probe, width, opts) {
   }
   await page.waitForTimeout(OPEN_SETTLE_MS);
   const facts = await page.evaluate(measureOpen, { shown: OPEN_SELECTORS[kind], targets: TARGET_SELECTORS });
-  const docks = await openDockFindings(page, width);
   const compact = probe.compact ? await compactFindings(page, kind, width) : [];
   await page.screenshot({ path: join(opts.out, `${slug(probe.route)}@${width}-open-${kind}${themeSuffix(opts.theme)}.png`) });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(OPEN_SETTLE_MS);
-  return [...openVerdict({ ...facts, kind, width }).map(finding), ...compact, ...docks];
+  return [...openVerdict({ ...facts, kind, width }).map(finding), ...compact];
 }
 
 const CHART_WAIT_MS = 10_000;
@@ -1132,13 +1125,15 @@ async function auditFrozen(page, entry, width, opts, limits) {
   await screenshot(page, join(opts.out, `${slug(key)}@${width}${themeSuffix(opts.theme)}.png`), width);
   const hints = await auditHints(page, width);
   const shell = hasShell(opts.session);
+  const first = shell && route === profileMenuRoute(opts.session) && !clickOf(entry); // the shell is the same on every page
   const rails = shell ? await auditRailLabels(page, width) : [];
+  const titles = shell ? await auditTitle(page, width) : [];
   const mask = await page.addStyleTag({ content: TOASTS_OFF_CSS });
-  const docks = shell ? await auditDock(page, width) : [];
+  const status = first ? await auditStatus(page, width, opts, limits) : [];
   await mask.evaluate((el) => el.remove());
-  const menus = shell && width <= PROFILE_MENU_MAX_WIDTH && route === profileMenuRoute(opts.session) && !clickOf(entry) ? await auditProfileMenu(page, width, opts) : [];
+  const menus = first && width <= PROFILE_MENU_MAX_WIDTH ? await auditProfileMenu(page, width, opts) : [];
   const opens = opts.open.length ? await auditOpen(page, route, width, opts) : [];
-  const found = [...raw, ...hints, ...rails, ...docks, ...menus, ...opens];
+  const found = [...raw, ...hints, ...rails, ...titles, ...status, ...menus, ...opens];
   console.error(`${key} @${width}: froze ${frozen} animation(s), ${found.length} raw finding(s)`);
   return found;
 }
@@ -1209,7 +1204,7 @@ async function auditMotionCases(page, width, opts, limits) {
 async function auditWidth(width, opts) {
   return withContext(width, opts, async (page) => {
     await requireSession(page, opts);
-    const limits = { touch: width <= TOUCH_MAX_WIDTH, minTap: MIN_TAP_PX, minText: MIN_TEXT_PX, maxBaseline: MAX_BASELINE_OFFSET_PX, maxCenter: MAX_CENTER_OFFSET_PX };
+    const limits = { touch: width <= TOUCH_MAX_WIDTH, minTap: MIN_TAP_PX, minText: MIN_TEXT_PX, maxBaseline: MAX_BASELINE_OFFSET_PX, maxCenter: MAX_CENTER_OFFSET_PX, mayClip: BAR_TITLE_SELECTOR };
     const visit = opts.midTransition ? auditMid : auditFrozen;
     const findings = [];
     for (const [index, entry] of routesFor(opts.session, opts).entries()) {

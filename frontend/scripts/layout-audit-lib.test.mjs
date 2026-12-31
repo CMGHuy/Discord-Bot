@@ -7,12 +7,13 @@ import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
+  CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings, markRoutedPage, routedPageGone, staleRouteFindings,
   AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
   removeTempProfile,
-  OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
+  OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, TOASTS_OFF_CSS,
+  BAR_TITLE_SELECTOR, STATUS_POPOVER_MIN_WIDTH, STATUS_SELECTORS, TITLE_CHECK_WIDTHS, TITLE_MIN_PX, statusPanelSelector, statusVerdict, titleVerdict,
   ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
 } from './layout-audit-lib.mjs';
 
@@ -123,8 +124,8 @@ test('ROUTES visits every destination, section and tab once, on the v202 paths o
   assert.deepEqual(ROUTES.map(routeOf).filter((route) => route.startsWith('/trades/calendar')), []);
 });
 
-test('CHECKS are the spec six plus vcenter, hint (v194 A2), rail-label (v195 Phase 7), dock (v203) profile-menu (v225), transition (v253) and open (v254), in order', () => {
-  assert.deepEqual([...CHECKS], ['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition', 'open']);
+test('CHECKS name every finding a run can report, in order; status and title (v277) replace dock', () => {
+  assert.deepEqual([...CHECKS], ['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'status', 'title', 'profile-menu', 'transition', 'open']);
 });
 
 test('parseArgs: defaults are the local replica at the three widths', () => {
@@ -261,7 +262,7 @@ test('formatFinding names route, width, check, selector, text, detail and repeat
 
 test('countByCheck counts every check, zero included', () => {
   assert.deepEqual(countByCheck([finding(), finding({ check: 'tap' }), finding({ check: 'tap' })]),
-    { overflow: 0, offscreen: 1, clipped: 0, tap: 2, text: 0, baseline: 0, vcenter: 0, hint: 0, 'rail-label': 0, dock: 0, 'profile-menu': 0, transition: 0, open: 0 });
+    { overflow: 0, offscreen: 1, clipped: 0, tap: 2, text: 0, baseline: 0, vcenter: 0, hint: 0, 'rail-label': 0, status: 0, title: 0, 'profile-menu': 0, transition: 0, open: 0 });
 });
 
 test('slug matches browse.mjs file names', () => {
@@ -413,54 +414,53 @@ test('ROUTES: the providers tab sits with the other System tabs', () => {
   assert.equal(ROUTES[ROUTES.indexOf('/system?tab=providers') - 1], '/system?tab=scan');
 });
 
-// dockVerdict (v203, spec v202 §8 "Layout"): the docked column beside the workspace from 1024px,
-// the strip and a sheet inside the viewport below it. Rects are {left, right, top, bottom}.
-const dockBox = (left, right, top = 0, bottom = 900) => ({ left, right, top, bottom });
-const docked = (over = {}) => ({
-  width: 1440, column: dockBox(1120, 1440), workspace: dockBox(94, 1106), strip: false, sheet: null,
-  viewport: { width: 1440, height: 900 }, ...over,
+// statusVerdict and titleVerdict (v277 §3.1, §3.2, corrections 10 and 17). Rects are {left, right, top, bottom}.
+const panelFacts = (over = {}) => ({
+  width: 390, box: { left: 0, right: 390, top: 300, bottom: 844 }, viewport: { width: 390, height: 844 },
+  overflowPx: 0, clipped: [], small: [], ...over,
 });
-const narrow = (over = {}) => ({
-  width: 768, column: null, workspace: dockBox(94, 754), strip: true, sheet: dockBox(408, 768),
-  viewport: { width: 768, height: 900 }, ...over,
+const offender = { selector: 'sb-status-menu > a.status-row', text: 'Last scan 3 min ago', detail: '120x36px' };
+
+test('STATUS_SELECTORS name the button, the menu at each width, Open activity and its drawer', () => {
+  assert.deepEqual({ ...STATUS_SELECTORS }, {
+    trigger: 'header.topbar button.status-trigger', popover: '.status-popover', drawer: 'sb-drawer.status-drawer dialog',
+    activity: 'button.status-activity', activityDrawer: 'sb-drawer.activity-drawer dialog',
+  });
+  assert.equal(STATUS_POPOVER_MIN_WIDTH, 1024);
+  assert.equal(statusPanelSelector('menu', 1023), STATUS_SELECTORS.drawer);
+  assert.equal(statusPanelSelector('menu', 1024), STATUS_SELECTORS.popover);
+  for (const width of [390, 1023, 1440]) assert.equal(statusPanelSelector('activity', width), STATUS_SELECTORS.activityDrawer);
 });
 
-test('dockVerdict: an open or collapsed column beside the workspace passes', () => {
-  assert.deepEqual(dockVerdict(docked()), { ok: true, reason: null });
-  assert.deepEqual(dockVerdict(docked({ column: dockBox(1400, 1440), workspace: dockBox(94, 1386) })), { ok: true, reason: null });
-  // Meeting at one edge, within half a pixel, is not an overlap.
-  assert.deepEqual(dockVerdict(docked({ workspace: dockBox(94, 1120.4) })), { ok: true, reason: null });
+test('statusVerdict: an open panel inside the viewport, whole and tappable, passes', () => {
+  assert.equal(statusVerdict(panelFacts()), null);
+  assert.equal(statusVerdict(panelFacts({ box: { left: 0, right: 390.4, top: 300, bottom: 844.4 } })), null);
 });
 
-test('dockVerdict: from 1024px a missing column, a column over the content, or a strip fails', () => {
-  assert.deepEqual(dockVerdict(docked({ column: null })), { ok: false, reason: 'no-column' });
-  assert.deepEqual(dockVerdict(docked({ workspace: dockBox(94, 1300) })), { ok: false, reason: 'overlaps-workspace' });
-  assert.deepEqual(dockVerdict(docked({ strip: true })), { ok: false, reason: 'strip-when-docked' });
-  assert.deepEqual(dockVerdict(docked({ width: 1024, column: null })), { ok: false, reason: 'no-column' });
+test('statusVerdict: not opened, overflow, clipped, then a small target, the first that fails', () => {
+  assert.equal(statusVerdict(panelFacts({ box: null, overflowPx: 9 })), 'not-opened');
+  assert.equal(statusVerdict(panelFacts({ overflowPx: 1, clipped: [offender] })), 'overflow');
+  assert.equal(statusVerdict(panelFacts({ box: { left: 0, right: 392, top: 300, bottom: 844 } })), 'overflow');
+  assert.equal(statusVerdict(panelFacts({ box: { left: 0, right: 390, top: 300, bottom: 900 } })), 'overflow');
+  assert.equal(statusVerdict(panelFacts({ clipped: [offender], small: [offender] })), 'clipped');
+  assert.equal(statusVerdict(panelFacts({ small: [offender] })), 'tap-under-44');
 });
 
-test('dockVerdict: below 1024px a right sheet on a tablet and a bottom sheet on a phone pass', () => {
-  assert.deepEqual(dockVerdict(narrow()), { ok: true, reason: null });
-  const phone = { width: 390, workspace: dockBox(10, 380), sheet: dockBox(0, 390, 300, 788), viewport: { width: 390, height: 844 } };
-  assert.deepEqual(dockVerdict(narrow(phone)), { ok: true, reason: null });
+test('statusVerdict: target size is judged on touch widths only', () => {
+  assert.equal(statusVerdict(panelFacts({ width: 1023, small: [offender] })), 'tap-under-44');
+  assert.equal(statusVerdict(panelFacts({ width: 1024, small: [offender] })), null);
 });
 
-test('dockVerdict: below 1024px a column, no strip, an unopened or an off-screen sheet fails, first rule first', () => {
-  assert.deepEqual(dockVerdict(narrow({ column: dockBox(448, 768) })), { ok: false, reason: 'docked-below-1024' });
-  assert.deepEqual(dockVerdict(narrow({ strip: false, sheet: null })), { ok: false, reason: 'no-strip' });
-  assert.deepEqual(dockVerdict(narrow({ sheet: null })), { ok: false, reason: 'sheet-not-opened' });
-  assert.deepEqual(dockVerdict(narrow({ sheet: dockBox(408, 800) })), { ok: false, reason: 'sheet-off-screen' });
-  assert.deepEqual(dockVerdict(narrow({ sheet: dockBox(408, 768, 0, 960) })), { ok: false, reason: 'sheet-off-screen' });
-  assert.deepEqual(dockVerdict(narrow({ sheet: dockBox(408.2, 768.4) })), { ok: true, reason: null });
-});
-
-test('DOCK_MIN_WIDTH docks at 1440 only of the three widths, and every reason names its element', () => {
-  assert.equal(DOCK_MIN_WIDTH, 1024);
-  assert.deepEqual(FULL_WIDTHS.filter((width) => width >= DOCK_MIN_WIDTH), [1440]);
-  assert.deepEqual(Object.keys(DOCK_SELECTORS).sort(), [
-    'docked-below-1024', 'folded-at-xl', 'no-column', 'no-strip', 'not-folded', 'overlaps-workspace',
-    'sheet-not-opened', 'sheet-off-screen', 'strip-when-docked']);
-  assert.ok(Object.values(DOCK_SELECTORS).every((selector) => selector.length > 0));
+test('titleVerdict: 96px of title at 390, 640 and 1024, half a pixel of rounding allowed', () => {
+  assert.deepEqual([TITLE_MIN_PX, [...TITLE_CHECK_WIDTHS], BAR_TITLE_SELECTOR], [96, [390, 640, 1024], 'header.topbar h1.bar-title']);
+  const title = (px) => ({ left: 10, right: 10 + px, top: 0, bottom: 20 });
+  for (const width of TITLE_CHECK_WIDTHS) {
+    assert.equal(titleVerdict({ width, title: title(96) }), null);
+    assert.equal(titleVerdict({ width, title: title(95.6) }), null);
+    assert.equal(titleVerdict({ width, title: title(95) }), 'title-under-96');
+    assert.equal(titleVerdict({ width, title: null }), 'title-missing');
+  }
+  assert.equal(titleVerdict({ width: 768, title: title(40) }), null);
 });
 
 test('the theme is seeded under the SPA key, and Navy output is told apart by a suffix', () => {
@@ -567,7 +567,7 @@ test('validateAllow accepts a transition entry; defaultOutName keeps the runs ap
   assert.equal(defaultOutName('navy', false, 'anonymous'), 'swingbot-layout-audit-navy-anonymous');
 });
 
-// v254: open states, named 44px targets, the folded live column.
+// v254: open states and named 44px targets.
 test('parseArgs takes the six v254 widths and the open states, default none', () => {
   const opts = parseArgs(['--widths', '390,768,1023,1024,1440,1920', '--open', 'detail,dialog']);
   assert.deepEqual(opts.widths, [390, 768, 1023, 1024, 1440, 1920]);
@@ -607,25 +607,18 @@ test('openVerdict: above 1023 only the divider is judged', () => {
     [{ reason: 'divider-under-44', selector: 'divider' }]);
 });
 
-test('dockVerdict: a split detail folds the column from 1440 to 1919, never from 1920', () => {
-  const column = (left, right) => ({ left, right, top: 0, bottom: 900 });
-  const base = { width: 1440, workspace: dockBox(94, 1384), strip: false, sheet: null, detailOpen: true, folded: true };
-  assert.deepEqual(dockVerdict({ ...base, column: column(1384, 1440) }), { ok: true, reason: null });
-  assert.deepEqual(dockVerdict({ ...base, workspace: dockBox(94, 1120), column: column(1120, 1440), folded: false }),
-    { ok: false, reason: 'not-folded' });
-  const xl = { ...base, width: 1920, workspace: dockBox(94, 1600), column: column(1600, 1920) };
-  assert.deepEqual(dockVerdict({ ...xl, folded: false }), { ok: true, reason: null });
-  assert.deepEqual(dockVerdict(xl), { ok: false, reason: 'folded-at-xl' });
-  assert.equal(DOCK_SELECTORS['folded-at-xl'], 'aside.live-column.folded');
-  assert.deepEqual([WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX], [1440, 1920, 56]);
-});
-
-test('the audit page code probes open states and measures the fold', () => {
+test('the audit page code probes open states, and nothing of the Live column is left', () => {
   const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
-  for (const name of ['OPEN_PROBES', 'openVerdict', 'TARGET_SELECTORS', 'detailOpen', 'folded']) assert.match(src, new RegExp(name));
+  for (const name of ['OPEN_PROBES', 'openVerdict', 'TARGET_SELECTORS', 'statusVerdict', 'titleVerdict']) assert.match(src, new RegExp(name));
+  for (const file of ['layout-audit.mjs', 'layout-audit-lib.mjs']) {
+    const text = readFileSync(join(HERE, file), 'utf8');
+    for (const gone of ['live-column', 'sb-live-strip', 'sb-live-sheet', 'dockVerdict', 'DOCK_', 'FOLDED_LIVE_PX']) {
+      assert.equal(text.includes(gone), false, `${file} still names ${gone}`);
+    }
+  }
 });
 
-test('only the dock check runs with the transient toasts hidden, and they come back after it', () => {
+test('only the status check runs with the transient toasts hidden, and they come back after it', () => {
   assert.equal(TOASTS_OFF_CSS, 'sb-toast-host { display: none !important; }');
   const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
   const frozen = src.slice(src.indexOf('async function auditFrozen'), src.indexOf('async function auditMid'));
@@ -633,9 +626,16 @@ test('only the dock check runs with the transient toasts hidden, and they come b
     assert.ok(frozen.includes(text), text);
     return frozen.indexOf(text);
   };
-  const order = ['await screenshot(', 'await auditHints(', 'await auditRailLabels(', 'addStyleTag({ content: TOASTS_OFF_CSS })',
-    'await auditDock(', 'el.remove()', 'await auditProfileMenu(', 'await auditOpen('].map(at);
+  const order = ['await screenshot(', 'await auditHints(', 'await auditRailLabels(', 'await auditTitle(',
+    'addStyleTag({ content: TOASTS_OFF_CSS })', 'await auditStatus(', 'el.remove()', 'await auditProfileMenu(', 'await auditOpen('].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('the page measure lets the bar title ellipsise and can be limited to one panel', () => {
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  assert.match(src, /el\.matches\(mayClip\) \? null : clipDetail\(el, r, box\)/);
+  assert.match(src, /mayClip: BAR_TITLE_SELECTOR/);
+  assert.match(src, /querySelectorAll\(`\$\{scope\} \*`\)/);
 });
 
 // v277 §2.6 correction 6: drawer, sheet, popover, dialog and toast, each held half-way open where it exists.
@@ -1167,7 +1167,7 @@ describe('sessions (v275)', () => {
     assert.equal(needsIds(['/watchlist/:symbol', '/watchlist/:symbol']), true);
   });
 
-  test('hasShell: the logged-out page has no rail, dock or profile menu to judge', () => {
+  test('hasShell: the logged-out page has no rail, status button or profile menu to judge', () => {
     assert.equal(hasShell('admin'), true);
     assert.equal(hasShell('viewer'), true);
     assert.equal(hasShell('anonymous'), false);
