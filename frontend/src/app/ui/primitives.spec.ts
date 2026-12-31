@@ -58,6 +58,9 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
   // v277 §2.1: a timeline block is an absolutely positioned span of a lane, sized and tinted by
   // data, not a button style. It pads to 44px with .sb-hit and carries its own accessible name.
   ['workspaces/versions/versions.ts', 'class="timeline-block sb-hit"'],
+  // v277 §3.2: the bar's status button is a state readout (risk glyph, state words, "+n") that
+  // opens its list, not a labelled button style. It pads to 44px with .sb-hit and names itself.
+  ['shell/status/status-button.ts', 'class="status-trigger sb-hit"'],
 ]);
 
 describe('no call site hand-rolls a button', () => {

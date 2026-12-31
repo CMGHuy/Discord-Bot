@@ -75,6 +75,9 @@ describe('v179: controls that grow to the hit size', () => {
     ['src/app/ui/segmented.component.scss', ':host(.many) .segment', 'min-width: var(--hit-min)'],
     ['src/app/ui/form-controls.checkbox.component.scss', '.box', 'min-width: var(--hit-min)'],
     ['src/app/workspaces/system/settings-tab.component.scss', '.import-file input', 'min-height: var(--control-h)'],
+    // v277 §3.2: the status button sits in the bar; one control tall, never under the hit size.
+    ['src/app/shell/status/status-button.component.scss', '.status-trigger', 'min-height: var(--control-h)'],
+    ['src/app/shell/status/status-button.component.scss', '.status-trigger', 'min-width: var(--hit-min)'],
   ];
 
   it.each(GROWN)('%s %s sets %s', (file, selector, declaration) => {

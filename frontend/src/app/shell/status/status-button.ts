@@ -1,0 +1,75 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+
+import { ViewportService } from '../../ui/breakpoints';
+import { Icon } from '../../ui/icon';
+import { KillswitchState, StatusEntry, StatusRank, StatusSummary, statusSummary } from '../live/live-state';
+
+export type StatusTone = 'neg' | 'warn' | 'neutral';
+
+/** Index Handoff 6: ranks 1-3 negative, 4-7 a warning (glyph and words), 8-9 plain text. */
+export function statusTone(rank: StatusRank): StatusTone {
+  if (rank <= 3) return 'neg';
+  return rank <= 7 ? 'warn' : 'neutral';
+}
+
+/** What a change of label says, and how (spec §3.2): the killswitch becoming the top state is
+ *  assertive, any other label change polite. Nothing on first render or while the label holds. */
+export function statusAnnouncement(before: StatusSummary | null, now: StatusSummary): { assertive: boolean; text: string } | null {
+  if (before === null || before.label === now.label) return null;
+  if (now.killswitch && before.top.label !== now.top.label) return { assertive: true, text: now.top.label };
+  return { assertive: false, text: `Status: ${now.label}` };
+}
+
+/**
+ * The bar's status button (spec v277 §3.2): the most serious state, worst
+ * first, "+n" for the others ranked 1-8; the phone reads the short words and
+ * the accessible name always carries every full label. The words are
+ * live-state.ts's; this only draws them and announces a change.
+ */
+@Component({
+  selector: 'sb-status-button',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon],
+  host: {
+    '[class.tone-neg]': "tone() === 'neg'",
+    '[class.tone-warn]': "tone() === 'warn'",
+    '[class.tone-neutral]': "tone() === 'neutral'",
+  },
+  template: `
+    <button #trigger type="button" class="status-trigger sb-hit" aria-haspopup="dialog"
+            [attr.aria-expanded]="open()" [attr.aria-label]="summary().accessibleName" (click)="open.set(!open())">
+      @if (tone() === 'warn') { <sb-icon class="glyph" name="risk" title="" /> }
+      <span class="status-label">{{ phone() ? summary().top.short : summary().top.label }}</span>
+      @if (summary().more > 0) { <span class="status-more">+{{ summary().more }}</span> }
+    </button>
+    <span class="status-live status-polite" aria-live="polite">{{ polite() }}</span>
+    <span class="status-live status-assertive" aria-live="assertive">{{ assertive() }}</span>
+  `,
+  styleUrl: './status-button.component.scss',
+})
+export class StatusButton {
+  readonly entries = input.required<readonly StatusEntry[]>();
+  readonly killswitch = input.required<KillswitchState>();
+
+  private readonly viewport = inject(ViewportService);
+  protected readonly open = signal(false);
+  protected readonly phone = this.viewport.isPhone;
+  protected readonly summary = computed(() => statusSummary(this.entries()));
+  protected readonly tone = computed(() => statusTone(this.summary().top.rank));
+  protected readonly polite = signal('');
+  protected readonly assertive = signal('');
+  private announced: StatusSummary | null = null;
+
+  constructor() {
+    effect(() => {
+      const now = this.summary();
+      untracked(() => this.announce(now));
+    });
+  }
+
+  private announce(now: StatusSummary): void {
+    const said = statusAnnouncement(this.announced, now);
+    this.announced = now;
+    if (said) (said.assertive ? this.assertive : this.polite).set(said.text);
+  }
+}
