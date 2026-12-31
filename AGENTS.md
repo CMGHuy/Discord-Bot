@@ -220,7 +220,7 @@ Read the `docs/claude/` file:
   glyph and words; 44px targets on touch (`.sb-hit`); one top bar with the
   page's only `<h1>`; states worded in `live-state.ts`; charts name their unit;
   motion only the 17 §2.6 keyframes. Before merging a UI change
-  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234` exits 0
+  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234 --widths 390,640,768,1023,1024,1440` exits 0
   (`--theme navy` for colour, `--session anonymous|viewer` for public pages,
   `--mid-transition` for motion); allow-list entries need reason and date, never
   `hint`, `rail-label`, `status`, `title`. UI: `shots --clip <css selector>`,

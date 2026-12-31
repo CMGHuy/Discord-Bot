@@ -52,9 +52,12 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   as a drawer from 640 and a bottom sheet below. The status menu and the activity drawer close on a link tap, even a
   link to the page already open. The button's two live regions (polite, assertive) clear each other, so a message
   said again later is still announced.
-- **Charts draw their axes and name their unit (v277 §3.3).** An SVG or HTML chart with an x or y quantity takes a
-  required `unit` (words, "ExpR (R)"), ticks round values with `lineChartTicks` and draws at its box's width
-  (`chartWidth`), so tick text is never scaled. Exempt, because they label their values: sparkline, donut, gauge, bar
+- **Charts draw their axes and name their unit (v277 §3.3).** A chart names what its axes measure in words
+  ("ExpR (R)"): the line chart, small multiples, waterfall, strip plot and histogram take a required `unit`; the scatter
+  takes required `xLabel` and `yLabel`; the dot plot has an optional `yLabel` (default "ExpR") and a fixed "Trades (log
+  scale)" x label. The SVG charts among these tick round values with `lineChartTicks` (not the dot plot's log-scale
+  trade axis or the line chart's x axis) and draw at their box's width (`chartWidth`), so tick text is never scaled; the
+  HTML histogram marks only 0, the unit and its scale maximum. Exempt, because they label their values: sparkline, donut, gauge, bar
   list, heatmap, exposure strip. A candle body is at most 12px wide. Amber on a price chart is the entry line alone;
   indicators take `--chart-1` and `--chart-2`. Range, interval, layers and fullscreen sit on `sb-chart-toolbar`; a
   chart's own controls go in its `[chart-controls]` slot.
@@ -82,8 +85,8 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   replica (`/replicate-prod-db`, `cd frontend && npm run build`,
   `python admin_ui.py`, then sign in once with
   `node frontend/scripts/browse.mjs login --base http://localhost:1234`):
-  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234`
-  must exit 0 at 390, 640, 768, 1023, 1024 and 1440 (`--widths`; the `title` check is judged at 390, 640 and 1024).
+  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234 --widths 390,640,768,1023,1024,1440`
+  must exit 0 (the `title` check is judged at 390, 640 and 1024, so the default widths miss two of them).
   It audits one theme per run: `--theme desk` (Trading desk, the default) and,
   for a change to colours, tokens or theme code, `--theme navy` (Dark blue) too.
   A public page (no sign-in) is also audited
@@ -159,10 +162,9 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   produces one task per page. Open-ended "fix all audit findings" tasks ran
   40–110 minutes each.
 - **Audit first.** A `task-implementer` on a UI task runs
-  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234`
-  first, works from its findings, and finishes with it exiting 0 at 390,
-  768 and 1440: the audit covers the three widths the full-page
-  screenshots used to.
+  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234 --widths 390,640,768,1023,1024,1440`
+  first, works from its findings, and finishes with it exiting 0: the audit
+  covers the widths the full-page screenshots used to.
 - **Clipped screenshots only.** A screenshot is read only for a named
   element: `node frontend/scripts/browse.mjs shots --path <route> --widths <w> --clip <css selector>`
   captures that element's box plus 8px (an element taller than the
