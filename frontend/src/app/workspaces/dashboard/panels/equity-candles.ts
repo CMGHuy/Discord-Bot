@@ -30,6 +30,7 @@ import { BaselinePrimitive } from '../../../ui/chart/primitives/baseline-primiti
 import { ChartTarget, TimeWindow, bucketEndInstant, bucketStartInstant, windowBounds, LogicalWindow, inWindowCandles, nextTimeframe, rangeStats, shouldLoadOlder } from './equity-range.model';
 import { ChartPalette, applyChartTheme, candleTimeScale, chartPalette, priceFormat, token } from '../../../ui/chart/chart-theme';
 import { ViewportService } from '../../../ui/breakpoints';
+import { CLOCK } from '../../../ui/clock';
 import { ThemeService } from '../../../ui/theme.service';
 import { VLinePrimitive } from '../../../ui/chart/primitives/vline-primitive';
 import { EQUITY_BASES, EQUITY_TIMEFRAMES } from '../../../ui/equity-chart-prefs';
@@ -293,6 +294,7 @@ export class EquityCandles {
   private resizeObserver: ResizeObserver | null = null;
 
   private readonly theme = inject(ThemeService);
+  private readonly clock = inject(CLOCK);
   /** v246 §A3: below 640px the balance above the chart is the last value. */
   private readonly viewport = inject(ViewportService);
 
@@ -523,7 +525,8 @@ export class EquityCandles {
     this.pendingSpan = null;
     this.moved.set(false);
     const range = target.window ? targetLogicalRange(target.window, this.candles(), data.tf) : null;
-    this.asked.set(range && askedSpan(inWindowCandles(range, this.candles()), this.candles(), data.tf));
+    const stillOpen = target.window !== null && Date.parse(target.window.to) > untracked(this.clock);
+    this.asked.set(range && askedSpan(inWindowCandles(range, this.candles()), this.candles(), data.tf, stillOpen));
     this.moveProgrammatically(() => this.moveTo(range, target.window !== null));
     // A capped chart may not move at all, so no range event would come to step the timeframe.
     if (this.asked()) this.autoTimeframe();

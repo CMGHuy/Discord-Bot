@@ -56,19 +56,25 @@ describe('the span a preset asked for (v277 §3.3)', () => {
   const days = ['2026-10-14', '2026-10-15', '2026-10-16'].map((t) => candle({ t }));
 
   it('covers the asked buckets, and nothing for no buckets', () => {
-    const span = askedSpan(days.slice(0, 2), days, '1D')!;
+    const span = askedSpan(days.slice(0, 2), days, '1D', true)!;
     expect(candlesInSpan(span, days, '1D').map((c) => c.t)).toEqual(['2026-10-14', '2026-10-15']);
-    expect(askedSpan([], days, '1D')).toBeNull();
+    expect(askedSpan([], days, '1D', true)).toBeNull();
   });
 
   it('stays open at the newest candle, so the next bucket recorded belongs to it', () => {
-    const span = askedSpan(days.slice(1), days, '1D')!;
+    const span = askedSpan(days.slice(1), days, '1D', true)!;
     const grown = [...days, candle({ t: '2026-10-17' })];
     expect(candlesInSpan(span, grown, '1D').map((c) => c.t)).toEqual(['2026-10-15', '2026-10-16', '2026-10-17']);
   });
 
+  it('ends a closed window at its last bucket, even when that is the newest candle', () => {
+    const span = askedSpan(days.slice(1), days, '1D', false)!;
+    const grown = [...days, candle({ t: '2026-10-17' })];
+    expect(candlesInSpan(span, grown, '1D').map((c) => c.t)).toEqual(['2026-10-15', '2026-10-16']);
+  });
+
   it('finds the same days on another timeframe', () => {
-    const span = askedSpan([days[1]], days, '1D')!;
+    const span = askedSpan([days[1]], days, '1D', true)!;
     const hours = ['2026-10-14T20:00:00+02:00', '2026-10-15T00:00:00+02:00', '2026-10-15T20:00:00+02:00', '2026-10-16T00:00:00+02:00']
       .map((t) => candle({ t }));
     expect(candlesInSpan(span, hours, '4H').map((c) => c.t)).toEqual([hours[1].t, hours[2].t]);

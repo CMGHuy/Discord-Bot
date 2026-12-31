@@ -230,15 +230,16 @@ export function wallSpan(candles: readonly EquityCandle[], tf: EquityTimeframe):
   return { from: wallSeconds(candles[0].t, tf), to: wallSeconds(last.t, tf) + TF_SECONDS[tf] };
 }
 
-/** The span a preset asked for. One that reaches the newest candle stays open at its end, so the
- *  next bucket to be recorded still belongs to it. */
+/** The span a preset asked for. A window `stillOpen` that reaches the newest candle stays open at
+ *  its end, so the next bucket to be recorded still belongs to it. */
 export function askedSpan(
   shown: readonly EquityCandle[],
   candles: readonly EquityCandle[],
   tf: EquityTimeframe,
+  stillOpen: boolean,
 ): WallSpan | null {
   const span = wallSpan(shown, tf);
-  return span && shown.at(-1) === candles.at(-1) ? { ...span, to: Number.POSITIVE_INFINITY } : span;
+  return span && stillOpen && shown.at(-1) === candles.at(-1) ? { ...span, to: Number.POSITIVE_INFINITY } : span;
 }
 
 /** The candles whose bucket meets `span`, on whatever timeframe they are. */

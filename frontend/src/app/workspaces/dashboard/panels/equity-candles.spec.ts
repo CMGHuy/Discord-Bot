@@ -16,6 +16,7 @@ import { EquityCandlesStore } from '../../../stores/equity-candles.store';
 import { equityCandlesStoreStub } from '../../../testing/equity-candles-store.stub';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
 import { CANDLE_MAX_BAR_SPACING, chartPalette, token } from '../../../ui/chart/chart-theme';
+import { CLOCK } from '../../../ui/clock';
 import { THEME_STORAGE, ThemeService } from '../../../ui/theme.service';
 import { CANDLE_SCALE_MARGINS, EquityCandles, GESTURE_GRACE_MS, targetLogicalRange, targetNeedsOlder, wholeTickLabel } from './equity-candles';
 import { TimeWindow, inWindowCandles } from './equity-range.model';
@@ -308,13 +309,23 @@ describe('sb-equity-candles', () => {
         expect(shown(fixture)).toHaveLength(24);
       });
 
+      const clockAt = (iso: string): Provider[] => [{ provide: CLOCK, useValue: signal(Date.parse(iso)) }];
+
       it('counts a candle recorded after the preset was applied', () => {
-        const { fixture, stub } = render(response(dailyCandles(40)));
+        const { fixture, stub } = render(response(dailyCandles(40)), null, clockAt('2026-10-10T12:00:00Z'));
         asked(fixture, W('2026-10-07T22:00:00.000Z', '2026-10-10T22:00:00.000Z'));
         expect(shown(fixture)).toEqual(['2026-10-08', '2026-10-09', '2026-10-10']);
         stub.data.set(response(dailyCandles(41)));
         fixture.detectChanges();
         expect(shown(fixture)).toEqual(['2026-10-08', '2026-10-09', '2026-10-10', '2026-10-11']);
+      });
+
+      it('leaves a later candle out of a window that had already closed on the newest one', () => {
+        const { fixture, stub } = render(response(dailyCandles(40)), null, clockAt('2026-10-20T12:00:00Z'));
+        asked(fixture, W('2026-10-07T22:00:00.000Z', '2026-10-10T22:00:00.000Z'));
+        stub.data.set(response(dailyCandles(41)));
+        fixture.detectChanges();
+        expect(shown(fixture)).toEqual(['2026-10-08', '2026-10-09', '2026-10-10']);
       });
 
       it('forgets the span for all history and for an interval picked by hand', () => {
