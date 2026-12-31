@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Spec:** [2026-12-16-v277-trading-desk-design-system-design.md](../specs/2026-12-16-v277-trading-desk-design-system-design.md) (§1.2 Colour: the `--warn` rule; Testing and acceptance; Risks; Rollback)
+**Spec:** [2026-12-16-v277-trading-desk-design-system-design.md](../../specs/2026-12-16-v277-trading-desk-design-system-design.md) (§1.2 Colour: the `--warn` rule; Testing and acceptance; Risks; Rollback)
 **Index:** [2026-12-16-v277-trading-desk-1-look_0-index.md](2026-12-16-v277-trading-desk-1-look_0-index.md) — Global Constraints, Parallelisation, task ledger and Handoff bind every task here.
 
 Tasks V277-14, V277-14b, V277-14c, V277-15, V277-15b, V277-16, V277-17. Line numbers are of `main` at `45d80b534`. Parts 1–4

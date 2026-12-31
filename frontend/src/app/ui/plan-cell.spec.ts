@@ -493,3 +493,15 @@ describe('runnerExitLabel', () => {
     expect(runnerExitLabel('constructor')).toBe('runner exit');
   });
 });
+
+describe('PlanCell beside an open trade (v277)', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  it('puts the two moves, as one unit, on their own line beside an open trade', () => {
+    expect(render(178, 195, 170).querySelector('.moves')!.textContent).toBe('(9.6% - 4.5%)');
+    const css = componentCss('app/ui/plan-cell.ts');
+    expect(css).toMatch(/:host-context\(\.split\.open\) \.moves \{\s*display: block;/);
+  });
+});

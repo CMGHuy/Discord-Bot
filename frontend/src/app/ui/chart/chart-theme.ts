@@ -55,7 +55,7 @@ export { token, tokenPx };
  * crash that takes the workspace with it. lightweight-charts ignores an empty
  * colour string. */
 
-// Canvas colours come from the active stylesheet. themedToken reads Navy when a token is missing.
+// Canvas colours come from the active stylesheet. themedToken reads Trading desk when a token is missing.
 
 export interface ChartPalette {
   up: string;
@@ -132,9 +132,9 @@ export function chartPalette(): ChartPalette {
 }
 
 /** Tick-text size when `--text-micro` cannot be resolved (a chart mounted
- *  before the stylesheet, or jsdom): the 12px micro floor _tokens.scss sets
- *  (spec v195 §1.3), so a fallback never paints below the type scale. */
-export const TICK_FALLBACK_PX = 12;
+ *  before the stylesheet, or jsdom): the 12.5px micro floor _tokens.scss sets
+ *  (spec v277 §1.3), so a fallback never paints below the type scale. */
+export const TICK_FALLBACK_PX = 12.5;
 
 /** Chart chrome shared with the other three charts (v54 D5,
  *  `chart-frame.ts`'s `CHART_CHROME`): grid lines in `CHART_CHROME.grid`, the
@@ -185,36 +185,33 @@ export function chartOptions(palette: ChartPalette): DeepPartial<ChartOptions> {
 const warnedTokens = new Set<string>();
 
 /**
- * `token(name)`, falling back to the value `name` takes under Navy -- the
- * default theme since v240 -- when the current theme resolves it empty, and
- * saying so once per name. The Navy values live only in the stylesheet's
- * `:root[data-theme="navy"]` block (the colour gate forbids a copy in a `.ts`
- * file), so the fallback reads them by switching the root attribute to
- * `navy` for one synchronous read and restoring it; no frame paints in
- * between. A token missing under Navy too stays empty, which
- * lightweight-charts draws as nothing rather than crashing.
+ * `token(name)`, falling back to the value `name` takes under Trading desk --
+ * the bare `:root` and the default theme since v277 -- when the current theme
+ * resolves it empty, and saying so once per name. Only Dark blue can lack a
+ * token the bare `:root` has, so the fallback runs under `navy` alone: it
+ * switches the root attribute to `desk` for one synchronous read and restores
+ * it; no frame paints in between. A token Trading desk lacks too stays empty,
+ * which lightweight-charts draws as nothing rather than crashing.
  */
 export function themedToken(name: string): string {
   const value = token(name);
   if (value) return value;
-  const navy = navyValue(name);
+  const desk = deskValue(name);
   if (!warnedTokens.has(name)) {
     warnedTokens.add(name);
-    console.warn(`chart-theme: ${name} did not resolve; ${navy ? 'using its Navy value' : 'it is missing under Navy too'}`);
+    console.warn(`chart-theme: ${name} did not resolve; ${desk ? 'using its Trading desk value' : 'it is missing under Trading desk too'}`);
   }
-  return navy;
+  return desk;
 }
 
-function navyValue(name: string): string {
+function deskValue(name: string): string {
   const root = document.documentElement;
-  const previous = root.getAttribute('data-theme');
-  if (previous === 'navy') return '';
-  root.setAttribute('data-theme', 'navy');
+  if (root.getAttribute('data-theme') !== 'navy') return '';
+  root.setAttribute('data-theme', 'desk');
   try {
     return token(name);
   } finally {
-    if (previous === null) root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', previous);
+    root.setAttribute('data-theme', 'navy');
   }
 }
 

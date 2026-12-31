@@ -7,6 +7,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
+  --glyph-gap: 0;
   padding: 2px var(--space-6);
   border: 1px solid var(--warn);
   border-radius: var(--chip-radius);
@@ -18,13 +19,6 @@
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
-}
-/* A status dot: the one full-round shape the radius rules allow (§1.5). */
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warn);
 }
 @include phone {
   .text {

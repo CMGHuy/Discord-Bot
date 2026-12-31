@@ -60,7 +60,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
           <!-- The frozen file is behind VERSION.json. Saying so is the whole
                point: a timeline silently missing the newest release looks
                complete, which is the one way this page could mislead. -->
-          <span class="stale" role="status">
+          <span class="not-regenerated" role="status"><sb-icon class="glyph" name="risk" title="" />
             History not regenerated — run <code>scripts/dev/build_version_matrix.py</code>
           </span>
         }
@@ -148,10 +148,10 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
       }
 
       <div class="legend">
-        <span><i class="sw seg"></i>a version was live</span>
-        <span><i class="sw abs"></i>the component did not exist yet</span>
-        <span><i class="sw cur"></i>running now</span>
-        <span><i class="sw brk"></i>the releases listed below</span>
+        <span class="legend-item"><i class="sw seg"></i>a version was live</span>
+        <span class="legend-item"><i class="sw abs"></i>the component did not exist yet</span>
+        <span class="legend-item"><i class="sw cur"></i>running now</span>
+        <span class="legend-item"><i class="sw brk"></i>the releases listed below</span>
       </div>
 
       <div class="ticks">

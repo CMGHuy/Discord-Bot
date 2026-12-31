@@ -145,9 +145,9 @@ describe('tokenPx', () => {
   });
 });
 
-/* -- v195 Phase 6 -- the canvas chart on the Graphite tokens ----------------- */
+/* -- v195 Phase 6 -- the canvas chart on the bare :root tokens ----------------- */
 
-describe('chart theme on the Graphite tokens (v195 Phase 6)', () => {
+describe('chart theme on the bare :root tokens (v195 Phase 6)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -173,7 +173,7 @@ describe('chart theme on the Graphite tokens (v195 Phase 6)', () => {
     }
   });
 
-  it('falls back to the 12px micro floor when the tick size cannot be resolved', () => {
+  it('falls back to the 12.5px micro floor when the tick size cannot be resolved', () => {
     const palette = chartPalette();
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
@@ -183,12 +183,12 @@ describe('chart theme on the Graphite tokens (v195 Phase 6)', () => {
       return real(el, pseudo);
     });
 
-    expect(TICK_FALLBACK_PX).toBe(12);
+    expect(TICK_FALLBACK_PX).toBe(12.5);
     expect(chartOptions(palette).layout?.fontSize).toBe(TICK_FALLBACK_PX);
   });
 });
 
-/* -- v246 §A3 -- formats, applyChartTheme, SVG tokens, Navy fallback -------- */
+/* -- v246 §A3 -- formats, applyChartTheme, SVG tokens, desk fallback -------- */
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/chart/chart-theme.ts'), 'utf8');
 
@@ -297,15 +297,15 @@ describe('applyChartTheme (v246 §A3)', () => {
   });
 
   it('follows a theme switch: the next call reads the Navy inks', () => {
-    const graphite = { surface: resolveToken('--surface'), text: resolveToken('--text-secondary') };
+    const desk = { surface: resolveToken('--surface'), text: resolveToken('--text-secondary') };
     const undo = navyFor(['--surface', '--text-secondary']);
     try {
       const { chart, applied } = recordingChart();
       applyChartTheme(chart);
       expect(applied[0].layout?.background).toEqual({ color: resolveTokenIn('navy', '--surface') });
       expect(applied[0].layout?.textColor).toBe(resolveTokenIn('navy', '--text-secondary'));
-      expect(resolveTokenIn('navy', '--surface')).not.toBe(graphite.surface);
-      expect(resolveTokenIn('navy', '--text-secondary')).not.toBe(graphite.text);
+      expect(resolveTokenIn('navy', '--surface')).not.toBe(desk.surface);
+      expect(resolveTokenIn('navy', '--text-secondary')).not.toBe(desk.text);
     } finally {
       undo();
     }
@@ -335,8 +335,20 @@ describe('SVG_CHART_TOKENS (v246 §A3)', () => {
   });
 });
 
-describe('themedToken: the Navy fallback (v246 edge states)', () => {
+describe('themedToken: the Trading desk fallback (v246 edge states, v277)', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  /** Sets data-theme (null removes it) for one test; returns the undo. */
+  function rootTheme(theme: string | null): () => void {
+    const root = document.documentElement;
+    const previous = root.getAttribute('data-theme');
+    if (theme === null) root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', theme);
+    return () => {
+      if (previous === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', previous);
+    };
+  }
 
   it('returns a resolving token as is, without a warning', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -344,40 +356,39 @@ describe('themedToken: the Navy fallback (v246 edge states)', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('falls back to the Navy value for a token the current theme lacks, and warns once', () => {
-    const root = document.documentElement;
-    const previous = root.getAttribute('data-theme');
-    const navy = resolveTokenIn('navy', '--surface');
+  it('falls back to the Trading desk value for a token Dark blue lacks, and warns once', () => {
+    const desk = resolveToken('--surface');
     const style = document.createElement('style');
-    style.textContent = `:root[data-theme="navy"]{--v246-navy-only:${navy}}`;
+    style.textContent = `:root:not([data-theme="navy"]){--v277-desk-only:${desk}}`;
     document.head.appendChild(style);
-    root.setAttribute('data-theme', 'graphite');
+    const undo = rootTheme('navy');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      expect(themedToken('--v246-navy-only')).toBe(navy);
-      expect(themedToken('--v246-navy-only')).toBe(navy);
+      expect(themedToken('--v277-desk-only')).toBe(desk);
+      expect(themedToken('--v277-desk-only')).toBe(desk);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0][0])).toContain('--v246-navy-only');
-      expect(root.getAttribute('data-theme')).toBe('graphite');
+      expect(String(warn.mock.calls[0][0])).toContain('--v277-desk-only');
+      expect(document.documentElement.getAttribute('data-theme')).toBe('navy');
     } finally {
       style.remove();
-      if (previous === null) root.removeAttribute('data-theme');
-      else root.setAttribute('data-theme', previous);
+      undo();
     }
   });
 
-  it('returns empty for a token missing under Navy too, restores the root, and warns once', () => {
-    const root = document.documentElement;
-    const previous = root.getAttribute('data-theme');
-    root.removeAttribute('data-theme');
+  it.each([
+    { theme: null, name: '--v277-nowhere-bare' },
+    { theme: 'desk', name: '--v277-nowhere-desk' },
+    { theme: 'navy', name: '--v277-nowhere-navy' },
+  ])('returns empty for a token missing everywhere (data-theme $theme), keeps the root, warns once', ({ theme, name }) => {
+    const undo = rootTheme(theme);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      expect(themedToken('--v246-nowhere')).toBe('');
-      expect(themedToken('--v246-nowhere')).toBe('');
+      expect(themedToken(name)).toBe('');
+      expect(themedToken(name)).toBe('');
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(root.hasAttribute('data-theme')).toBe(false);
+      expect(document.documentElement.getAttribute('data-theme')).toBe(theme);
     } finally {
-      if (previous !== null) root.setAttribute('data-theme', previous);
+      undo();
     }
   });
 

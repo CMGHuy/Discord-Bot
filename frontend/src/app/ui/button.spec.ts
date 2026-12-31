@@ -222,31 +222,24 @@ describe('v195: danger is the killswitch alone', () => {
   });
 });
 
-/* v240 §3 and index Decision 6: a text button reads UPPERCASE with +0.04em
- * tracking at 600, as on doctena. Icon controls, filter chips, segmented
- * tabs and inline links keep sentence case and normal tracking. */
-describe('v240: uppercase text buttons', () => {
-  const RESET = ':host(.icon), :host(.danger-icon), :host(.chip), :host(.segment), :host(.link)';
+/* v277 §1.3: a button reads its label as typed, at weight 600, with no
+ * tracking. v240's uppercase text buttons and the reset rule that kept
+ * icon controls, chips, segments and links in mixed case are gone. */
+describe('v277: buttons in normal case', () => {
   const body = (selector: string) =>
     styleRules('button.css', SOURCE_CSS).find((rule) => rule.selector === selector)?.body ?? '';
 
-  it('sets every button in uppercase, +0.04em, weight 600 on :host', () => {
+  it('sets every button at weight 600 on :host, in normal case', () => {
     const host = body(':host');
-    expect(host).toContain('text-transform: uppercase;');
-    expect(host).toContain('letter-spacing: 0.04em;');
     expect(host).toContain('font-weight: 600;');
+    expect(host).not.toContain('text-transform');
+    expect(host).not.toContain('letter-spacing');
   });
 
-  it('resets the icon, danger-icon, chip, segment and link variants in one rule', () => {
-    const reset = body(RESET);
-    expect(reset).toContain('text-transform: none;');
-    expect(reset).toContain('letter-spacing: normal;');
-  });
-
-  it('sets text-transform in no other rule, so no variant drifts back to mixed case', () => {
+  it('sets text-transform and letter-spacing in no rule, so no variant drifts into capitals', () => {
     const setters = styleRules('button.css', SOURCE_CSS)
-      .filter((rule) => /text-transform:/.test(rule.body))
+      .filter((rule) => /text-transform:|letter-spacing:/.test(rule.body))
       .map((rule) => rule.selector);
-    expect(setters).toEqual([':host', RESET]);
+    expect(setters).toEqual([]);
   });
 });

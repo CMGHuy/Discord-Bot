@@ -28,5 +28,6 @@ describe('sb-refresher-banner (v201)', () => {
     const strip = (f.nativeElement as HTMLElement).querySelector('.refresher-strip');
     expect(strip?.getAttribute('role')).toBe('alert');
     expect(strip?.textContent?.trim()).toBe('Prices paused: refresher not running');
+    expect(strip?.querySelector('sb-icon.glyph')).not.toBeNull();
   });
 });

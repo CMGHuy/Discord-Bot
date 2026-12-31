@@ -57,7 +57,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
         @if (leg(); as label) {
           <span class="leg"><sb-leg-name [label]="label" [help]="legHelp()" /></span>
         }
-        <sb-chip [label]="t.exit_reason" [tone]="exitTone()" [caps]="false" />
+        <sb-chip [label]="t.exit_reason" [tone]="exitTone()" />
         <span class="figures">
           <span class="pnl" [class.pos]="pnlSign() === 'pos'" [class.neg]="pnlSign() === 'neg'">{{ pnl() }}</span>
           <span class="r" [class.pos]="rSign() === 'pos'" [class.neg]="rSign() === 'neg'">{{ r(t.r_multiple) }}</span><sb-hint [text]="rTooltip" label="About R" align="left" />

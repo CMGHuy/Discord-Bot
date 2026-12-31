@@ -226,11 +226,11 @@ export function mergeLatest(
 
 /* -- profit/loss tone (§ 5) ----------------------------------------------- */
 
-/** `pos` = good for the account (`--pos`), `neg` = bad (`--neg`), `warn` =
- *  risk near its cap (`--warn`), `neutral` = no judgement or no data
+/** `pos` = good for the account (`--pos`), `neg` = bad (`--neg`), `neutral` =
+ *  no judgement or no data
  *  (`--text-secondary`). A null figure is always neutral, so an em dash is
  *  never coloured. The rules live only here; the API sends no colour. */
-export type PnlTone = 'pos' | 'neg' | 'warn' | 'neutral';
+export type PnlTone = 'pos' | 'neg' | 'neutral';
 
 /** Half-width of the neutral band around the breakeven win rate, in pp. */
 export const BREAKEVEN_BAND_PP = 0.5;

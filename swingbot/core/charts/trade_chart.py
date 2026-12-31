@@ -86,9 +86,9 @@ from .chart_style import (
     REWARD_BAND_ALPHA, RISK_BAND_ALPHA, RSI_LINE_COLOR, RUNNER_BAND_ALPHA,
     SIGNAL_LINE_COLOR, SPINE_COLOR, STOP_COLOR,
     STOP_STRATEGY_COLOR, TARGET2_COLOR, TARGET_COLOR, TARGET_STRATEGY_COLOR,
-    TEXT_COLOR, TRENDLINE_RESISTANCE_COLOR, TRENDLINE_SUPPORT_COLOR, UP_COLOR,
+    TEXT_COLOR, TRAIL_COLOR, TRAIL_DASH, TRENDLINE_RESISTANCE_COLOR, TRENDLINE_SUPPORT_COLOR, UP_COLOR,
     VOLUME_OVERLAY_HEIGHT_FRAC,
-    _label_bbox,
+    _label_bbox, level_linestyle,
 )
 from .chart_annotations import draw_legend_block, draw_level
 from .chart_drawing import _draw_trendline, _fib_anchor_points
@@ -185,10 +185,10 @@ def _fill_figure(fig, left=0.055, right=0.93, bottom=0.075, top=0.945) -> None:
 
 
 def _draw_last_price_pill(ax, df, color=CURRENT_PRICE_COLOR):
-    """TradingView-style: dashed horizontal ray at the last close plus a
+    """TradingView-style: dotted horizontal ray at the last close plus a
     solid price pill pinned to the right edge of the axes."""
     last = float(df["Close"].iloc[-1])
-    ax.axhline(last, color=color, linewidth=0.8, linestyle=(0, (4, 3)), alpha=0.9, zorder=4)
+    ax.axhline(last, color=color, linewidth=0.8, linestyle=level_linestyle("price"), alpha=0.9, zorder=4)
     ax.annotate(
         f" {last:,.2f} ", xy=(1.0, last), xycoords=("axes fraction", "data"),
         xytext=(2, 0), textcoords="offset points", va="center", ha="left",
@@ -216,6 +216,25 @@ def _marker_label(key: str, arrow: str, r_val: float | None, estimate: bool) -> 
     if r_val is not None:
         label += f" {r_val:+.1f}R"
     return label + DAILY_ESTIMATE_SUFFIX if estimate else label
+
+
+def _level_hlines(entry, stop_loss, take_profit, target2, market_price, entry_is_market_price):
+    """The plan's horizontal level lines for mplfinance: (prices, hlines config).
+
+    v277 §1.2: each line's dash comes from its role (chart_style.level_linestyle),
+    so entry, stop and price differ without colour. The price line is drawn only
+    when price is away from entry; at entry the two collapse into one line."""
+    levels = [(entry, ENTRY_COLOR, "entry"), (stop_loss, STOP_COLOR, "stop"),
+              (take_profit, TARGET_COLOR, "target")]
+    if target2 is not None:
+        levels.append((target2, TARGET2_COLOR, "target"))
+    if not entry_is_market_price:
+        levels.append((market_price, CURRENT_PRICE_COLOR, "price"))
+    prices = [price for price, _, _ in levels]
+    cfg = dict(hlines=prices, colors=[color for _, color, _ in levels],
+               linestyle=[level_linestyle(role) for _, _, role in levels],
+               linewidths=1.4, alpha=0.9)
+    return prices, cfg
 
 
 def generate_trade_chart(
@@ -319,22 +338,8 @@ def generate_trade_chart(
     recent = df.tail(effective_lookback_days).copy()
     recent_len = len(recent)
 
-    hlines_prices = [entry, stop_loss, take_profit]
-    hlines_colors = [ENTRY_COLOR, STOP_COLOR, TARGET_COLOR]
-    if target2 is not None:
-        hlines_prices.append(target2)
-        hlines_colors.append(TARGET2_COLOR)
-    if not entry_is_market_price:
-        hlines_prices.append(market_price)
-        hlines_colors.append(CURRENT_PRICE_COLOR)
-
-    hlines_cfg = dict(
-        hlines=hlines_prices,
-        colors=hlines_colors,
-        linestyle="--",
-        linewidths=1.4,
-        alpha=0.9,
-    )
+    hlines_prices, hlines_cfg = _level_hlines(entry, stop_loss, take_profit, target2,
+                                              market_price, entry_is_market_price)
 
     direction_label = "LONG (buy)" if is_bull else "SHORT (sell)"
 
@@ -957,7 +962,7 @@ def generate_trade_chart(
             ax.axhspan(min(entry_lvl, plan_v2.tp1), max(entry_lvl, plan_v2.tp1),
                        alpha=0.08, color=TARGET_COLOR)          # leg-1 reward zone
             if plan_v2.tp2 is not None:
-                ax.axhline(plan_v2.tp2, linestyle=":", linewidth=1.0,
+                ax.axhline(plan_v2.tp2, linestyle=level_linestyle("target"), linewidth=1.0,
                            color=TARGET_COLOR)
                 ax.axhspan(min(plan_v2.tp1, plan_v2.tp2),
                            max(plan_v2.tp1, plan_v2.tp2),
@@ -995,9 +1000,9 @@ def generate_trade_chart(
                                         else running_extreme + plan_v2.trail_atr_mult * atr_i)
                             trail_xs.append(i)
                             trail_ys.append(trail_val)
-                        ax.plot(trail_xs, trail_ys, color=CURRENT_PRICE_COLOR, linestyle=":", linewidth=1.6,
+                        ax.plot(trail_xs, trail_ys, color=TRAIL_COLOR, linestyle=TRAIL_DASH, linewidth=1.6,
                                alpha=0.85, zorder=6)
-                        ax.text(trail_xs[-1], trail_ys[-1], " trail", color=CURRENT_PRICE_COLOR, fontsize=7,
+                        ax.text(trail_xs[-1], trail_ys[-1], " trail", color=TRAIL_COLOR, fontsize=7,
                                va="center", ha="left", zorder=6)
                 except Exception as _te:
                     log.debug("Chandelier trail overlay skipped: %s", _te)

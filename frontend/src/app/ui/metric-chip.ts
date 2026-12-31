@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { fixed } from './format';
+import { Icon } from './icon';
 import { MetricTone } from './metric-card';
 import { CountUp } from './motion/count-up';
 
@@ -17,10 +18,10 @@ import { CountUp } from './motion/count-up';
 @Component({
   selector: 'sb-metric-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountUp],
+  imports: [CountUp, Icon],
   template: `
     <div class="chip">
-      <span class="label">{{ label() }}</span>
+      <span class="label">@if (cautioned()) {<sb-icon class="glyph" name="risk" title="" />}{{ label() }}</span>
       <span class="value num" [class]="valueClass()" [sbCountUp]="value()"
             [countFormat]="format()" [countKey]="'chip:' + label()"></span>
     </div>
@@ -52,4 +53,7 @@ export class MetricChip {
     if (value < 0) return 'neg';
     return '';
   });
+
+  /** v277 §1.2: a caution figure names itself with the warning glyph, never colour alone. */
+  protected readonly cautioned = computed(() => this.valueClass().split(' ').includes('warn'));
 }

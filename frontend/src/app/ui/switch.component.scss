@@ -37,7 +37,7 @@
   width: 28px;
   height: 16px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--chip-radius);
+  border-radius: var(--pill-radius);
   background: var(--surface-raised);
   @include transition(background, border-color);
 }

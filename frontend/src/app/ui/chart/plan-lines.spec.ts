@@ -251,7 +251,7 @@ describe('plan lines (v195 Phase 6)', () => {
     expect(byTitle(FULL, 'Working stop')?.lineStyle).toBe(LineStyle.Dotted);
   });
 
-  it('takes accent, loss and gain from the Graphite tokens through chartPalette()', () => {
+  it('takes accent, loss and gain from the bare :root tokens through chartPalette()', () => {
     const colour = (title: string) => planLineSpecs(FULL, chartPalette()).find((s) => s.title === title)?.color;
     expect(colour('Entry')).toBe(resolveToken('--accent'));
     expect(colour('Stop')).toBe(resolveToken('--neg'));

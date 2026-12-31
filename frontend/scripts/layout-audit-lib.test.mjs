@@ -136,7 +136,7 @@ test('parseArgs: defaults are the local replica at the three widths', () => {
   assert.equal(opts.allow, null);
   assert.equal(opts.prune, false);
   assert.equal(opts.settle, 1500);
-  assert.equal(opts.theme, 'graphite');
+  assert.equal(opts.theme, 'desk');
 });
 
 test('parseArgs: every flag, a trailing slash on --base, and --prune', () => {
@@ -158,6 +158,7 @@ test('parseArgs: unknown flags, missing values and bad widths throw', () => {
   assert.throws(() => parseArgs(['--widths', '200']), /bad --widths/);
   assert.throws(() => parseArgs(['--theme', 'blue']), /unknown theme blue/);
   assert.throws(() => parseArgs(['--theme', 'NAVY']), /unknown theme NAVY/);
+  assert.throws(() => parseArgs(['--theme', 'graphite']), /unknown theme graphite/);
   assert.throws(() => parseArgs(['--theme']), /incomplete flag --theme/);
 });
 
@@ -464,8 +465,8 @@ test('DOCK_MIN_WIDTH docks at 1440 only of the three widths, and every reason na
 
 test('the theme is seeded under the SPA key, and Navy output is told apart by a suffix', () => {
   assert.equal(THEME_KEY, 'ui.theme');
-  assert.deepEqual([...THEMES], ['graphite', 'navy']);
-  assert.equal(themeSuffix('graphite'), '');
+  assert.deepEqual([...THEMES], ['desk', 'navy']);
+  assert.equal(themeSuffix('desk'), '');
   assert.equal(themeSuffix('navy'), '-navy');
 });
 
@@ -559,12 +560,12 @@ test('inScope: a run judges only the entries for the checks it ran', () => {
 
 test('validateAllow accepts a transition entry; defaultOutName keeps the runs apart', () => {
   assert.doesNotThrow(() => validateAllow([entry({ check: 'transition', selector: '::view-transition' })], TODAY));
-  assert.equal(defaultOutName('graphite', false), 'swingbot-layout-audit');
+  assert.equal(defaultOutName('desk', false), 'swingbot-layout-audit');
   assert.equal(defaultOutName('navy', false), 'swingbot-layout-audit-navy');
-  assert.equal(defaultOutName('graphite', true), 'swingbot-layout-audit-mid');
+  assert.equal(defaultOutName('desk', true), 'swingbot-layout-audit-mid');
   assert.equal(defaultOutName('navy', true), 'swingbot-layout-audit-navy-mid');
-  assert.equal(defaultOutName('graphite', false, 'admin'), 'swingbot-layout-audit');
-  assert.equal(defaultOutName('graphite', false, 'viewer'), 'swingbot-layout-audit-viewer');
+  assert.equal(defaultOutName('desk', false, 'admin'), 'swingbot-layout-audit');
+  assert.equal(defaultOutName('desk', false, 'viewer'), 'swingbot-layout-audit-viewer');
   assert.equal(defaultOutName('navy', false, 'anonymous'), 'swingbot-layout-audit-navy-anonymous');
 });
 
@@ -689,7 +690,7 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
   });
 
   test('motionCaseShot names one viewport shot per case, width and theme', () => {
-    assert.equal(motionCaseShot('row-insert', 390, 'graphite'), 'row-insert@390-motion.png');
+    assert.equal(motionCaseShot('row-insert', 390, 'desk'), 'row-insert@390-motion.png');
     assert.equal(motionCaseShot('tab-slide', 1440, 'navy'), 'tab-slide@1440-navy-motion.png');
   });
 

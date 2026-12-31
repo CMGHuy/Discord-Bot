@@ -26,7 +26,7 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-title);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -34,8 +34,6 @@
   margin: calc(var(--space-14) * -1) 0 0;
   color: var(--text-muted);
   font-size: var(--text-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
 }
 
 /* The old .field/.field span/.field input rules styled a raw <label>+<input>

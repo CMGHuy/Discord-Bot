@@ -4,6 +4,7 @@ import { MarketStatus } from '../api/models';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { marketAgeLabel } from './age-hint';
 import { CLOCK } from './clock';
+import { Icon } from './icon';
 import { Spinner } from './spinner';
 
 export const ERROR_TEXT_MAX = 60;
@@ -36,10 +37,10 @@ function priceErrorVisible(
  */
 @Component({
   selector: 'sb-market-value',
-  imports: [Spinner],
+  imports: [Icon, Spinner],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.mv-empty]': 'empty()', '[class.mv-err-only]': 'errorOnly()', '[class.mv-has-err]': 'showError()' },
-  template: `<span class="mv" [attr.data-tone]="tone()"><span class="mv-value" [hidden]="valueHidden()"><ng-content /></span><span class="mv-meta">@if (spinning()) {<sb-spinner label="Refreshing" />} @if (label().text; as t) {<span class="mv-age">{{ t }}</span>} @if (showError()) {<span class="mv-err" [attr.title]="error()">{{ errorText() }}</span>}</span></span>`,
+  template: `<span class="mv" [attr.data-tone]="tone()"><span class="mv-value" [hidden]="valueHidden()"><ng-content /></span><span class="mv-meta">@if (spinning()) {<sb-spinner label="Refreshing" />} @if (label().text; as t) {<span class="mv-age">{{ t }}</span>} @if (pastLimit()) {<span class="mv-stale"><sb-icon class="glyph" name="risk" title="" />stale</span>} @if (showError()) {<span class="mv-err" [attr.title]="error()">{{ errorText() }}</span>}</span></span>`,
   styleUrl: './market-value.component.scss',
 })
 export class MarketValue {
@@ -68,6 +69,8 @@ export class MarketValue {
     return (this.label().text ? '· ' : '') + 'refresh failed: ' + shortError(error);
   });
   protected readonly tone = computed(() => (this.showError() && this.kind() === 'price' ? 'failed' : this.label().tone));
+  /** v277: only a live price past the server's stale_price_s; a snapshot's age is not this cue. */
+  protected readonly pastLimit = computed(() => this.kind() === 'price' && this.tone() === 'stale');
   protected readonly spinning = computed(() => this.refreshing() && !this.showError());
   protected readonly empty = computed(() =>
     this.valueHidden() && !this.spinning() && !this.showError() && !this.label().text);

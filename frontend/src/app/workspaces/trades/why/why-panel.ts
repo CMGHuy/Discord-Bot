@@ -61,7 +61,7 @@ export const WHY_GATE_OFF_HINT = 'This gate is off in the current config.';
               <div class="factor-row">
                 <span>{{ row.factor }}
                   @if (row.unevaluated) {
-                    <sb-chip label="unevaluated" tone="muted" [caps]="false" /><sb-hint [text]="unevaluatedHint" label="About unevaluated factors" align="left" />
+                    <sb-chip label="unevaluated" tone="muted" /><sb-hint [text]="unevaluatedHint" label="About unevaluated factors" align="left" />
                   }
                 </span>
                 <span class="point num" [class.muted]="row.unevaluated">{{ fmtSigned(row.points, 0) }}</span>
@@ -87,13 +87,13 @@ export const WHY_GATE_OFF_HINT = 'This gate is off in the current config.';
     }
     @if (has('gates')) {
       <sb-panel heading="Gate margins (vs today's thresholds)">
-        @if (tone() === 'indicative') { <sb-chip class="indicative" label="indicative" [caps]="false" /> }
+        @if (tone() === 'indicative') { <sb-chip class="indicative" label="indicative" /> }
         <div class="gates">
           @for (gate of gates(); track $index) {
             <div class="gate-row">
               <div class="gate-summary">
                 <span>{{ gate.label }}</span>
-                @if (!gate.applies) { <sb-chip label="off" [caps]="false" /><sb-hint [text]="gateOffHint" label="About gates that are off" align="left" /> }
+                @if (!gate.applies) { <sb-chip label="off" /><sb-hint [text]="gateOffHint" label="About gates that are off" align="left" /> }
                 <span>Value <span class="num">{{ gateValue(gate.value) }}</span></span>
                 <span>Threshold <span class="num">{{ fmtNum(gate.threshold) }}</span></span>
                 <span>Margin <span class="margin num" [class.pos]="coloredMargin(gate) > 0" [class.neg]="coloredMargin(gate) < 0">{{ fmtSigned(gate.margin) }}</span></span>

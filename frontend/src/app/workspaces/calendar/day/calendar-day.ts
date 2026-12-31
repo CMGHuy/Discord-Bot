@@ -21,6 +21,7 @@ import { SegmentOption, Segmented } from '../../../ui/segmented';
 import { Hint } from '../../../ui/hint';
 import { StatStrip } from '../../../ui/stat-strip';
 import { StatTile } from '../../../ui/stat-tile';
+import { Icon } from '../../../ui/icon';
 import { monthLabel } from '../calendar.helpers';
 import { ONE_DAY_CAVEAT, PAPER_CAPTION, R_TOOLTIP, legsSampleNote } from './day-copy';
 import { DayTradeCard } from './day-trade-card';
@@ -108,7 +109,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
 @Component({
   selector: 'sb-calendar-day',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DayTradeCard, EmptyStateComponent, Hint, Page, Panel, RouterLink, Segmented, StatStrip, StatTile, TabBar, TabSlide],
+  imports: [Icon, DayTradeCard, EmptyStateComponent, Hint, Page, Panel, RouterLink, Segmented, StatStrip, StatTile, TabBar, TabSlide],
   host: { class: 'register-presentation' },
   template: `
     <!-- v195 Phase 4, §5.2: the long date is the page's one h1 and the paper
@@ -121,7 +122,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
            link carried (v165 D6); the breadcrumb crumb opens /calendar bare. -->
       <div page-actions class="page-actions">
         @if (store.error(); as message) {
-          <p class="stale" role="status">{{ message }}</p>
+          <p class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</p>
         }
         <nav class="steps" aria-label="Trading days">
           @if (store.prevDay(); as prev) {
@@ -214,7 +215,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
           <thead>
             <tr>
               <th>{{ dimensionLabel() }}</th>
-              <th class="num">n</th>
+              <th class="num">N</th>
               <th class="num">P&amp;L</th>
               <th class="num r-head">R</th>
               <th class="num">Win %</th>

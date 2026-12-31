@@ -416,6 +416,52 @@ Basis: the event files cover 2 days (2026-12-09 to 2026-12-10), not the 5 the pl
 Enrichment sub-steps (s): spy_frame: 0.805, rs_relative_returns: 0.091, sector_lookup: 0.005, sector_frames: 7.193, market_context_attach: 6.375, regime_series: 0.015.
 Spawn claim: 81% of the crawl's wall time was spent in `_run_bounded`, and a fully cached crawl still spawns (delta and spot-daily workers). One run in the US pre-market, so a regular-session scan may split differently.
 
+### Goals at 92 tickers (V262-25, 2026-12-29)
+
+Telemetry since the switch (2026-12-21T11:04:24Z to 2026-12-29 about 18:00 UTC): 983 scans, 92 tickers.
+
+| Measure | Value |
+|---|---|
+| Scan duration p50 / p90 (s) | 67.5 / 101.0 (max 242.5, none over 300) |
+| crawl + live_prices + enrichment p50 / p90 (s) | 34.6 / 42.9 |
+| crawl / live_prices / enrichment p50 (s) | 20.6 / 10.2 / 2.8 |
+| Quote age p50 / p95 (s), all sessions, 672 scans | 49.2 / 225.4 |
+| Stale refetches / still stale | 1 / 1 |
+| `budget.failed_open`, rate limits | none, none |
+| `marketdata.md_loop` log lines | 0 |
+
+Goal 1 (at most 60 s at 150 tickers): baseline at 92 is 34.6 s. Goal 2: `budget.failed_open` 0, met; scaled average 22.3 calls/min (11.2 %), met; measured peak 103 calls in one rolling 60 s window against at most 100, **missed by 3**. Calendar minutes over 100 since the event files began: 2026-12-18 07:05 (102, on `shadow`) and 2026-12-23 07:03 (102).
+
+Note for the watchlist steps: the telemetry `alerts` field summed to 0 over these 983 scans while `early_post.posted` summed to 67, so "per alert" ratios need `early_post.posted` as the denominator.
+
+```text
+Headroom at 150 tickers, 1.0 scan(s)/min (from 672 scans)
+
+| Provider | Kind | Calls/min | Limit | Use |
+|---|---|---|---|---|
+| alpaca | bars | 12.3 | | |
+| alpaca | intraday | 0.0 | | |
+| alpaca | quotes | 10.0 | | |
+| alpaca | total | 22.3 | 200 | 11.2 % |
+| yfinance | bars | 4.2 | | |
+| yfinance | intraday | 5.3 | | |
+| yfinance | total | 9.5 | 60 | 15.8 % |
+
+Measured peak in any 60 s: alpaca 103, yfinance 27.
+```
+
+Refresher: `market_data_refresh: hit its` lines per day 2026-12-21..28 were 4, 2, 1, 3, 1, 1, 1, 2 (15 in 8 days; 11 in 6 days before v262). Partner raised `MARKET_DATA_REFRESH_BUDGET_SECONDS` 120 to 180 on 2026-12-29T18:05:43Z; containers healthy afterwards.
+
+### Watchlist steps (V262-25)
+
+| Step | Start (UTC) | Tickers | Scan p50 / p90 (s) | 3-phase p50 (s) | Quote age p95 (s) | Refetches per alert | Stale-labelled share (upper bound) | Alerts/day | Added: median $ vol / spread (bps) | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-29T18:15:57 | 115 | pending | pending | pending | pending | pending | pending | $846M / not usable | pending, readout from about 2027-01-05 |
+
+Step 1 added TSM, ANET, NET, ZS, MDB, RDDT, MS, BAC, MA, AXP, ABBV, MRK, VRTX, CAT, LMT, RTX, XOM, NEM, COST, DASH, CMG, OKLO, NRG (partner's picks). The spread readings (median 148 bps, several large caps over 400 bps) are not credible as market spreads and are left out.
+
+**The first scan after the add took 3019.6 s** (18:20:58 to 19:11:17 UTC, crawl 2985.8 s, 0 errors). No scan completed between 18:16 and 19:11, so no new alerts were posted for any ticker; the stale-scan watchdog alerted at 18:27 and cleared at 19:11. The partner chose to let it finish. The next scans ran at 31 to 65 s. Exclude that one scan from the step's p50 / p90.
+
 ## Panel review
 
 Panel 2026-12-02 (staff-engineer, quant-engineer, veteran-trader).

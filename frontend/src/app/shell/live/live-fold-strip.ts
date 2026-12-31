@@ -15,9 +15,9 @@ import { LiveWarning } from './live-state';
     <button type="button" class="fold-strip sb-hit" [class.warn]="warn()" [attr.aria-label]="label()" (click)="expand.emit()">
       <span class="dot" aria-hidden="true"></span>
       @if (warn()) {
-        <span class="item warnings" aria-hidden="true"><sb-icon name="info" title="" /><span class="count">{{ warnings().length }}</span></span>
+        <span class="item warnings" aria-hidden="true"><sb-icon name="risk" title="" /><span class="count">{{ warnings().length }}</span></span>
       }
-      <span class="item heat" aria-hidden="true"><sb-icon name="risk" title="" /><span class="figure">{{ heatText() }}</span></span>
+      <span class="item heat" aria-hidden="true"><sb-icon name="dashboard" title="" /><span class="figure">{{ heatText() }}</span></span>
       @if (awaitingCount() !== null) {
         <span class="item awaiting" aria-hidden="true"><sb-icon name="pending" title="" /><span class="count">{{ awaitingCount() }}</span></span>
       }

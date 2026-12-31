@@ -189,13 +189,13 @@ thead th:not(.expander-cell) {
    imminent earnings date, only stale, and the row's own as-of cell
    already names the date it is behind. */
 .lagging {
-  background-color: color-mix(in srgb, var(--warn) 8%, transparent);
+  background-color: color-mix(in srgb, var(--text-muted) 8%, transparent);
 }
 
 /* A ticker with a currently open position, e.g. the Watchlist's Signal
    column ("In position" already says so in words -- this is the
    scannable second cue). Same background-tint convention as .lagging,
-   --pos instead of --warn. */
+   --pos instead of --text-muted. */
 .has-position {
   background-color: color-mix(in srgb, var(--pos) 8%, transparent);
 }

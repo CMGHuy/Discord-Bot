@@ -109,6 +109,9 @@ describe('LiveBotSection', () => {
       .toEqual(['Scanner', 'Last scan', 'Data', 'Event stream', 'Market', 'Killswitch']);
     expect(rows.filter((row) => row.classList.contains('warn')).map((row) => row.querySelector('dt')!.textContent!.trim()))
       .toEqual(['Scanner', 'Killswitch']);
+    for (const row of rows) {
+      expect(row.querySelector('dd sb-icon.glyph') !== null).toBe(row.classList.contains('warn'));
+    }
     expect(rows[5].querySelector('dd')!.textContent!.trim()).toBe('Active: new alerts paused since 09:31');
   });
 

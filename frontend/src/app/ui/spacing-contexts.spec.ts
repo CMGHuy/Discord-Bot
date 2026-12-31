@@ -17,7 +17,6 @@ type Block = { media: string | null; selector: string; decls: Map<string, string
 /** Every query _tokens.scss writes. An unknown one throws: a new block must be described here first. */
 const MEDIA: Record<string, (c: Context) => boolean> = {
   '(max-width: 639px)': (c) => c.width <= 639,
-  '(max-width: 1023px)': (c) => c.width <= 1023,
   '(pointer: coarse), (max-width: 1023px)': (c) => c.coarse || c.width <= 1023,
   '(min-width: 1024px) and (pointer: fine)': (c) => c.width >= 1024 && !c.coarse,
 };
@@ -101,19 +100,19 @@ const ROW = (y: string, x: string, row: string, pad: string, gap: string, radius
 });
 
 const CASES: Array<[string, Context, Record<string, string>]> = [
-  ['dense, fine pointer, 1440', { width: 1440, coarse: false, comfortable: false }, ROW('6px', '10px', '28px', '16px', '24px', '14px')],
-  ['dense, fine pointer, 1024', { width: 1024, coarse: false, comfortable: false }, ROW('6px', '10px', '28px', '16px', '24px', '14px')],
-  ['comfortable, fine pointer, 1440', { width: 1440, coarse: false, comfortable: true }, ROW('12px', '16px', '44px', '20px', '24px', '14px')],
-  ['touch: coarse pointer at 1440, comfortable chosen', { width: 1440, coarse: true, comfortable: true }, ROW('10px', '10px', '44px', '14px', '20px', '14px')],
-  ['touch: fine pointer at 1023', { width: 1023, coarse: false, comfortable: false }, ROW('10px', '10px', '44px', '14px', '20px', '12px')],
-  ['touch: tablet 820, comfortable chosen', { width: 820, coarse: false, comfortable: true }, ROW('10px', '10px', '44px', '14px', '20px', '12px')],
-  ['phone 639', { width: 639, coarse: true, comfortable: false }, ROW('10px', '10px', '44px', '12px', '16px', '12px')],
-  ['phone 390, comfortable chosen', { width: 390, coarse: true, comfortable: true }, ROW('10px', '10px', '44px', '12px', '16px', '12px')],
+  ['dense, fine pointer, 1440', { width: 1440, coarse: false, comfortable: false }, ROW('6px', '10px', '34px', '14px', '12px', '3px')],
+  ['dense, fine pointer, 1024', { width: 1024, coarse: false, comfortable: false }, ROW('6px', '10px', '34px', '14px', '12px', '3px')],
+  ['comfortable, fine pointer, 1440', { width: 1440, coarse: false, comfortable: true }, ROW('12px', '16px', '44px', '20px', '12px', '3px')],
+  ['touch: coarse pointer at 1440, comfortable chosen', { width: 1440, coarse: true, comfortable: true }, ROW('10px', '10px', '44px', '14px', '12px', '3px')],
+  ['touch: fine pointer at 1023', { width: 1023, coarse: false, comfortable: false }, ROW('10px', '10px', '44px', '14px', '12px', '3px')],
+  ['touch: tablet 820, comfortable chosen', { width: 820, coarse: false, comfortable: true }, ROW('10px', '10px', '44px', '14px', '12px', '3px')],
+  ['phone 639', { width: 639, coarse: true, comfortable: false }, ROW('10px', '10px', '44px', '12px', '12px', '3px')],
+  ['phone 390, comfortable chosen', { width: 390, coarse: true, comfortable: true }, ROW('10px', '10px', '44px', '12px', '12px', '3px')],
 ];
 
 describe('v252 §2.1: spacing and corners per density and pointer context', () => {
   it('reads every block of _tokens.scss (never passes on an empty parse)', () => {
-    expect(BLOCKS.length).toBeGreaterThanOrEqual(7);
+    expect(BLOCKS.length).toBeGreaterThanOrEqual(6);
     expect(BLOCKS.filter((b) => b.media !== null).map((b) => b.media)).toEqual(expect.arrayContaining(Object.keys(MEDIA)));
   });
 
@@ -121,7 +120,7 @@ describe('v252 §2.1: spacing and corners per density and pointer context', () =
     it(`${label}: ${Object.values(expected).join(' / ')}`, () => {
       const tokens = tokensIn(context);
       for (const [name, px] of Object.entries(expected)) expect(value(tokens, name), name).toBe(px);
-      expect(value(tokens, '--panel-inner-radius')).toBe('8px');
+      expect(value(tokens, '--panel-inner-radius')).toBe('3px');
     });
   }
 
@@ -133,9 +132,9 @@ describe('v252 §2.1: spacing and corners per density and pointer context', () =
     }
   });
 
-  it('leaves a dense 28px row 16px for its 13px table text, so a dense table shows as many rows', () => {
+  it('leaves a dense 34px row 22px inside its unchanged 6px cell padding, room for the 13.5px table text (v277 §1.4)', () => {
     const dense = tokensIn(CASES[0][1]);
-    expect(parseFloat(value(dense, '--row-h')) - 2 * parseFloat(value(dense, '--cell-pad-y'))).toBe(16);
+    expect(parseFloat(value(dense, '--row-h')) - 2 * parseFloat(value(dense, '--cell-pad-y'))).toBe(22);
   });
 
   it('keeps comfortable clearly roomier than dense', () => {

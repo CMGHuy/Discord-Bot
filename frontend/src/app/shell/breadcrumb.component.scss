@@ -54,4 +54,9 @@ a:focus-visible {
   li:not(.current) {
     display: none;
   }
+  /* The bar is short here: a long title takes a second line, never a cut. */
+  li.current .crumb {
+    white-space: normal;
+    line-height: 1.25;
+  }
 }

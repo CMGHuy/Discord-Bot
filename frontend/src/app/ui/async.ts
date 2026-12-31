@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { FreshRequestService } from '../api/fresh-request.service';
 import { PageMemoryService } from '../routing/page-memory.service';
 import { EmptyStateComponent } from './empty-state';
+import { Icon } from './icon';
 import { Spinner } from './spinner';
 import { LoadBar } from './load-bar';
 
@@ -106,7 +107,7 @@ export function barWidth(col: number): string {
 @Component({
   selector: 'sb-async',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyStateComponent, LoadBar, Spinner],
+  imports: [EmptyStateComponent, Icon, LoadBar, Spinner],
   host: { '[attr.aria-busy]': 'loading() || showRefreshing() ? "true" : null' },
   template: `
     <!-- One region per sb-async, and therefore one per fetch-backed surface.
@@ -157,7 +158,7 @@ export function barWidth(col: number): string {
       }
       @if (showStale()) {
         <div class="retry-bar" role="alert">
-          <p class="retry-text">Refresh failed. Showing the last data.</p>
+          <p class="retry-text"><sb-icon class="glyph" name="risk" title="" />Refresh failed. Showing the last data.</p>
           <button class="retry" type="button" (click)="onRetry()">Retry</button>
         </div>
       }

@@ -129,3 +129,15 @@ def test_audit_state_is_gitignored():
 def test_pytest_cov_is_a_test_dependency():
     lines = (REPO / "requirements.txt").read_text(encoding="utf-8").splitlines()
     assert any(line.startswith("pytest-cov") for line in lines)
+
+
+def test_every_frontend_keep_entry_names_a_test_that_exists():
+    """v277: an entry for a renamed or removed spec silently excuses nothing."""
+    lines = testaudit.KEEP_FILE.read_text(encoding="utf-8").splitlines()
+    entries = [line.split('" = ')[0][1:].replace('\\"', '"').split("::", 1)
+               for line in lines if line.startswith('"frontend/')]
+    gone = []
+    for path, title in entries:
+        source = (REPO / path).read_text(encoding="utf-8").replace("\\'", "'")
+        gone += [f"{path}: {part}" for part in title.split(" > ") if part.strip("`") not in source]
+    assert entries and gone == []

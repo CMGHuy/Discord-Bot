@@ -8,7 +8,7 @@ import { RegimeChip, regimeChip } from './regime-chip';
 describe('regimeChip', () => {
   it.each([
     ['would_veto', { label: 'would skip', tone: 'bad', text: '× would skip' }],
-    ['caution', { label: 'caution', tone: 'warn', text: '! caution' }],
+    ['caution', { label: 'caution', tone: 'warn', text: 'caution' }],
     ['pullback_watch', { label: 'pullback watch', tone: 'info', text: '↺ pullback watch' }],
     ['aligned', { label: 'aligned', tone: 'neutral', text: 'aligned' }],
   ])('maps %s to its words, colour and text prefix', (action, chip) => {
@@ -49,7 +49,6 @@ describe('sb-regime-chip', () => {
     const chip = el.querySelector('sb-chip .chip') as HTMLElement;
     expect(chip.textContent?.trim()).toBe('× would skip');
     expect(chip.classList).toContain('bad');
-    expect(chip.classList).not.toContain('caps');
   });
 
   it('renders an aligned chip without a prefix', () => {

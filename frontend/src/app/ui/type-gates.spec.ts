@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { allSources, stripComments } from './testing/all-sources';
+import { allSources, allStyleSources, stripComments } from './testing/all-sources';
 import { StyleRule, styleRules } from './testing/style-rules';
 
 /**
@@ -8,10 +10,11 @@ import { StyleRule, styleRules } from './testing/style-rules';
  * (allSources(): every .component.scss and styles.scss, compiled; specs and styles/
  * are out):
  *
- * - tabular: Jost is proportional, so a rule that reads --font-num or
- *   --font-mono, or styles a .num cell, sets
- *   `font-variant-numeric: tabular-nums` (index Decision 4: everywhere, no
- *   exemptions; it changes only digits).
+ * - tabular: a rule that reads --font-num or --font-mono, or styles a .num
+ *   cell, sets `font-variant-numeric: tabular-nums` (index Decision 4:
+ *   everywhere, no exemptions; it changes only digits). SB Desk's digits
+ *   already share one advance (v277), so today it changes nothing; it
+ *   stays so a later face swap cannot misalign a column.
  * - faint: --text-faint is a divider colour (the corrected spec §1), so no
  *   rule's `color` reads it; captions and hints use --text-muted (index
  *   Decision 3). border-color, background and fill stay legal.
@@ -133,3 +136,200 @@ describe('v240 type gates: nothing hides from them', () => {
     });
   }
 });
+
+/**
+ * Spec v277 §1.3: no text token below 12.5px at any text scale. The shell's
+ * Text control steps --text-scale through ZOOM_CHOICES (shell.ts), and every
+ * --text-* size declared anywhere in _tokens.scss (the bare :root, the touch
+ * block, the comfortable density) stays at or above the floor at every step.
+ * Micro, chip and table carry the floor inside the token as max(12.5px, ...);
+ * the others clear it by size. A size in any other shape fails loudly.
+ */
+const TEXT_SCALES = [0.9, 1, 1.1, 1.25] as const;
+const TEXT_FLOOR_PX = 12.5;
+
+/** Every --text-* declaration whose value holds a px size, in any block, comments removed. */
+function textSizeDeclarations(css: string): { name: string; value: string }[] {
+  return [...stripComments(css).matchAll(/(--text-[a-z-]+):\s*([^;]+);/g)]
+    .map(([, name, value]) => ({ name, value: value.trim() }))
+    .filter(({ value }) => /\dpx/.test(value));
+}
+
+/** Pixels at `scale` for `calc(Npx * var(--text-scale))` or a bare `Npx`, either optionally inside `max(Fpx, ...)`. */
+function textPx(value: string, scale: number): number {
+  const floored = value.match(/^max\(\s*(\d+(?:\.\d+)?)px\s*,\s*(.+)\)$/);
+  if (floored) return Math.max(Number(floored[1]), textPx(floored[2].trim(), scale));
+  const scaled = value.match(/^calc\(\s*(\d+(?:\.\d+)?)px\s*\*\s*var\(--text-scale\)\s*\)$/);
+  if (scaled) return Number(scaled[1]) * scale;
+  const fixed = value.match(/^(\d+(?:\.\d+)?)px$/);
+  if (fixed) return Number(fixed[1]);
+  throw new Error(`unreadable text size: ${value}`);
+}
+
+/** `name=px at scale` for every declaration under the floor at any step. */
+const belowFloor = (css: string) =>
+  textSizeDeclarations(css).flatMap(({ name, value }) =>
+    TEXT_SCALES.filter((scale) => textPx(value, scale) < TEXT_FLOOR_PX)
+      .map((scale) => `${name}=${Number(textPx(value, scale).toFixed(2))}px at ${scale}`));
+
+describe('v277 §1.3: the 12.5px text floor', () => {
+  const TOKENS_SCSS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
+  const SHELL_TS = readFileSync(join(process.cwd(), 'src/app/shell/shell.ts'), 'utf8');
+
+  it('steps through the same scales as the shell Text control', () => {
+    const choices = SHELL_TS.match(/const ZOOM_CHOICES = \[([^\]]*)\] as const;/)?.[1] ?? '';
+    expect(choices.split(',').map((step) => Number(step) / 100)).toEqual([...TEXT_SCALES]);
+  });
+
+  it('reads a floored, a scaled and a fixed size, and refuses any other shape', () => {
+    expect(textPx('max(12.5px, calc(13.5px * var(--text-scale)))', 0.9)).toBe(12.5);
+    expect(textPx('max(12.5px, calc(13.5px * var(--text-scale)))', 1.25)).toBeCloseTo(16.875);
+    expect(textPx('calc(14px * var(--text-scale))', 0.9)).toBeCloseTo(12.6);
+    expect(textPx('16px', 0.9)).toBe(16);
+    expect(() => textPx('1rem', 1)).toThrow(/unreadable text size/);
+  });
+
+  it('flags a token that drops under the floor at any step', () => {
+    const css = ':root { --text-x: calc(13px * var(--text-scale)); --text-y: max(12.5px, calc(13px * var(--text-scale))); --text-muted: var(--desk-400); }';
+    expect(belowFloor(css)).toEqual(['--text-x=11.7px at 0.9']);
+  });
+
+  it('finds every size token, the touch and comfortable overrides included', () => {
+    const names = textSizeDeclarations(TOKENS_SCSS).map(({ name }) => name);
+    expect([...new Set(names)].sort()).toEqual([
+      '--text-body', '--text-chip', '--text-control', '--text-hero', '--text-metric',
+      '--text-micro', '--text-subhead', '--text-table', '--text-title',
+    ]);
+    expect(names.filter((name) => name === '--text-control')).toHaveLength(2);
+    expect(names.filter((name) => name === '--text-table')).toHaveLength(2);
+  });
+
+  it('no text token below 12.5px at any text scale', () => {
+    expect(belowFloor(TOKENS_SCSS)).toEqual([]);
+  });
+});
+
+/**
+ * Spec v277 §1.3: normal case everywhere, and weights 400, 500 and 600 only.
+ * Three more rule gates over every source:
+ * - caps: no rule sets text-transform: uppercase (an acronym is typed in capitals);
+ * - tracking: no rule sets a positive letter-spacing (negative heading
+ *   tracking, 0 and `normal` stay legal);
+ * - weight: every font-weight, every --*-weight custom property and every
+ *   `font:` shorthand weight is 400, 500, 600, normal, inherit or a var().
+ * A raw scan adds templates, inline styles and the styles/ partials.
+ * They started (V277-11) with a pending list, the workspace files and
+ * styles.scss that still offended; V277-12 cleaned them and deleted the list.
+ * They now run over every source with no exemptions: fix the rule, never add one back.
+ */
+const UPPERCASE = /text-transform\s*:\s*uppercase/;
+const TRACKING = /letter-spacing\s*:\s*\+?(\d*\.?\d+)(?:em|px|rem)\b/g;
+const WEIGHT_DECL = /(?:^|[\s;{])(?:font-weight|--[\w-]*weight)\s*:\s*([^;]+)/g;
+const SHORTHAND_WEIGHT = /(?:^|[\s;{])font\s*:\s*(\d+)\s/g;
+const WEIGHTS = new Set(['400', '500', '600', 'normal', 'inherit']);
+
+/** Every positive letter-spacing in `text`, as written ('0.08em'). */
+const positiveTracking = (text: string) =>
+  [...text.matchAll(TRACKING)].filter(([, n]) => Number(n) > 0).map(([match]) => match.replace(/^letter-spacing\s*:\s*/, ''));
+
+/** Every weight in `text` outside 400, 500, 600, normal, inherit and a var(). */
+const badWeights = (text: string) => [
+  ...[...text.matchAll(WEIGHT_DECL)].map(([, value]) => value.trim()).filter((value) => !/^var\(--[\w-]+\)$/.test(value)),
+  ...[...text.matchAll(SHORTHAND_WEIGHT)].map(([, value]) => value),
+].filter((value) => !WEIGHTS.has(value));
+
+const V277_GATES: Gate[] = [
+  { id: 'caps', rule: 'sets no text in uppercase', offends: (rule) => UPPERCASE.test(rule.body) },
+  { id: 'tracking', rule: 'sets no positive letter-spacing', offends: (rule) => positiveTracking(rule.body).length > 0 },
+  { id: 'weight', rule: 'sets weights 400, 500 and 600 only', offends: (rule) => badWeights(rule.body).length > 0 },
+];
+
+describe('v277 type gates: the predicates', () => {
+  const [caps, tracking, weight] = V277_GATES;
+  const rules = (css: string) => styleRules('a.css', css);
+
+  it('caps flags uppercase and passes none and lowercase', () => {
+    expect(offenders(caps, rules('.a { text-transform: uppercase; }'))).toEqual(['.a']);
+    expect(offenders(caps, rules('.b { text-transform: none; } .c { text-transform: lowercase; }'))).toEqual([]);
+  });
+
+  it('tracking flags positive em, px and rem, and passes negative, zero, normal and a var()', () => {
+    expect(offenders(tracking, rules('.a { letter-spacing: 0.08em; } .b { letter-spacing: .5px; } .c { letter-spacing: 0.1rem; }')))
+      .toEqual(['.a', '.b', '.c']);
+    const legal = '.d { letter-spacing: -0.02em; } .e { letter-spacing: 0em; } .f { letter-spacing: normal; } .g { letter-spacing: var(--figure-tracking); }';
+    expect(offenders(tracking, rules(legal))).toEqual([]);
+  });
+
+  it('weight flags 650, 700, bold, a heavy weight property and a heavy shorthand', () => {
+    expect(offenders(weight, rules('.a { font-weight: 650; } .b { font-weight: 700; } .c { font-weight: bold; }'))).toEqual(['.a', '.b', '.c']);
+    expect(offenders(weight, rules('.d { --figure-weight: 700; } .e { font: 700 var(--text-chip)/1.5 var(--font-sans); }'))).toEqual(['.d', '.e']);
+  });
+
+  it('weight passes 400, 500, 600, normal, inherit, a var() and a 600 shorthand', () => {
+    const legal = '.a { font-weight: 400; } .b { font-weight: 500; } .c { font-weight: 600; } .d { font-weight: normal; } '
+      + '.e { font-weight: inherit; } .f { font-weight: var(--figure-weight); } .g { --figure-weight: 600; } '
+      + '.h { font: 600 var(--text-chip)/1.5 var(--font-num); } .i { font: inherit; }';
+    expect(offenders(weight, rules(legal))).toEqual([]);
+  });
+});
+
+for (const gate of V277_GATES) {
+  describe(`v277 type gate: ${gate.id}`, () => {
+    for (const { name, rules } of SOURCES) {
+      it(`${name} ${gate.rule}`, () => {
+        expect(offenders(gate, rules)).toEqual([]);
+      });
+    }
+  });
+}
+
+describe('v277 type gates: nothing hides from them', () => {
+  const PARTIALS = allStyleSources().filter(({ name }) => name.startsWith('styles/'));
+  const RAW = [...allSources(), ...PARTIALS];
+
+  for (const { name, source } of RAW) {
+    it(`${name} writes no uppercase and no positive tracking anywhere, templates and partials included`, () => {
+      const code = stripComments(source);
+      expect(code).not.toMatch(UPPERCASE);
+      expect(positiveTracking(code)).toEqual([]);
+    });
+  }
+
+  it('reads the styles/ partials, so the raw scan reaches the token files', () => {
+    expect(PARTIALS.map(({ name }) => name)).toContain('styles/_tokens.scss');
+  });
+});
+
+/**
+ * v277: a font size reads a --text-* token that exists, with no px fallback --
+ * `var(--text-caption, 12px)` named no token and drew 12px, under the floor.
+ */
+const TEXT_REF = /var\(\s*(--text-[a-z-]+)\s*(,[^)]*)?\)/g;
+
+/** Every bad --text-* reference in one rule body's font-size and font declarations. */
+function badFontTokens(body: string, declared: ReadonlySet<string>): string[] {
+  return [...body.matchAll(/(?:^|[\s;{])font(?:-size)?\s*:\s*([^;]+)/g)]
+    .flatMap(([, value]) => [...value.matchAll(TEXT_REF)])
+    .filter(([, name, fallback]) => !declared.has(name) || /\dpx/.test(fallback ?? ''))
+    .map(([reference]) => reference);
+}
+
+describe('v277 §1.3: font sizes name a real token', () => {
+  const tokens = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
+  const declared = new Set(textSizeDeclarations(tokens).map(({ name }) => name));
+
+  it('flags a px fallback and an undefined token, and passes a plain one', () => {
+    const known = new Set(['--text-micro']);
+    expect(badFontTokens('font-size: var(--text-caption, 12px);', known)).toEqual(['var(--text-caption, 12px)']);
+    expect(badFontTokens('font: 500 var(--text-nope) var(--font-sans);', known)).toEqual(['var(--text-nope)']);
+    expect(badFontTokens('font-size: var(--text-micro, 12px)', known)).toEqual(['var(--text-micro, 12px)']);
+    expect(badFontTokens('font-size: var(--text-micro); color: var(--text-muted);', known)).toEqual([]);
+  });
+
+  for (const { name, rules } of SOURCES) {
+    it(`${name} sizes its text from a declared token, with no px fallback`, () => {
+      expect(rules.flatMap((rule) => badFontTokens(rule.body, declared))).toEqual([]);
+    });
+  }
+});
+

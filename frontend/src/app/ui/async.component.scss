@@ -147,7 +147,7 @@
 }
 .refresh-chip.stale {
   position: static; display: flex; width: fit-content; margin-bottom: var(--space-6);
-  background: var(--warn-soft); color: var(--warn);
+  color: var(--text-muted);
 }
 .retry-bar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;

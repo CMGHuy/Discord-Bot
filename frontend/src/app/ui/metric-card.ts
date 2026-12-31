@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import { fixed } from './format';
 import { Hint } from './hint';
+import { Icon } from './icon';
 import { CountUp } from './motion/count-up';
 import { Spinner } from './spinner';
 
@@ -45,7 +46,7 @@ function toneClass(tone: MetricTone, value: number): string {
 @Component({
   selector: 'sb-metric-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountUp, Spinner, Hint],
+  imports: [CountUp, Spinner, Hint, Icon],
   host: {
     '[class.tint-pos]': "cardTint() === 'pos'",
     '[class.tint-neg]': "cardTint() === 'neg'",
@@ -56,7 +57,7 @@ function toneClass(tone: MetricTone, value: number): string {
   template: `
     <div class="card">
       <span class="label-row">
-        <span class="label sb-label">{{ label() }}</span>
+        <span class="label sb-label">@if (cautioned()) {<sb-icon class="glyph" name="risk" title="" />}{{ label() }}</span>
         @if (description(); as about) {
           <sb-hint [text]="about" [label]="'About ' + label()" align="left" />
         }
@@ -124,4 +125,7 @@ export class MetricCard {
     const tint = this.tint();
     return tint !== null ? TINT_CLASS[tint] : toneClass(this.tone(), value);
   });
+
+  /** v277 §1.2: a caution figure names itself with the warning glyph, never colour alone. */
+  protected readonly cautioned = computed(() => this.valueClass().split(' ').includes('warn'));
 }

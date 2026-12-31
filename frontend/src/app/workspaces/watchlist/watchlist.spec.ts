@@ -94,7 +94,7 @@ describe('fallback price badge (v194 A3)', () => {
   it('explains a yfinance fallback price in a hint beside the badge', () => {
     const r = firstRow({ price_source: 'yfinance-fallback' });
     const badge = r.querySelector('.source-badge')!;
-    expect(badge.textContent!.trim()).toBe('fallback');
+    expect(badge.textContent!.trim()).toBe('Fallback');
     expect(badge.hasAttribute('title')).toBe(false);
     expect(badge.nextElementSibling!.querySelector('[role="tooltip"]')!.textContent!.trim()).toBe(WATCHLIST_FALLBACK_HINT);
   });
@@ -102,7 +102,7 @@ describe('fallback price badge (v194 A3)', () => {
   it('shows the same badge for an old IEX print, with its own hint (v223)', () => {
     const r = firstRow({ price_source: 'yfinance-old-print' });
     const badge = r.querySelector('.source-badge')!;
-    expect(badge.textContent!.trim()).toBe('fallback');
+    expect(badge.textContent!.trim()).toBe('Fallback');
     expect(badge.nextElementSibling!.querySelector('[role="tooltip"]')!.textContent!.trim())
       .toBe(WATCHLIST_OLD_PRINT_HINT);
   });
@@ -633,7 +633,7 @@ describe('Watchlist priorities', () => {
 describe('Watchlist price source', () => {
   it('flags a yfinance-fallback price', () => {
     const row = firstRow({ price: 171.5, price_source: 'yfinance-fallback' });
-    expect(row.querySelector('.source-badge')?.textContent).toContain('fallback');
+    expect(row.querySelector('.source-badge')?.textContent).toContain('Fallback');
   });
 
   it('keeps an Alpaca price quiet', () => {

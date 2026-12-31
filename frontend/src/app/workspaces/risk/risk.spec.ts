@@ -388,6 +388,12 @@ describe('Risk gauge, budget and correlation matrix', () => {
     expect(el.querySelector('.heat-note')!.textContent).toContain('52% of the risk budget is used');
   });
 
+  it.each([[52, false], [98, true]])('heat at %i percent of the cap: heat-note warning glyph %s', async (utilisation, shown) => {
+    const el = (await render({ heat: { open_pct: 3.1, cap_pct: 6, utilisation_pct: utilisation } }))
+      .nativeElement as HTMLElement;
+    expect(el.querySelector('.heat-note sb-icon.glyph') !== null).toBe(shown);
+  });
+
   it('shows a utilisation past the cap truthfully', async () => {
     const el = (await render({ heat: { open_pct: 7.8, cap_pct: 6, utilisation_pct: 130 } }))
       .nativeElement as HTMLElement;
@@ -442,6 +448,7 @@ describe('Risk gauge, budget and correlation matrix', () => {
       .nativeElement as HTMLElement;
     expect(el.querySelector('.risk-budget .remaining')!.textContent).toContain('0');
     expect(el.querySelector('.risk-budget')!.textContent).toContain('over');
+    expect(el.querySelector('.budget-note.warn sb-icon.glyph')).not.toBeNull();
   });
 
   it('renders the correlation matrix with the clusters outlined on it', async () => {
@@ -1051,6 +1058,11 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     expect(el.textContent).not.toContain('unavailable from this server');
   });
 
+  it.each([[true], [false]])('brake engaged %s: the brake state has a warning glyph to match', async (on) => {
+    const el = (await renderPage({ ext_brake: { ...BRAKE_ON, on } } as Partial<RiskData>)).nativeElement as HTMLElement;
+    expect(resting(el).querySelector('[data-testid="ext-brake-state"] sb-icon.glyph') !== null).toBe(on);
+  });
+
   it('reads an older server as unavailable, never as clear (v267)', async () => {
     const el = (await renderPage()).nativeElement as HTMLElement;
     expect(resting(el).querySelector('[data-testid="issue-heat"]')?.textContent).toContain('—');
@@ -1145,7 +1157,7 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     TestBed.inject(RiskStore).load();
     backend.expectOne('/api/v1/risk').flush(DOWN, UNAVAILABLE);
     fixture.detectChanges();
-    expect(headerActions(fixture.nativeElement).querySelector('.stale[role="status"]')!.textContent)
+    expect(headerActions(fixture.nativeElement).querySelector('.refetch-failed[role="status"]')!.textContent)
       .toContain('may be stale');
   });
 

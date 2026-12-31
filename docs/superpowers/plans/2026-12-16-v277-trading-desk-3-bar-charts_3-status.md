@@ -255,7 +255,7 @@ Expected: at least `frontend/src/app/shell/live/live-state.ts` (v278 gate A4).
 
 ```bash
 git add frontend/src/app/shell/live/live-state.ts frontend/src/app/shell/live/live-state.spec.ts
-git commit -m "feat(v277): ranked status entries, ranks 1-3, 6, 7 and the stream split (V277-59)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): ranked status entries, ranks 1-3, 6, 7 and the stream split (V277-59)"
 ```
 
 ### Task V277-59b: Ranks 4, 5, 8, 9, the phase words and the summary
@@ -585,7 +585,7 @@ Expected: no output.
 
 ```bash
 git add frontend/src/app/ui/attention/phase-words.ts frontend/src/app/ui/attention/phase-words.spec.ts frontend/src/app/shell/live/live-state.ts frontend/src/app/shell/live/live-state.spec.ts
-git commit -m "feat(v277): status ranks 4, 5, 8, 9, phase words and the status summary (V277-59b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): status ranks 4, 5, 8, 9, phase words and the status summary (V277-59b)"
 ```
 
 # Phase 30: the status menu
@@ -939,7 +939,7 @@ Expected: PASS, 0 failed. `warn-readers.spec.ts` stays green because the menu re
 
 ```bash
 git add frontend/src/app/shell/status/status-menu.ts frontend/src/app/shell/status/status-menu.component.scss frontend/src/app/shell/status/status-menu.spec.ts frontend/src/app/shell/tape/tape.ts
-git commit -m "feat(v277): sb-status-menu states, trend and indices (V277-60)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): sb-status-menu states, trend and indices (V277-60)"
 ```
 
 ### Task V277-60c: Status menu rows: last scan, risk, orders waiting, killswitch, voice, Open activity
@@ -1155,5 +1155,5 @@ Expected: PASS, 0 failed.
 
 ```bash
 git add frontend/src/app/shell/status/status-menu.ts frontend/src/app/shell/status/status-menu.component.scss frontend/src/app/shell/status/status-menu.spec.ts
-git commit -m "feat(v277): status menu rows, voice and Open activity (V277-60c)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v277): status menu rows, voice and Open activity (V277-60c)"
 ```

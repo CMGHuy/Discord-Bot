@@ -38,6 +38,7 @@ describe('LiveEdgeTab', () => {
     expect(button.querySelector('.heat')!.textContent!.trim()).toBe(HEAT);
     expect(button.querySelector('.count')!.textContent!.trim()).toBe('3');
     expect(button.classList).not.toContain('warn');
+    expect(button.querySelector('sb-icon.glyph')).toBeNull();
     expect(button.classList).toContain('sb-hit');
     expect(button.getAttribute('aria-label')).toBe(`Open the live dock. ${HEAT}. 3 awaiting order`);
   });
@@ -45,6 +46,8 @@ describe('LiveEdgeTab', () => {
   it.each(ALL)('takes the warning tone and names it for %s', (warning) => {
     const { button } = mount([warning]);
     expect(button.classList).toContain('warn');
+    expect(button.querySelector('sb-icon.glyph')).not.toBeNull();
+    expect(button.querySelector('.dot')).toBeNull();
     expect(button.getAttribute('aria-label')).toContain(`Warning: ${warningLabel(warning)}`);
   });
 

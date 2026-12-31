@@ -108,7 +108,7 @@ def test_parse_root_skips_the_navy_selector():
 
 
 def test_navy_block_is_invisible_to_the_discord_fixture(tmp_path):
-    """Spec v225: the Discord PNGs stay Graphite. Two in-memory runs over the
+    """Spec v225, v277: the Discord PNGs draw the bare :root (Trading desk). Two in-memory runs over the
     real _palette.scss + _tokens.scss, with and without the Navy block, must give
     the same tokens -- never compared against the committed file, so a
     regenerated fixture cannot hide a resolver that learned the theme."""
@@ -123,5 +123,5 @@ def test_navy_block_is_invisible_to_the_discord_fixture(tmp_path):
 
     navy = dt.resolve_tokens((palette, with_navy))
     assert navy == dt.resolve_tokens((palette, without_navy))
-    assert navy["bg"] == navy["graphite-950"]
-    assert navy["text"] == navy["grey-100"]
+    assert navy["bg"] == navy["desk-950"]
+    assert navy["text"] == navy["desk-100"]

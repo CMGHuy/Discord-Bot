@@ -4,6 +4,7 @@ import { RthCfArm, RthCfDecisive, RthCfGroup, RthCfPayload, RthCfSession } from 
 import { AnalyticsStore } from '../../../stores/analytics.store';
 import { EmptyStateComponent } from '../../../ui/empty-state';
 import { ABSENT, money, num, rMultiple, share } from '../../../ui/format';
+import { Icon } from '../../../ui/icon';
 import { Panel } from '../../../ui/layout';
 import { PanelError } from '../../../ui/panel-error';
 import { PanelHeader } from '../../../ui/panel-header';
@@ -68,7 +69,7 @@ export function footerLine(p: RthCfPayload): string {
 @Component({
   selector: 'sb-rth-cf-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, PanelHeader, PanelError, EmptyStateComponent],
+  imports: [Panel, PanelHeader, PanelError, EmptyStateComponent, Icon],
   template: `
     @if (store.rthCfError(); as error) {
       <sb-panel-error [message]="error" (retry)="store.reload('rthCf')" />
@@ -76,7 +77,7 @@ export function footerLine(p: RthCfPayload): string {
       @if (p.summary.n === 0) {
         <sb-empty-state title="No counterfactual has closed yet" reason="no-data-yet" [hint]="emptyHint()" />
       } @else {
-        <p class="verdict" data-testid="rth-cf-verdict" [class.off]="p.decisive.verdict === 'off'">{{ verdict() }}</p>
+        <p class="verdict" data-testid="rth-cf-verdict" [class.off]="p.decisive.verdict === 'off'">@if (p.decisive.verdict === 'off') {<sb-icon class="glyph" name="risk" title="" />}{{ verdict() }}</p>
         <div class="panels">
           @for (t of compareTables(); track t.key) {
             <sb-panel [attr.data-table]="t.key"><sb-panel-header [titleTip]="true" [title]="t.title" [n]="t.n" [hint]="t.hint" />

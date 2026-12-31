@@ -952,3 +952,10 @@ describe('OverviewTab daily R (v255 §2.3)', () => {
     expect(dayDialog(el).open).toBe(true);
   });
 });
+
+describe('OverviewTab equity bar (v277)', () => {
+  it('never shrinks the fullscreen toolbar out of its panel', () => {
+    const css = componentCss('app/workspaces/analytics/tabs/overview.ts');
+    expect(ruleBody(css, '.equity-bar sb-chart-toolbar')).toBe('flex: none;');
+  });
+});

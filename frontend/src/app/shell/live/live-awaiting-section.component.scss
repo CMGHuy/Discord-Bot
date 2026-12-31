@@ -7,8 +7,6 @@
   color: var(--text-muted);
   font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 p {
   margin: 0 0 var(--space-4);
@@ -29,6 +27,7 @@ p {
 .as-of {
   color: var(--text-muted);
 }
+/* v277 §1.2: a fresh "As of" is muted; a stale list takes the glyph, the word and the warning colour. */
 .as-of.warn {
   color: var(--warn);
 }

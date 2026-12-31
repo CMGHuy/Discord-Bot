@@ -5,6 +5,7 @@ import { ConnectionState } from '../../stores/connection.store';
 import { ABSENT, timeInZone } from '../../ui/format';
 import { scanAge } from '../freshness-chip';
 import { liveTime, scanStale } from './live-state';
+import { Icon } from '../../ui/icon';
 
 export interface BotRow { key: string; label: string; value: string; warn: boolean; }
 
@@ -74,6 +75,7 @@ let nextId = 0;
 @Component({
   selector: 'sb-live-bot',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon],
   template: `
     <section class="live-section" [attr.aria-labelledby]="headingId">
       <h2 class="title" [id]="headingId">Bot</h2>
@@ -81,7 +83,7 @@ let nextId = 0;
         @for (row of rows(); track row.key) {
           <div class="row" [class.warn]="row.warn">
             <dt>{{ row.label }}</dt>
-            <dd>{{ row.value }}</dd>
+            <dd>@if (row.warn) {<sb-icon class="glyph" name="risk" title="" />}{{ row.value }}</dd>
           </div>
         }
       </dl>

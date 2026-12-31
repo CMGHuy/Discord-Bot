@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-22 20:42:09 UTC",
+  "generated_at": "2026-12-23 18:09:05 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.63.0",
-    "bot": "2.26.1"
+    "ui": "1.64.0",
+    "bot": "2.26.2"
   },
   "releases": [
     {
@@ -3475,6 +3475,20 @@
         "bot": "2.26.1"
       },
       "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "last_seen": "2026-12-23",
+      "commit": "fe89990f",
+      "subject": "release(ui,bot): 1.64.0 / 2.26.2 -- Trading desk release 1: new colour, type and shape for the admin UI; chart PNGs match",
+      "versions": {
+        "ui": "1.64.0",
+        "bot": "2.26.2"
+      },
+      "changed": [
+        "ui",
         "bot"
       ]
     }

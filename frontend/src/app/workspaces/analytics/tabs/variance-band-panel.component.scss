@@ -45,7 +45,7 @@ p {
 }
 [data-zone='rough'] .key,
 .seg[data-zone='rough'] {
-  background: var(--warn);
+  background: var(--text-muted);
 }
 [data-zone='outside'] .key,
 .seg[data-zone='outside'] {
@@ -107,7 +107,7 @@ p {
   font-variant-numeric: tabular-nums;
 }
 .caveat {
-  color: var(--warn);
+  color: var(--text-muted);
 }
 .insufficient {
   color: var(--text-secondary);

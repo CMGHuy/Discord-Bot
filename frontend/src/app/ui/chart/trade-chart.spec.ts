@@ -48,8 +48,8 @@ describe('TradeChart', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        // Start in Black: Navy is the default since v240, and these specs flip to Navy.
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+        // Start in Trading desk, the default since v277; these specs flip to Navy.
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } },
       ],
     });
     prefs = TestBed.inject(ChartPrefs);
@@ -85,7 +85,7 @@ describe('TradeChart', () => {
 });
 
 describe('TradeChart follows the theme (v225)', () => {
-  // jsdom resolves token() against the flat Graphite fixture (test-setup.ts),
+  // jsdom resolves token() against the flat Trading desk fixture (test-setup.ts),
   // so the Navy ground is layered here the way _tokens.scss layers it.
   const NAVY_CSS = ':root[data-theme="navy"]{--surface:#0c1424;--text:#e6ecf5;--text-muted:#9fb0c8;--text-faint:#5f6f8a}';
   let style: HTMLStyleElement;
@@ -94,8 +94,8 @@ describe('TradeChart follows the theme (v225)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        // Start in Black: Navy is the default since v240, and these specs flip to Navy.
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+        // Start in Trading desk, the default since v277; these specs flip to Navy.
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } },
       ],
     });
     style = document.createElement('style');
@@ -116,7 +116,7 @@ describe('TradeChart follows the theme (v225)', () => {
     return fixture;
   }
 
-  async function flip(fixture: Awaited<ReturnType<typeof mounted>>, theme: 'graphite' | 'navy') {
+  async function flip(fixture: Awaited<ReturnType<typeof mounted>>, theme: 'desk' | 'navy') {
     TestBed.inject(ThemeService).set(theme);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -150,14 +150,14 @@ describe('TradeChart follows the theme (v225)', () => {
     expect(fit).not.toHaveBeenCalled();
   });
 
-  it('returns to the Graphite ground when flipped back', async () => {
+  it('returns to the Trading desk ground when flipped back', async () => {
     const fixture = await mounted();
-    const graphiteSurface = chartPalette().surface;
+    const deskSurface = chartPalette().surface;
     await flip(fixture, 'navy');
     const applied = vi.spyOn(fixture.componentInstance['chart']!, 'applyOptions');
-    await flip(fixture, 'graphite');
-    expect(graphiteSurface).not.toBe('#0c1424');
-    expect(applied.mock.calls.at(-1)![0]).toMatchObject({ layout: { background: { color: graphiteSurface } } });
+    await flip(fixture, 'desk');
+    expect(deskSurface).not.toBe('#0c1424');
+    expect(applied.mock.calls.at(-1)![0]).toMatchObject({ layout: { background: { color: deskSurface } } });
   });
 
   it('restyles nothing after the chart is destroyed', async () => {
@@ -196,7 +196,7 @@ describe('TradeChart speaks R (v255 §1)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } },
         { provide: ViewportService, useValue: viewportStub(viewport, { finePointer }) },
         { provide: CHART_PREFS_STORE, useValue: new Map<string, string>() },
       ],
@@ -483,7 +483,7 @@ describe('TradeChart live price pill (v255 §4)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } },
         { provide: ViewportService, useValue: viewportStub(viewport, { finePointer: viewport !== 'xs' }) },
         { provide: CHART_PREFS_STORE, useValue: new Map<string, string>() },
         { provide: LiveValuesStore, useFactory: made },
@@ -611,7 +611,7 @@ describe('TradeChart canvas draw-in (v255 §4)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(), provideMotion(animate),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } },
       ],
     });
   }

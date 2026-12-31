@@ -140,10 +140,10 @@ describe('sb-live-pill', () => {
     expect(el.className).not.toContain('flash');
   });
 
-  it('never takes a pointer, is opaque, and paints stale in the warn colour', () => {
+  it('never takes a pointer, is opaque, and leaves stale in the muted chip colour (v277: an age)', () => {
     const css = componentCss('app/ui/chart/live-pill.ts');
     expect(css).toContain('pointer-events: none;');
     expect(css).toContain('background: var(--surface-raised);');
-    expect(css).toMatch(/data-state=["']?stale["']?[^{]*\{[^}]*var\(--warn\)/);
+    expect(css).not.toMatch(/--warn/);
   });
 });

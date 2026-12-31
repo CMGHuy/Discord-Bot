@@ -279,7 +279,7 @@ describe('CalendarDayPage', () => {
   it('breaks the day down by strategy first, P&L and R before win%, and switches tab', async () => {
     const fixture = await open('2026-08-05');
     const heads = [...el(fixture).querySelectorAll('.breakdown thead th')].map((th) => th.textContent?.trim());
-    expect(heads).toEqual(['Strategy', 'n', 'P&L', 'R', 'Win %', '']);
+    expect(heads).toEqual(['Strategy', 'N', 'P&L', 'R', 'Win %', '']);
     expect(el(fixture).querySelector('.breakdown thead th.r-head')?.hasAttribute('title')).toBe(false);
     const drove = [...el(fixture).querySelectorAll('sb-panel')].find((p) => p.querySelector('h2')?.textContent?.trim() === 'What drove it')!;
     expect(drove.querySelector('header sb-hint [role="tooltip"]')?.textContent?.trim()).toBe(R_TOOLTIP);

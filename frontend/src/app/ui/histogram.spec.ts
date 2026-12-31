@@ -233,3 +233,13 @@ describe('histogram marker layer row (V257)', () => {
     expect(css).not.toMatch(/\.counted\s+\.wrap\s*>\s*ul/);
   });
 });
+
+describe('Histogram label column (v277)', () => {
+  it('fits a nine-character mono label: six text steps wide, in the list and the line layer', () => {
+    const css = componentCss('app/ui/histogram.ts');
+    expect(css).toMatch(/--hist-label:\s*calc\(6 \* var\(--text-micro\)\)/);
+    for (const selector of ['.wrap', 'li']) {
+      expect(ruleBody(css, selector)).toContain('grid-template-columns: var(--hist-label) 1fr 2.5rem;');
+    }
+  });
+});

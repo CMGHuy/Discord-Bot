@@ -27,7 +27,7 @@ export const GAP_FRAGILE_HINT = 'The stop sits inside 90th-percentile gap noise:
           <dd class="gap-risk">
             <span class="num">{{ fmtShare(gapP90Pct(), 2) }}</span>
             @if (gapFragile() === true) {
-              <sb-chip label="fragile" tone="warn" [caps]="false" /><sb-hint [text]="fragileHint" label="About fragile stops" align="left" />
+              <sb-chip label="fragile" tone="warn" /><sb-hint [text]="fragileHint" label="About fragile stops" align="left" />
             }
           </dd>
         </div>

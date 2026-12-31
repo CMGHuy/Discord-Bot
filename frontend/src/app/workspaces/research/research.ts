@@ -43,7 +43,7 @@ export const VERDICT_TONE: Record<string, ChipTone> = {
   OPEN: 'info',
   UNMEASURABLE: 'muted',
   WITHDRAWN: 'muted',
-  'SCREEN-UNDERPOWERED': 'warn',
+  'SCREEN-UNDERPOWERED': 'muted',
   // v173 override fidelity: how the overrides came out against the engine.
   SAVED: 'good',
   COST: 'bad',

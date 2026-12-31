@@ -10,7 +10,7 @@ describe('Figure (v80 D4)', () => { beforeEach(() => TestBed.configureTestingMod
     expect(value(figure(-0.004)).textContent?.trim()).toBe('0.00');
   });
   it('colours P&L by sign but not zero/plain', () => { expect(value(figure(.21, 'pnl')).classList).toContain('pos'); expect(value(figure(-.4, 'pnl')).classList).toContain('neg'); expect(value(figure(0, 'pnl')).className).not.toMatch(/pos|neg/); expect(value(figure(-3)).className).not.toMatch(/pos|neg/); });
-  it('uses caution and absent states', () => { expect(value(figure(82, 'caution')).classList).toContain('warn'); expect(value(figure(null, 'pnl', { unit: '%' })).textContent!.trim()).toBe('—'); });
+  it('uses caution and absent states', () => { expect(value(figure(82, 'caution')).classList).toContain('warn'); expect(figure(82, 'caution').querySelector('.sb-label sb-icon.glyph')).not.toBeNull(); expect(figure(82, 'pnl').querySelector('sb-icon')).toBeNull(); expect(value(figure(null, 'pnl', { unit: '%' })).textContent!.trim()).toBe('—'); });
   it('shows optional subline', () => { expect(figure(1, 'plain', { sub: 'n = 184' }).querySelector('.sub')!.textContent!.trim()).toBe('n = 184'); }); });
 describe('FigureStrip (v80 D4)', () => { beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] })); it('sets up to four columns', () => { const f = TestBed.createComponent(StripHost); f.detectChanges(); const strip = (f.nativeElement as HTMLElement).querySelector('sb-figure-strip') as HTMLElement; expect(strip.style.getPropertyValue('--figure-columns')).toBe('3'); f.componentInstance.figures.set([1,2,3,4,5]); f.detectChanges(); expect(strip.style.getPropertyValue('--figure-columns')).toBe('4'); }); });
 

@@ -10,11 +10,6 @@
   font-weight: 500;
   white-space: nowrap;
 }
-/* The .sb-label spacing, for the same reason: capitals need air. */
-.caps {
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
 .neutral {
   color: var(--text-secondary);
 }

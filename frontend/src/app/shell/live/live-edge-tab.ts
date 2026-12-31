@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { LiveWarning, warningLabel } from './live-state';
+import { Icon } from '../../ui/icon';
 
 /** The collapsed dock's and the strip's accessible label: every warning named. */
 export function liveSummaryLabel(warnings: readonly LiveWarning[], heatText: string, awaitingCount: number | null): string {
@@ -20,9 +21,10 @@ export function liveSummaryLabel(warnings: readonly LiveWarning[], heatText: str
 @Component({
   selector: 'sb-live-edge-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icon],
   template: `
     <button type="button" class="edge-tab sb-hit" [class.warn]="warn()" [attr.aria-label]="label()" (click)="expand.emit()">
-      <span class="dot" aria-hidden="true"></span>
+      @if (warn()) { <sb-icon class="glyph" name="risk" title="" /> } @else { <span class="dot" aria-hidden="true"></span> }
       <span class="word" aria-hidden="true">Live</span>
       <span class="heat" aria-hidden="true">{{ heatText() }}</span>
       @if (awaitingCount() !== null) { <span class="count" aria-hidden="true">{{ awaitingCount() }}</span> }

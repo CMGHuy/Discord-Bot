@@ -104,13 +104,13 @@ class LegendRenderer implements IPrimitivePaneRenderer {
     const palette = this.palette();
 
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-      // `--text-table` (13px): the same size the tables around this chart
+      // `--text-table` (13.5px): the same size the tables around this chart
       // use for body text, so the legend reads as part of this app's type
       // scale rather than importing TradingView's own. v54 D5: was
       // `parseFloat(token(...))`, which is always NaN -> the 11px fallback --
       // `getComputedStyle().getPropertyValue()` never resolves a custom
       // property's own `calc()`, so this had silently ignored --text-scale
-      // (and rendered a stale 11px, not this token's actual 13px) since the
+      // (and rendered a stale 11px, not this token's actual size) since the
       // "+2px across the scale" bump. `tokenPx()` resolves it for real.
       const fontSize = tokenPx('--text-table', 13);
       const family = token('--font-sans') || 'sans-serif';

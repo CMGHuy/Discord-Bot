@@ -11,6 +11,8 @@ dl {
 dl > div {
   display: flex;
   justify-content: space-between;
+  /* The fragile chip and its hint make a value's line taller than its label's. */
+  align-items: baseline;
   gap: var(--space-10);
   min-width: 0;
 }

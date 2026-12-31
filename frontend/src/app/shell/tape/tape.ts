@@ -100,7 +100,7 @@ export const TAPE_PROXY_HINT = "Yahoo had no value; an ETF tracking this index s
     <div class="lane" role="region" aria-label="Market tape"
          [attr.title]="asOfTime() === ABSENT ? null : 'Tape data as of ' + asOfTime()">
       <div class="cap-row">
-        <div class="cap">mkt</div>
+        <div class="cap">Mkt</div>
         @if (hasProxy()) {
           <sb-hint [text]="proxyHint" label="About proxy figures" align="left" />
         }
@@ -145,7 +145,7 @@ export const TAPE_PROXY_HINT = "Yahoo had no value; an ETF tracking this index s
     @if (shock(); as s) {
       <div class="shock-badge" role="status" [attr.data-label]="s.label"
            [attr.title]="shockTitle()" [attr.aria-label]="shockTitle()">
-        <span class="shock-cap">state</span>
+        <span class="shock-cap">State</span>
         <span class="shock-label">{{ s.label }}</span>
         @if (s.vix_missing) {
           <span class="shock-vix">VIX missing</span>

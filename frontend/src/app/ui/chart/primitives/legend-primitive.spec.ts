@@ -46,11 +46,11 @@ function draw(legend: LegendPrimitive) {
 }
 
 describe('LegendPrimitive.setPalette (v225)', () => {
-  const GRAPHITE = { text: '#e6e8eb', textMuted: '#9aa4b2', tooltipSurface: '#1f242b', tooltipBorder: '#2d333b' } as never;
+  const DARK = { text: '#e6e8eb', textMuted: '#9aa4b2', tooltipSurface: '#1f242b', tooltipBorder: '#2d333b' } as never;
   const NAVY = { text: '#e6ecf5', textMuted: '#9fb0c8', tooltipSurface: '#172440', tooltipBorder: '#233453' } as never;
 
   it('draws the box and the lines in the palette it was last given', () => {
-    const legend = new LegendPrimitive(GRAPHITE, ['AAPL · 2w', 'EMA20']);
+    const legend = new LegendPrimitive(DARK, ['AAPL · 2w', 'EMA20']);
     expect(draw(legend).fills).toEqual(['#1f242b', '#e6e8eb', '#9aa4b2']);
     legend.setPalette(NAVY);
     const { fills, strokes } = draw(legend);
@@ -59,11 +59,11 @@ describe('LegendPrimitive.setPalette (v225)', () => {
   });
 
   it('asks the chart for a redraw when the palette changes, and is quiet before it is attached', () => {
-    const legend = new LegendPrimitive(GRAPHITE, ['AAPL']);
+    const legend = new LegendPrimitive(DARK, ['AAPL']);
     expect(() => legend.setPalette(NAVY)).not.toThrow();
     const requestUpdate = vi.fn();
     legend.attached({ requestUpdate } as never);
-    legend.setPalette(GRAPHITE);
+    legend.setPalette(DARK);
     expect(requestUpdate).toHaveBeenCalledTimes(1);
   });
 });

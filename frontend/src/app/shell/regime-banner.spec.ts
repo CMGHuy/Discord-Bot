@@ -63,6 +63,7 @@ describe('sb-regime-banner', () => {
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(button.getAttribute('aria-label')).toBe(READING.accessibleName);
     expect(button.querySelector('.lead')?.textContent?.trim()).toBe('Trend: Correction · Stress');
+    expect(button.querySelector('.lead sb-icon.glyph')).not.toBeNull();
     expect(button.querySelector('.since')?.textContent?.trim()).toBe('since 6 sessions');
     expect(button.querySelector('.numbers')?.textContent?.trim()).toBe(NUMBERS);
     expect(button.querySelector('sb-chip')).toBeNull();

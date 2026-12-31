@@ -17,6 +17,7 @@ import { AttentionService } from '../../ui/attention/attention.service';
 import { markOpened } from '../../ui/attention/row-cue';
 import { QualityChip } from '../../ui/chip';
 import { dateTime, quantity, text } from '../../ui/format';
+import { Icon } from '../../ui/icon';
 import { Page } from '../../ui/page';
 import { StatusIndicator } from '../../ui/status-indicator';
 import { tradeCrumb } from '../trades/trade-detail';
@@ -126,6 +127,7 @@ export function shortOrderNotes(
     SizingPanel,
     OutcomePath,
     PlanChart,
+    Icon,
   ],
   template: `
     <!-- v195 Phase 4: the route title is the page's one h1; the
@@ -219,7 +221,7 @@ export function shortOrderNotes(
                       <p class="size">{{ notes.size }}</p>
                     }
                     @if (notes.gapLine) {
-                      <p class="gap" [class.cut]="notes.cut">{{ notes.gapLine }}</p>
+                      <p class="gap" [class.cut]="notes.cut">@if (notes.cut) {<sb-icon class="glyph" name="risk" title="" />}{{ notes.gapLine }}</p>
                     }
                     @if (notes.lines.length) {
                       <ul class="risk-notice">

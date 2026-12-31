@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { AsyncEmptyReason } from './async';
 import { EmptyStateComponent } from './empty-state';
-import { componentCss, ruleBody } from './testing/component-css';
+import { componentCss } from './testing/component-css';
 
 const SOURCE_CSS = componentCss('app/ui/empty-state.ts');
 function render(title: string, hint?: string, reason?: AsyncEmptyReason): HTMLElement {
@@ -21,5 +21,5 @@ describe('EmptyStateComponent (v80 D4)', () => {
   it('shows no reason until specified', () => expect(render('No trades').querySelector('.reason')).toBeNull());
   /* v195 Phase 2: the one empty style sits flat in the panel body; the panel is the frame. */
   it('sits flat in the panel body: no box, border or fill of its own', () => { const empty = SOURCE_CSS.match(/\.empty \{[^}]*\}/)![0]; expect(empty).not.toMatch(/border|background/); expect(empty).toContain('padding: var(--space-20) var(--panel-pad)'); });
-  it('repeats missing data in the caution colour and leaves a measured zero muted', () => { expect(render('No trades', undefined, 'no-data-yet').querySelector('.reason')!.classList).toContain('awaiting'); expect(render('No trades', undefined, 'measured-zero').querySelector('.reason')!.classList).not.toContain('awaiting'); expect(ruleBody(SOURCE_CSS, '.reason.awaiting')).toBe('color: var(--warn);'); });
+  it('marks missing data as awaiting and leaves both reasons muted (v277)', () => { expect(render('No trades', undefined, 'no-data-yet').querySelector('.reason')!.classList).toContain('awaiting'); expect(render('No trades', undefined, 'measured-zero').querySelector('.reason')!.classList).not.toContain('awaiting'); expect(SOURCE_CSS).not.toMatch(/--warn/); });
 });

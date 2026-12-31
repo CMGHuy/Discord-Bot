@@ -7,6 +7,7 @@ import { LiveAwaiting, LiveEvent } from '../../api/models';
 import { LiveStore } from '../../stores/live.store';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
 import { LiveAwaitingSection, alertCue, alertedPlanIds, awaitingView, expiryDay } from './live-awaiting-section';
+import { componentCss } from '../../ui/testing/component-css';
 
 const NOW = new Date('2026-10-29T13:00:00Z');              // 14:00 Berlin
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -88,8 +89,18 @@ describe('LiveAwaitingSection', () => {
     expect(el.querySelector('.as-of')).toBeNull();
   });
 
-  it('tones a stale as-of line', () => {
-    expect(mount(awaiting({ as_of: ago(30) })).querySelector('.as-of')!.classList).toContain('warn');
+  it('v277: gives a stale list the warning glyph and words', () => {
+    const line = mount(awaiting({ as_of: ago(30) })).querySelector('.as-of')!;
+    expect(line.classList).toContain('warn');
+    expect(text(line)).toMatch(/^Stale · As of /);
+    expect(line.querySelector('sb-icon.glyph')).not.toBeNull();
+    expect(componentCss('app/shell/live/live-awaiting-section.ts')).toMatch(/\.as-of\.warn \{\s*color: var\(--warn\);/);
+  });
+
+  it('v277: leaves a fresh "As of" plain', () => {
+    const line = mount(awaiting()).querySelector('.as-of')!;
+    expect(text(line)).toMatch(/^As of /);
+    expect(line.querySelector('sb-icon')).toBeNull();
   });
 });
 

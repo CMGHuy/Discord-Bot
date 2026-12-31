@@ -20,6 +20,7 @@ import { DataTable } from '../../../ui/data-table/data-table';
 import { ColumnDef } from '../../../ui/data-table/data-table.types';
 import { Select } from '../../../ui/form-controls';
 import { ABSENT, dateTime } from '../../../ui/format';
+import { Icon } from '../../../ui/icon';
 import { ControlRow, Panel } from '../../../ui/layout';
 import { PaginationComponent } from '../../../ui/pagination';
 import { PanelHeader } from '../../../ui/panel-header';
@@ -48,7 +49,7 @@ interface ProposalView extends ProposalRow {
 @Component({
   selector: 'sb-tuning-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, PanelHeader, ControlRow, Select, Button, Chip, DataTable, PaginationComponent, ConfirmDialog],
+  imports: [Panel, PanelHeader, ControlRow, Select, Button, Chip, DataTable, PaginationComponent, ConfirmDialog, Icon],
   template: `
     <sb-panel>
       <sb-panel-header title="Run a TRAIN grid" />
@@ -95,7 +96,7 @@ interface ProposalView extends ProposalRow {
           </button>
         </sb-control-row>
         @if (store.launchError(); as message) {
-          <p class="alert" role="alert">{{ message }}</p>
+          <p class="alert" role="alert"><sb-icon class="glyph" name="risk" title="" />{{ message }}</p>
         }
       }
     </sb-panel>
@@ -126,7 +127,7 @@ interface ProposalView extends ProposalRow {
           <p class="section-help" role="status">{{ message }}</p>
         }
         @if (store.proposeError(); as message) {
-          <p class="alert" role="alert">{{ message }}</p>
+          <p class="alert" role="alert"><sb-icon class="glyph" name="risk" title="" />{{ message }}</p>
         }
 
         <sb-data-table

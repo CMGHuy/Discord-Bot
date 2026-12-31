@@ -74,7 +74,7 @@ import { OverlayStateService } from './overlay-state';
         <p class="panel-digest">{{ digest() }}</p>
       } @else {
         @if (problem(); as reason) {
-          <p class="panel-problem" role="status">{{ reason }}</p>
+          <p class="panel-problem" role="status"><sb-icon class="glyph" name="risk" title="" />{{ reason }}</p>
         }
         <div class="body" [class.flush]="flush()" [class.tight]="!!heading() && !flush() && !divided()">
           <ng-content />

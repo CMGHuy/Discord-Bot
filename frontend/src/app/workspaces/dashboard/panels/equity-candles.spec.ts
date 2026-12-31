@@ -44,8 +44,8 @@ function render(data: EquityCandlesResponse | null, error: string | null = null,
   stub.error.set(error);
   TestBed.configureTestingModule({
     providers: [provideZonelessChangeDetection(), { provide: EquityCandlesStore, useValue: stub },
-      // Start in Black: Navy is the default since v240, and these specs flip to Navy.
-      { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }, ...extra],
+      // Start in Trading desk, the default since v277; these specs flip to Navy.
+      { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }, ...extra],
   });
   const fixture = TestBed.createComponent(EquityCandles);
   fixture.componentRef.setInput('currency', '€');
@@ -866,7 +866,7 @@ describe('sb-equity-candles', () => {
   });
 
   describe('follows the theme (v225)', () => {
-    // jsdom resolves token() against the flat Graphite fixture (test-setup.ts);
+    // jsdom resolves token() against the flat Trading desk fixture (test-setup.ts);
     // the Navy ground is layered here the way _tokens.scss layers it.
     // v246: the shared theme writes axis text in --text-secondary, so Navy layers that ink too.
     const NAVY_TEXT_SECONDARY = resolveTokenIn('navy', '--text-secondary');
@@ -889,7 +889,7 @@ describe('sb-equity-candles', () => {
 
     afterEach(() => style.remove());
 
-    async function flip(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, theme: 'graphite' | 'navy') {
+    async function flip(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, theme: 'desk' | 'navy') {
       TestBed.inject(ThemeService).set(theme);
       fixture.detectChanges();
       await fixture.whenStable();
@@ -923,13 +923,13 @@ describe('sb-equity-candles', () => {
       expect(component.baseline!.current()).toMatchObject({ line: '#9fb0c8' });
     });
 
-    it('returns to the Graphite inks when flipped back', async () => {
+    it('returns to the Trading desk inks when flipped back', async () => {
       const { fixture } = render(response(MIXED));
-      const graphiteFaint = token('--text-faint');
+      const deskFaint = token('--text-faint');
       await flip(fixture, 'navy');
-      await flip(fixture, 'graphite');
-      expect(graphiteFaint).not.toBe('#5f6f8a');
-      expect(internals(fixture).seam!.current()!.color).toBe(graphiteFaint);
+      await flip(fixture, 'desk');
+      expect(deskFaint).not.toBe('#5f6f8a');
+      expect(internals(fixture).seam!.current()!.color).toBe(deskFaint);
     });
   });
 });

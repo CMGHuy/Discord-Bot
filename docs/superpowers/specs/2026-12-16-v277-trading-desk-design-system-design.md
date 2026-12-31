@@ -126,6 +126,10 @@ and `--surface-raised`; on `--surface-overlay` red text is drawn without the tin
   self-hosted WOFF2 under `swingbot/admin/static/vendor/`, with the OFL licence text and
   metric-matched fallbacks, as Jost is today. Latin and latin-ext. The Jost files go when nothing
   reads them. No font is loaded from a third party.
+- **Renamed (partner, 2026-12-22):** the OFL reserves the name "Plex" and our files are subsets, so they
+  ship as **SB Desk Sans** and **SB Desk Mono** (SB Desk, a subset of IBM Plex): name tables, file names and
+  CSS families. Copyright, licence text and the `plex-sans/`, `plex-mono/` directories stay as attribution.
+  Where this spec says IBM Plex Sans or Mono, read SB Desk.
 - `--font-num`, `--font-figure` and `--font-mono` are Plex Mono; every reader keeps `tabular-nums`.
 - Sizes at 100%: micro 12.5, chip 12.5, table 13.5, body 14, control 14 (16 on touch), subhead 15,
   title 20, metric 22, hero 38. The floor inside micro, chip and table is 12.5px, so 90% never goes

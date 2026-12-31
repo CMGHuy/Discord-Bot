@@ -17,8 +17,4 @@
   color: var(--text-muted);
   font-size: var(--text-table);
 }
-/* A measured zero is a neutral fact (the muted label); missing data is
-   a caution. The words carry the difference, the colour repeats it. */
-.reason.awaiting {
-  color: var(--warn);
-}
+/* v277 §1.2: "Awaiting data" and "Result: 0" are both muted; the words tell them apart. */

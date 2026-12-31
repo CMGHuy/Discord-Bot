@@ -82,9 +82,9 @@ export const TAB_PAGES: readonly PaletteItem[] = [
 
 /** Density, both ways (spec §1.4), and the theme switch (spec v225). Applied in place; no route. */
 export const PREFERENCE_ITEMS: readonly PaletteItem[] = [
-  { key: 'pref:density:dense', group: 'preferences', label: 'Density: Dense', sub: '28px rows on desktop', route: null, density: 'dense' },
+  { key: 'pref:density:dense', group: 'preferences', label: 'Density: Dense', sub: '34px rows on desktop', route: null, density: 'dense' },
   { key: 'pref:density:comfortable', group: 'preferences', label: 'Density: Comfortable', sub: '44px rows on desktop', route: null, density: 'comfortable' },
-  { key: 'pref:theme:toggle', group: 'preferences', label: 'Switch theme', sub: 'Black or Dark blue', route: null, action: 'toggle-theme' },
+  { key: 'pref:theme:toggle', group: 'preferences', label: 'Switch theme', sub: 'Trading desk or Dark blue', route: null, action: 'toggle-theme' },
 ];
 
 function pageItem(label: string, route: string, sub?: string): PaletteItem {

@@ -17,6 +17,7 @@ from swingbot.core.charts.chart_drawing import _spread_labels
 from swingbot.core.charts.chart_style import (
     AVWAP_COLOR, CHART_BG, DISCLAIMER_TEXT, ENTRY_COLOR, GRID_COLOR, MUTED_TEXT_COLOR,
     PRO_STYLE, STOP_COLOR, TARGET_COLOR, TEXT_COLOR, UP_COLOR,
+    level_linestyle,
 )
 
 PANEL_LOOKBACK_BARS = 130
@@ -46,17 +47,17 @@ def _draw_main_panel(ax, daily_df: pd.DataFrame, plan, avwaps=None, regimes=None
                 ax.axvspan(run_start - 0.5, i - 0.5, color=color, alpha=alpha, zorder=0)
                 run_start = i
     mpf.plot(part, type="candle", ax=ax, style=PRO_STYLE, warn_too_much_data=10_000)
-    levels = [(plan.trigger_price or plan.entry_price, ENTRY_COLOR, "entry"),
-              (plan.stop_loss, STOP_COLOR, "stop"),
-              (plan.tp1, TARGET_COLOR, "TP1")]
+    levels = [(plan.trigger_price or plan.entry_price, ENTRY_COLOR, "entry", "entry"),
+              (plan.stop_loss, STOP_COLOR, "stop", "stop"),
+              (plan.tp1, TARGET_COLOR, "TP1", "target")]
     if getattr(plan, "tp2", None):
-        levels.append((plan.tp2, TARGET_COLOR, "TP2"))
+        levels.append((plan.tp2, TARGET_COLOR, "TP2", "target"))
     price_labels = []  # (price, color, text) -- spread via _spread_labels once every
                         # right-edge label (entry/stop/TP + AVWAP) is known, so labels
                         # sitting at nearly the same price don't render on top of each other
-    for price, color, label in levels:
+    for price, color, label, role in levels:
         if price:
-            ax.axhline(price, color=color, lw=1.1, ls="--", alpha=0.9)
+            ax.axhline(price, color=color, lw=1.1, ls=level_linestyle(role), alpha=0.9)
             price_labels.append((price, color, f"{label} {price:.2f}"))
     part_index = part.index
     for av in (avwaps or []):

@@ -329,6 +329,7 @@ describe('Versions on sb-page (v195 Phase 4)', () => {
     await stale.whenStable();
     const actions = (stale.nativeElement as HTMLElement).querySelector('sb-page [page-actions]')!;
     expect(actions.textContent).toContain('History not regenerated');
+    expect(actions.querySelector('.not-regenerated sb-icon.glyph')).not.toBeNull();
     expect(actions.querySelector('code')!.textContent).toContain('build_version_matrix.py');
 
     const fresh = seed(SIX);

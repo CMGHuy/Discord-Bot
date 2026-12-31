@@ -61,11 +61,13 @@ describe('AlarmChip (v203, spec v202 §3)', () => {
     expect(button.hasAttribute('title')).toBe(false);
   });
 
-  it('takes the warning tone, never the loss red, and keeps only the dot on a phone', () => {
+  it('takes the warning tone with its glyph, never the loss red, and keeps only the glyph on a phone', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/shell/alarm-chip.ts'), 'utf8');
     const sourceCss = componentCss('app/shell/alarm-chip.ts');
     expect(sourceCss).toContain('background: var(--warn-soft);');
     expect(sourceCss).toContain('color: var(--warn);');
+    expect(sourceCss).not.toMatch(/\.dot\b/);
+    expect(render({ kind: 'disconnected', text: 'Disconnected' }).el.querySelector('button sb-icon.glyph')).not.toBeNull();
     expect(`${source}\n${sourceCss}`).not.toMatch(/var\(--neg/);
     expect(sourceCss).toMatch(/@media \(max-width: 639px\) \{\s*\.text \{\s*display: none;\s*\}\s*\}/);
   });

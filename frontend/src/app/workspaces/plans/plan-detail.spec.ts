@@ -274,9 +274,17 @@ describe('PlanDetail', () => {
     const notes = block?.querySelector('.order-notes');
     expect(notes?.textContent).toContain('Suggested size 25 sh');
     expect(notes?.querySelector('.gap.cut')?.textContent).toContain('size cut for gap risk');
+    expect(notes?.querySelector('.gap.cut sb-icon.glyph')).not.toBeNull();
     const items = [...(notes?.querySelectorAll('li') ?? [])].map((li) => li.textContent?.trim());
     expect(items).toEqual(NOTICE);
     expect(notes?.querySelectorAll('li.warn').length).toBe(1);
+  });
+
+  it('draws no glyph on a gap line whose size was not cut', () => {
+    const el = render('PENDING', { direction: 'bearish' },
+      { risk_notice_lines: null, gap_sizing: { ...GAP, gap_sized: false } });
+    expect(el.querySelector('.gap')?.textContent).toContain('Risk $50 at stop');
+    expect(el.querySelector('.gap sb-icon')).toBeNull();
   });
 
   it('keeps the notice on a filled short too', () => {

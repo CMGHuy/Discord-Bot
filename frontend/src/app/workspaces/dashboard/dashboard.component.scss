@@ -61,14 +61,6 @@
   min-width: 280px;
 }
 
-/* The panel is flush so the table can run edge to edge; anything else
-   inside it has to bring its own padding. */
-.table-error {
-  padding: var(--space-8) var(--space-14);
-  color: var(--warn);
-  font-size: var(--text-table);
-}
-
 .all-link {
   color: var(--accent);
   font-size: var(--text-table);

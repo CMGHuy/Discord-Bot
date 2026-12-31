@@ -28,6 +28,7 @@ import { ColumnDef, DetailLink, RowContext, SortSpec } from '../../ui/data-table
 import { elapsedHours, held, num, pct } from '../../ui/format';
 import { CLOCK } from '../../ui/clock';
 import { tablePerPage } from '../../ui/table-per-page';
+import { Icon } from '../../ui/icon';
 import { Panel } from '../../ui/layout';
 import { Page } from '../../ui/page';
 import { RowLink } from '../../ui/row-link';
@@ -64,7 +65,7 @@ export const TICKER_TRADES_CAP = 25;
 @Component({
   selector: 'sb-ticker-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Page, Panel, DataTable, ChartContainer, ChartFullscreen, ChartToolbar, RowLink, TradeChart],
+  imports: [RouterLink, Page, Panel, DataTable, ChartContainer, ChartFullscreen, ChartToolbar, RowLink, TradeChart, Icon],
   template: `
     <!-- v195 Phase 4: the symbol is the page's one h1 (the route title,
          "Ticker detail", names nothing). The breadcrumb's detail segment is
@@ -109,7 +110,7 @@ export const TICKER_TRADES_CAP = 25;
           <!-- Without this a failed load renders as the table's empty state,
                and "No trades" would be a claim about this ticker rather than
                about the network. -->
-          <p class="table-error" role="status">{{ message }}</p>
+          <p class="table-error" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</p>
         }
 
         <sb-data-table

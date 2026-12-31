@@ -1226,6 +1226,15 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
     expect(rows[0].textContent).toContain('100%');
   });
 
+  it('heads both weekday tables as typed, with the sample size as a capital N (v277 §1.3)', async () => {
+    const fixture = seed();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const heads = [...el(fixture).querySelectorAll('.weekday-panel thead tr')]
+      .map((row) => [...row.querySelectorAll('th')].map((th) => th.textContent!.trim()));
+    expect(heads).toEqual([['Day', 'Avg', 'Win rate', 'N'], ['Day', 'Avg', 'Win rate', 'N']]);
+  });
+
   it('imports Page and no SectionHead', () => {
     expect(SOURCE).toContain('<sb-page');
     expect(SOURCE).toMatch(/import \{ Page \} from '\.\.\/\.\.\/ui\/page';/);

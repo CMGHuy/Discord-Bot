@@ -1,7 +1,41 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { SCAN_CONTROLS } from './scan-tab';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { authInterceptor, errorInterceptor, loadingInterceptor } from '../../api/interceptors';
+import { SystemStore } from '../../stores/system.store';
+import { SCAN_CONTROLS, ScanTab } from './scan-tab';
+
+async function botState(botAlive: boolean): Promise<Element> {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
+      provideHttpClientTesting(),
+      SystemStore,
+    ],
+  });
+  const fixture = TestBed.createComponent(ScanTab);
+  TestBed.inject(SystemStore).loadScan();
+  TestBed.inject(HttpTestingController).expectOne('/api/v1/system/scan')
+    .flush({ pending: false, paused: false, running: false, bot_alive: botAlive, bot_last_seen: null });
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return [...(fixture.nativeElement as HTMLElement).querySelectorAll('.states .state')]
+    .find((state) => state.textContent!.includes('Bot '))!;
+}
+
+describe('Scan tab bot state', () => {
+  it.each([[false, true], [true, false]])('bot alive %s: warning glyph %s', async (alive, shown) => {
+    const state = await botState(alive);
+    expect(state.querySelector('sb-icon.glyph') !== null).toBe(shown);
+  });
+});
 
 describe('Scan tab controls', () => {
   it('declares a floor for every control', () => {
@@ -20,6 +54,10 @@ describe('Scan tab after the Providers split (v195 §5.1)', () => {
     expect(src).not.toContain('sb-provider-health-panel');
     expect(src).not.toContain('sb-swallowed-errors-panel');
     expect(src).not.toContain('store.health');
+  });
+
+  it('does not paint a queued scan as a warning: it only waits its turn', () => {
+    expect(src).toContain('<span class="state">Scan queued</span>');
   });
 });
 

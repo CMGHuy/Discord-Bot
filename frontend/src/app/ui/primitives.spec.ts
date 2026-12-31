@@ -196,12 +196,12 @@ describe('no call site redefines a promoted composite', () => {
 const COLOUR_RE = /(?<!&)#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g;
 
 const HEX_ALLOWLIST = new Map<string, string[]>([
-  // The four cold-load copies, in file order: the theme-color meta (Navy,
-  // the default look since v240), NAVY_BG and GRAPHITE_BG in index.html's
-  // pre-paint script, and the inline html/body ground (Navy). They paint
-  // before any stylesheet has loaded, so they cannot read var(--bg); the
+  // The four cold-load copies, in file order: the theme-color meta (Trading
+  // desk, the default look since v277), DESK_BG and NAVY_BG in index.html's
+  // pre-paint script, and the inline html/body ground (Trading desk). They
+  // paint before any stylesheet has loaded, so they cannot read var(--bg); the
   // cold-load describes below fail the moment one drifts from _palette.scss.
-  ['index.html', ['#00131f', '#00131f', '#0d0f12', '#00131f']],
+  ['index.html', ['#0b0c0e', '#0b0c0e', '#00131f', '#0b0c0e']],
 ]);
 
 describe('no colour is declared outside the token files', () => {
@@ -278,21 +278,24 @@ describe('_tokens.scss holds no hued literal (v167 §5)', () => {
  * them fail here instead of flashing the old ground on a cold load and
  * leaving a stale PWA title bar.
  */
-describe('the cold-load copies equal the resolved Navy --bg (v167 §7, v240)', () => {
-  const bg = resolveTokenIn('navy', '--bg').toLowerCase();
+describe('the cold-load copies equal the resolved Trading desk --bg (v167 §7, v277)', () => {
+  const bg = resolveToken('--bg').toLowerCase();
   const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
 
-  // Merged (v268) from "index.html paints the theme-color meta in the Navy --bg" and "index.html
-  // paints the inline cold-load ground in the Navy --bg".
+  it('reads the desk ground, not the Navy one', () => {
+    expect(bg).toBe(resolveToken('--desk-950').toLowerCase());
+    expect(bg).not.toBe(resolveTokenIn('navy', '--bg').toLowerCase());
+  });
+
   it.each([
     { case: 'the theme-color meta', pattern: /<meta name="theme-color" content="([^"]+)">/ },
     { case: 'the inline cold-load ground', pattern: /<style>html, body \{ background: ([^;]+); \}<\/style>/ },
-  ])('index.html paints $case in the Navy --bg', ({ pattern }) => {
+  ])('index.html paints $case in the desk --bg', ({ pattern }) => {
     const found = read('src/index.html').match(pattern);
     expect(found?.[1].toLowerCase()).toBe(bg);
   });
 
-  it("the manifest's theme_color and background_color are the Navy --bg", () => {
+  it("the manifest's theme_color and background_color are the desk --bg", () => {
     const manifest = JSON.parse(read('public/manifest.webmanifest'));
     expect(manifest.theme_color.toLowerCase()).toBe(bg);
     expect(manifest.background_color.toLowerCase()).toBe(bg);
@@ -300,25 +303,26 @@ describe('the cold-load copies equal the resolved Navy --bg (v167 §7, v240)', (
 });
 
 /**
- * v225, v240: the chosen look paints from the first frame. index.html's
+ * v225, v277: the chosen look paints from the first frame. index.html's
  * inline script reads ui.theme before the bundle parses and mirrors
- * ui/theme.service.ts readTheme: Black only for exactly 'graphite', Navy
- * otherwise (missing, junk, or a throwing localStorage). It always sets
- * data-theme. For Black it also swaps the theme-color meta and adds a Black
- * ground scoped to html[data-theme="graphite"], so a later switch to Dark
- * blue drops it. The manifest carries the Navy ground, the default.
+ * ui/theme.service.ts readTheme: Dark blue only for exactly 'navy', Trading
+ * desk otherwise (a stored 'graphite', missing, junk, or a throwing
+ * localStorage). It always sets data-theme. For Dark blue it also swaps the
+ * theme-color meta and adds a Navy ground scoped to html[data-theme="navy"],
+ * so a later switch to Trading desk drops it. The manifest carries the desk
+ * ground, the default.
  */
-describe('the pre-paint theme script (v225, v240)', () => {
+describe('the pre-paint theme script (v225, v277)', () => {
   const INDEX = readFileSync(join(process.cwd(), 'src/index.html'), 'utf8');
   const script = INDEX.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
   const html = document.documentElement;
+  const DESK = resolveToken('--bg').toLowerCase();
   const NAVY = resolveTokenIn('navy', '--bg').toLowerCase();
-  const GRAPHITE = resolveToken('--bg').toLowerCase();
   let meta: HTMLMetaElement;
 
   const run = () => new Function(script)();
   const injected = () =>
-    [...document.head.querySelectorAll('style')].filter((s) => s.textContent!.includes('data-theme="graphite"'));
+    [...document.head.querySelectorAll('style')].filter((s) => s.textContent!.includes('html[data-theme="navy"]'));
 
   beforeEach(() => {
     meta = document.createElement('meta');
@@ -335,13 +339,13 @@ describe('the pre-paint theme script (v225, v240)', () => {
     vi.restoreAllMocks();
   });
 
-  it('holds each ground once: NAVY_BG is --doctena-950, GRAPHITE_BG is --graphite-950', () => {
+  it('holds each ground once: DESK_BG is --desk-950, NAVY_BG is --doctena-950', () => {
+    const desk = script.match(/var DESK_BG = '([^']+)';/)?.[1].toLowerCase();
     const navy = script.match(/var NAVY_BG = '([^']+)';/)?.[1].toLowerCase();
-    const graphite = script.match(/var GRAPHITE_BG = '([^']+)';/)?.[1].toLowerCase();
+    expect(desk).toBe(resolveToken('--desk-950').toLowerCase());
+    expect(desk).toBe(DESK);
     expect(navy).toBe(resolveToken('--doctena-950').toLowerCase());
     expect(navy).toBe(NAVY);
-    expect(graphite).toBe(resolveToken('--graphite-950').toLowerCase());
-    expect(graphite).toBe(GRAPHITE);
     expect(script.match(/#[0-9a-f]{6}/gi)).toHaveLength(2);
   });
 
@@ -351,51 +355,66 @@ describe('the pre-paint theme script (v225, v240)', () => {
     expect(at).toBeLessThan(INDEX.indexOf('<style>html, body {'));
   });
 
-  it(`turns Black only on exactly 'graphite' under ${THEME_PREF_KEY}, reading storage inside try/catch`, () => {
-    expect(script).toContain(`localStorage.getItem('${THEME_PREF_KEY}') === 'graphite'`);
+  it(`turns Dark blue only on exactly 'navy' under ${THEME_PREF_KEY}, reading storage inside try/catch`, () => {
+    expect(script).toContain(`localStorage.getItem('${THEME_PREF_KEY}') === 'navy'`);
     expect(script).toMatch(/try \{[\s\S]*\} catch \(e\) \{/);
+    expect(script).not.toMatch(/graphite/i);
   });
 
-  it('paints Black when ui.theme is graphite: attribute, meta and a scoped ground', () => {
-    localStorage.setItem(THEME_PREF_KEY, 'graphite');
+  it('paints Dark blue when ui.theme is navy: attribute, meta and a scoped ground', () => {
+    localStorage.setItem(THEME_PREF_KEY, 'navy');
     run();
-    expect(html.dataset['theme']).toBe('graphite');
-    expect(meta.content.toLowerCase()).toBe(GRAPHITE);
+    expect(html.dataset['theme']).toBe('navy');
+    expect(meta.content.toLowerCase()).toBe(NAVY);
     const rules = injected();
     expect(rules).toHaveLength(1);
     expect(rules[0].textContent).toBe(
-      `html[data-theme="graphite"], html[data-theme="graphite"] body { background: ${resolveToken('--graphite-950')}; }`,
+      `html[data-theme="navy"], html[data-theme="navy"] body { background: ${resolveToken('--doctena-950')}; }`,
     );
   });
 
-  it.each([null, 'navy', 'GRAPHITE', 'graphite ', '', 'black'])('paints Navy for %j: attribute and meta, no injected ground', (stored) => {
+  it.each([null, 'desk', 'graphite', 'NAVY', 'navy ', '', 'black'])('paints Trading desk for %j: attribute and meta, no injected ground', (stored) => {
     if (stored !== null) localStorage.setItem(THEME_PREF_KEY, stored);
     run();
-    expect(html.dataset['theme']).toBe('navy');
-    expect(meta.content.toLowerCase()).toBe(NAVY);
+    expect(html.dataset['theme']).toBe('desk');
+    expect(meta.content.toLowerCase()).toBe(DESK);
     expect(injected()).toHaveLength(0);
   });
 
-  it('swallows a throwing localStorage and paints Navy, the default', () => {
+  it('swallows a throwing localStorage and paints Trading desk, the default', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
     expect(run).not.toThrow();
-    expect(html.dataset['theme']).toBe('navy');
-    expect(meta.content.toLowerCase()).toBe(NAVY);
+    expect(html.dataset['theme']).toBe('desk');
+    expect(meta.content.toLowerCase()).toBe(DESK);
   });
 
   it('runs without a theme-color meta in the document', () => {
     meta.remove();
-    localStorage.setItem(THEME_PREF_KEY, 'graphite');
+    localStorage.setItem(THEME_PREF_KEY, 'navy');
     expect(run).not.toThrow();
-    expect(html.dataset['theme']).toBe('graphite');
+    expect(html.dataset['theme']).toBe('navy');
   });
 
-  it('says beside the cold-load copies that the manifest takes the Navy ground', () => {
-    expect(INDEX).toMatch(/manifest\.webmanifest takes the Navy ground/);
-    expect(INDEX).not.toMatch(/manifest\.webmanifest stays Graphite/);
+  it('says beside the cold-load copies that the manifest takes the Trading desk ground', () => {
+    expect(INDEX).toMatch(/manifest\.webmanifest takes the Trading desk ground/);
+    expect(INDEX).not.toMatch(/manifest\.webmanifest takes the Navy ground/);
     const manifest = JSON.parse(readFileSync(join(process.cwd(), 'public/manifest.webmanifest'), 'utf8'));
-    expect(manifest.theme_color.toLowerCase()).toBe(NAVY);
+    expect(manifest.theme_color.toLowerCase()).toBe(DESK);
   });
+});
+
+/**
+ * v277 §1.1: 'graphite' (the retired Black) survives only as a stored value
+ * readTheme reads as Trading desk. No source writes it, compares against it
+ * or styles it; specs may still name it as a legacy input.
+ */
+describe('no source names the retired graphite theme (v277)', () => {
+  const RETIRED = /(['"`])graphite\1|data-theme="graphite"/;
+  for (const { name, source } of allSources()) {
+    it(`${name} names no graphite theme value`, () => {
+      expect(stripComments(source)).not.toMatch(RETIRED);
+    });
+  }
 });
 
 describe('every allowlist entry is justified', () => {
@@ -516,10 +535,10 @@ describe('v195 §1.2: no surface carries .sb-lift', () => {
   });
 });
 
-/* v252 §2.1 -- corners nest: a control inside a padded panel rounds 8px
- * (--panel-inner-radius) inside the panel's 14px (12px below 1024px).
- * --control-radius (12px, rounder than its 10px container) is retired, so
- * no source may name it; pills keep --pill-radius and --chip-radius. */
+/* v252 §2.1 named the nested corner (--panel-inner-radius); v277 §1.4 sets
+ * it and the panel's to the same 3px at every width, so a control is never
+ * rounder than the panel that holds it. --control-radius is retired, so no
+ * source may name it; switches, bars and dots keep --pill-radius. */
 describe('v252 §2.1: controls nest inside their panels', () => {
   const sources = [...allSources(), ...allStyleSources()];
 
@@ -530,9 +549,8 @@ describe('v252 §2.1: controls nest inside their panels', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('rounds a control tighter than the panel that holds it, at both panel sizes', () => {
-    expect(resolveToken('--panel-inner-radius')).toBe('8px');
-    expect(parseFloat(resolveToken('--panel-inner-radius'))).toBeLessThan(12);
-    expect(parseFloat(resolveToken('--panel-radius'))).toBe(14);
+  it('rounds a control no rounder than the panel that holds it: both 3px (v277 §1.4)', () => {
+    expect(resolveToken('--panel-inner-radius')).toBe('3px');
+    expect(resolveToken('--panel-radius')).toBe('3px');
   });
 });
