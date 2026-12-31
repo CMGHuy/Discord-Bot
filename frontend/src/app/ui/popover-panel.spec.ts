@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BACKGROUND_REFRESH_INFO } from '../routing/route-loading.service';
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
-import { PopoverDismiss, PopoverPanel, placeBelow } from './popover-panel';
+import { PopoverDismiss, PopoverPanel, closePopovers, placeBelow } from './popover-panel';
 
 const VIEWPORT = { width: 1440, height: 900 };
 const PANEL = { width: 200, height: 300 };
@@ -179,6 +179,26 @@ describe('PopoverPanel (v277 §2.2)', () => {
     expect(fixture.componentInstance.reasons).toEqual(['escape']);
     expect(escape.defaultPrevented).toBe(true);
     expect(reached).toEqual(['a']);
+  });
+
+  it('asks to close when another overlay opens, handing focus to the anchor first', () => {
+    closePopovers();
+    expect(fixture.componentInstance.reasons).toEqual([]);
+    setOpen(true);
+    el().querySelector<HTMLButtonElement>('.inside')!.focus();
+    closePopovers();
+    expect(fixture.componentInstance.reasons).toEqual(['outside']);
+    expect(document.activeElement).toBe(trigger());
+    setOpen(false);
+    closePopovers();
+    expect(fixture.componentInstance.reasons).toEqual(['outside']);
+  });
+
+  it('leaves focus where it is when another overlay opens and focus is not inside the panel', () => {
+    setOpen(true);
+    (document.activeElement as HTMLElement | null)?.blur();
+    closePopovers();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('never closes itself: the owner decides', () => {

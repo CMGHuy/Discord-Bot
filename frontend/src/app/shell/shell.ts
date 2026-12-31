@@ -6,6 +6,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
@@ -50,6 +51,7 @@ import { LiveStore } from '../stores/live.store';
 import { LiveDock } from './live/live-dock';
 import { KillswitchState, phaseOf, statusEntries as rankedStatus } from './live/live-state';
 import { Drawer } from '../ui/layout';
+import { closePopovers } from '../ui/popover-panel';
 import { StatusBanners } from './status/status-banners';
 import { StatusButton } from './status/status-button';
 import { LiveValuesStore } from '../stores/live-values.store';
@@ -229,6 +231,8 @@ export class Shell {
    * focus back before the palette records where to return it.
    */
   protected openPalette(): void {
+    // Before the palette records where to return focus.
+    closePopovers();
     this.closeMore();
     this.paletteOpen.set(true);
   }
@@ -350,8 +354,14 @@ export class Shell {
     this.activityOpen.set(true);
   }
 
+  private readonly statusButton = viewChild.required(StatusButton);
+
+  /** The drawer's button, Escape, backdrop or a link in it: focus goes back to the status button.
+   *  Leaving the page has already shut it, so the drawer's late (closed) does nothing here. */
   closeActivity(): void {
+    if (!this.activityOpen()) return;
     this.activityOpen.set(false);
+    this.statusButton().focusTrigger();
   }
 
   /** A link in the drawer closes it: one that only changes the query of this page

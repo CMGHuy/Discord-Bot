@@ -48,6 +48,7 @@ import { LONG_PRESS_MS } from '../ui/long-press';
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 import { provideMotion } from '../ui/motion/motion.service';
 import { NAV_ENTRIES } from './nav';
+import { provideRouteFocus } from './route-focus';
 import { Shell } from './shell';
 import { TAB_BAR_STORAGE, TabBarStorage } from './tab-bar-prefs';
 import { AttentionToasts } from './attention-toasts';
@@ -1611,6 +1612,56 @@ describe('shell activity drawer (v277 §3.2, correction 9)', () => {
     expect(TestBed.inject(Router).url).toBe(target);
     expect(drawer(el).open).toBe(false);
     expect(el.querySelector('sb-live-dock')).toBeNull();
+  });
+
+  const statusTrigger = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header.topbar button.status-trigger')!;
+  const DISMISSALS: Readonly<Record<string, (dialog: HTMLDialogElement) => void>> = {
+    button: (dialog) => dialog.querySelector<HTMLButtonElement>('header button.close')!.click(),
+    Escape: (dialog) => dialog.dispatchEvent(new Event('cancel', { cancelable: true })),
+    backdrop: (dialog) => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 })),
+  };
+
+  it.each((['xs', 'sm', 'md', 'lg'] as const).flatMap((width) => Object.keys(DISMISSALS).map((how) => [width, how] as const)))(
+    'hands focus to the status button when the drawer closes (%s, by %s)', async (width, how) => {
+      viewport.set(width);
+      const { fixture, el } = await mount('/trades');
+      await openActivity(fixture, el);
+      DISMISSALS[how](drawer(el));
+      await settle(fixture);
+      expect(drawer(el).open).toBe(false);
+      expect(document.activeElement).toBe(statusTrigger(el));
+    });
+
+  it.each<Viewport>(['sm', 'lg'])('leaves focus to the new page when the path changes (%s)', async (width) => {
+    viewport.set(width);
+    TestBed.configureTestingModule({ providers: [provideRouteFocus()] });
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
+    await TestBed.inject(Router).navigateByUrl('/risk');
+    await settle(fixture);
+    expect(drawer(el).open).toBe(false);
+    expect(document.activeElement).toBe(el.querySelector('h1.bar-title'));
+  });
+
+  it.each<Viewport>(['sm', 'md'])('closes the status menu before the palette opens over it (%s)', async (width) => {
+    viewport.set(width);
+    const { fixture, el } = await mount('/trades');
+    statusTrigger(el).click();
+    await settle(fixture);
+    el.querySelector<HTMLAnchorElement>('sb-status-menu a.status-row')!.focus();
+    // Below 1024px the menu is a native dialog, over which the shortcut is ignored.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+    await settle(fixture);
+    if (width === 'sm') {
+      expect(el.querySelector('sb-command-palette [role=dialog]')).toBeNull();
+      return;
+    }
+    expect(el.querySelector('sb-command-palette [role=dialog]')).not.toBeNull();
+    expect(statusTrigger(el).getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('sb-status-menu')).toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(fixture);
+    expect(document.activeElement).toBe(statusTrigger(el));
   });
 
   it('keeps the docked column out of the stylesheet', () => {

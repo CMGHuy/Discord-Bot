@@ -14,6 +14,13 @@ const MARGIN = 8;
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(value, max));
 
+const CLOSE_POPOVERS_EVENT = 'sb:close-popovers';
+
+/** Ask every open panel to close: an overlay (the command palette) is about to open over them. */
+export function closePopovers(): void {
+  document.dispatchEvent(new Event(CLOSE_POPOVERS_EVENT));
+}
+
 /** A URL without its ?query and #fragment. */
 export const pathOf = (url: string): string => url.split(/[?#]/, 1)[0];
 
@@ -107,6 +114,12 @@ export class PopoverPanel {
     this.dismissed.emit('outside');
   };
 
+  /** Focus inside the panel moves to the anchor first, so it is not destroyed with the panel. */
+  private readonly onCloseRequest = (): void => {
+    if (this.host.contains(document.activeElement)) this.anchor().focus();
+    this.dismissed.emit('outside');
+  };
+
   constructor() {
     // Set before the first show: the attribute must exist when showPopover() runs.
     if (this.native) this.host.setAttribute('popover', 'manual');
@@ -127,11 +140,13 @@ export class PopoverPanel {
       this.reposition();
       const frame = requestAnimationFrame(this.reposition);
       document.addEventListener('pointerdown', this.onPointerDown, true);
+      document.addEventListener(CLOSE_POPOVERS_EVENT, this.onCloseRequest);
       window.addEventListener('scroll', this.reposition, { capture: true, passive: true });
       window.addEventListener('resize', this.reposition, { passive: true });
       onCleanup(() => {
         cancelAnimationFrame(frame);
         document.removeEventListener('pointerdown', this.onPointerDown, true);
+        document.removeEventListener(CLOSE_POPOVERS_EVENT, this.onCloseRequest);
         window.removeEventListener('scroll', this.reposition, true);
         window.removeEventListener('resize', this.reposition);
         this.hide();
