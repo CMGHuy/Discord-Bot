@@ -49,7 +49,7 @@ interface ContactItem {
   imports: [Async, Button, CreditEditForm, CvUpload, Page, Panel],
   providers: [CreditStore],
   template: `
-    <sb-page [heading]="title">
+    <sb-page>
       <div page-primary class="credit">
         <sb-async
           [loading]="view().loading" [error]="view().error" [empty]="view().empty" [stale]="view().stale"
@@ -149,7 +149,6 @@ export class CreditPage {
   // to undefined on the routed page, over its default.
   readonly isAdmin = computed(() => this.mode() !== 'public' && this.session.isAdmin());
 
-  protected readonly title = CREDIT_TITLE;
   protected readonly emptyTitle = EMPTY_TITLE;
   protected readonly aboutHeading = ABOUT_HEADING;
   protected readonly downloadUrl = CREDIT_CV_DOWNLOAD_URL;

@@ -35,6 +35,7 @@ const LIVE_PARTS = [
   'sb-toast-host', 'sb-killswitch-chip', 'sb-alarm-chip', 'sb-voice-chip', 'sb-shock-pill',
   'sb-intraday-pill', 'sb-profile-menu', 'sb-read-only-badge', 'sb-phone-tab-bar', 'sb-more-sheet',
   'sb-tab-bar-editor', 'sb-parent-link', 'sb-section-tabs', 'router-outlet', 'nav.rail', 'aside.live-column',
+  'h1.bar-title',
 ];
 
 let fixture: ComponentFixture<PublicCredit>;
@@ -68,7 +69,7 @@ async function mount(answer: Credit, viewport: Viewport = 'md'): Promise<void> {
 describe('PublicCredit (v275, spec v274 B1)', () => {
   afterEach(() => backend.verify());
 
-  it('draws the wordmark and Sign in above the page, which keeps the one heading', async () => {
+  it('draws the wordmark and Sign in above the page, and its own one heading (v277 correction 2)', async () => {
     await mount(FILLED);
     const brand = el().querySelector('.public-bar .public-brand')!;
     expect(brand.tagName).toBe('P');
@@ -78,8 +79,11 @@ describe('PublicCredit (v275, spec v274 B1)', () => {
     expect(signIn.type).toBe('button');
     expect(signIn.textContent!.trim()).toBe('Sign in');
     expect(el().querySelector('main.public-main > sb-credit-page')).not.toBeNull();
+    // v277 correction 2: no shell, so the public page draws its own h1.
     const headings = [...el().querySelectorAll('h1')];
     expect(headings.map((h) => h.textContent!.trim())).toEqual([CREDIT_TITLE]);
+    expect(headings[0].matches('main.public-main > h1.credit-title')).toBe(true);
+    expect(el().querySelector('sb-credit-page h1')).toBeNull();
   });
 
   it('renders the page in public mode, so no admin control can appear', async () => {

@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, Routes, provideRouter } from '@angular/router';
+import { Route, Router, Routes, TitleStrategy, provideRouter } from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Subject } from 'rxjs';
@@ -21,7 +21,10 @@ import { EventStream } from '../api/event-stream';
 import { VoiceNotifier } from '../voice/voice-notifier';
 import { IntradayResponse, ScanEventProgress, TapeShock } from '../api/models';
 import { RouteLoadingService } from '../routing/route-loading.service';
-import { RouteTitleService } from '../routing/route-title.service';
+import { HeadingTitleStrategy, RouteTitleService } from '../routing/route-title.service';
+import { routes as appRoutes } from '../app.routes';
+import { Page } from '../ui/page';
+import { viewportStub } from '../ui/testing/viewport-stub';
 import { PreferencesStore } from '../stores/preferences.store';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { intradayStoreStub } from '../stores/intraday-trend.fixture';
@@ -105,6 +108,22 @@ const fakeLiveValues = () => ({ stalled: signal(false), status: signal(null) });
 
 @Component({ template: '' })
 class Blank {}
+
+@Component({ imports: [Page], template: '<sb-page><div page-primary>Body</div></sb-page>' })
+class PageHost {}
+
+/** v277 §3.1: every titled route of the real table, plus a calendar day and a guide
+ *  chapter (children of lazy routes), each rendering a real sb-page. */
+const SAMPLE: Readonly<Record<string, string>> = { ':id': '812', ':symbol': 'NVDA', ':date': '2026-10-01', ':slug': 'glossary' };
+const sampleUrl = (path: string): string => `/${path.split('/').map((part) => SAMPLE[part] ?? part).join('/')}`;
+const HEADED_ROUTES: Routes = [
+  ...appRoutes
+    .filter((route): route is Route & { path: string; title: string } =>
+      typeof route.path === 'string' && typeof route.title === 'string')
+    .map(({ path, title }) => ({ path, title, component: PageHost })),
+  { path: 'calendar/:date', title: 'Calendar', component: PageHost },
+  { path: 'guide/:slug', title: 'Guide', component: PageHost },
+];
 
 /** The shell as the admin sees it, unless a test already gave the session a
  *  role (v207). Called late so a test can still override providers first. */
@@ -452,7 +471,7 @@ describe('shell navigation', () => {
   it('drops the tape on a phone before it lets the bar overflow', () => {
     const css = SHELL_CSS;
     // v95 A2's declared breakpoint. The subtitle it used to drop at 1023px
-    // has left the bar (v277: the bar leads with the parent link).
+    // has left the bar (v277: the bar's h1 carries the title).
     expect(css).toMatch(/max-width:\s*639px[\s\S]*\.tape-strip[\s\S]*display:\s*none/);
     expect(css).not.toContain('.page-subtitle');
   });
@@ -984,10 +1003,10 @@ describe('shell top bar (v195 Phase 3, correction 9)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('leads the bar with the wordmark, the divider and the parent link, empty on a list page (v277 §3.1)', async () => {
+  it('leads the bar with the wordmark, the divider, the parent link and the title, the link empty on a list page (v277 §3.1)', async () => {
     const el = await barAt('/trades');
     const bar = el.querySelector('header.topbar')!;
-    ['a.brand', 'span.topbar-divider', 'sb-parent-link'].forEach((selector, index) =>
+    ['a.brand', 'span.topbar-divider', 'sb-parent-link', 'h1.bar-title'].forEach((selector, index) =>
       expect(bar.children[index].matches(selector), selector).toBe(true));
     expect(bar.querySelector('sb-parent-link a')).toBeNull();
     expect(el.querySelector('sb-breadcrumb, nav[aria-label="Breadcrumb"]')).toBeNull();
@@ -1326,7 +1345,8 @@ describe('shell on a phone (v195 Phase 3)', () => {
     // v203 Retired 'collapses the bar to the title, the two chips, …' (spec v202 §3).
     const { el } = await mount();
     const bar = el.querySelector('header.topbar')!;
-    const order = ['a.brand', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu', 'sb-scan-progress'];
+    const order = ['a.brand', 'h1.bar-title', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu',
+      'sb-scan-progress'];
     expect(bar.children).toHaveLength(order.length);
     order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
     const brand = bar.querySelector('a.brand')!;
@@ -1843,9 +1863,9 @@ describe('shell top bar (v203, spec v202 §3)', () => {
     return f.nativeElement as HTMLElement;
   }
 
-  it('orders the bar: wordmark, divider, parent link, cluster, search, theme, avatar', () => {
+  it('orders the bar: wordmark, divider, parent link, title, cluster, search, theme, avatar', () => {
     const bar = render().querySelector('header.topbar')!;
-    const order = ['a.brand', 'span.topbar-divider', 'sb-parent-link', 'div.status-cluster',
+    const order = ['a.brand', 'span.topbar-divider', 'sb-parent-link', 'h1.bar-title', 'div.status-cluster',
       'button.palette-trigger', 'button.theme-toggle', 'sb-hint', 'sb-profile-menu', 'sb-scan-progress'];
     expect(bar.children).toHaveLength(order.length);
     order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
@@ -2140,5 +2160,60 @@ describe('shell attention toasts (v254 §4)', () => {
     expect(el.querySelector('.att-live[aria-live="polite"]')!.textContent!.trim()).toBe('AAPL entry filled');
     const service = TestBed.inject(ToastService);
     service.toasts().forEach((t) => service.dismiss(t.id));
+  });
+});
+
+describe("the one h1 is the bar's (v277 §3.1, correction 1)", () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(HEADED_ROUTES), { provide: TitleStrategy, useClass: HeadingTitleStrategy }],
+    });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub('lg') });
+  });
+
+  async function at(url: string) {
+    const fixture = createShell();
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl(url);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it.each(HEADED_ROUTES.map((route) => [sampleUrl(route.path!), route.title as string]))(
+    "draws exactly one h1 on %s, the bar's, reading %s",
+    async (url, title) => {
+      const { el } = await at(url);
+      const headings = el.querySelectorAll('h1');
+      expect(headings).toHaveLength(1);
+      expect(headings[0].matches('header.topbar > h1.bar-title')).toBe(true);
+      expect(headings[0].textContent!.trim()).toBe(title);
+      expect(headings[0].getAttribute('title')).toBe(title);
+      expect(el.querySelector('main.workspace sb-page header.bar .heading > sb-as-of-mark')).not.toBeNull();
+    },
+  );
+
+  it('names the record a detail page sets, in its words and its hint, and the route again on leaving', async () => {
+    const { fixture, el } = await at('/trades/812');
+    TestBed.inject(RouteTitleService).setDetail('NVDA #812');
+    fixture.detectChanges();
+    const h1 = el.querySelector('header.topbar h1.bar-title')!;
+    expect(h1.textContent!.trim()).toBe('NVDA #812');
+    expect(h1.getAttribute('title')).toBe('NVDA #812');
+    expect(h1.previousElementSibling!.matches('sb-parent-link')).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/trades');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(h1.textContent!.trim()).toBe('Trades');
+  });
+
+  it('ellipsises the title, the one bar item that shrinks (v277 §3.1)', () => {
+    const body = ruleBody(SHELL_CSS, '.bar-title');
+    for (const declaration of ['flex: 1 1 auto;', 'min-width: 0;', 'margin: 0;', 'overflow: hidden;',
+      'text-overflow: ellipsis;', 'white-space: nowrap;', 'font-weight: 600;', 'letter-spacing: -0.02em;']) {
+      expect(body).toContain(declaration);
+    }
   });
 });

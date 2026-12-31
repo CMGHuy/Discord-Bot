@@ -111,12 +111,12 @@ function sign(value: number | null): 'pos' | 'neg' | null {
   imports: [Icon, DayTradeCard, EmptyStateComponent, Hint, Page, Panel, RouterLink, Segmented, StatStrip, StatTile, TabBar],
   host: { class: 'register-presentation' },
   template: `
-    <!-- v195 Phase 4, §5.2: the long date is the page's one h1. v277
+    <!-- v195 Phase 4, §5.2: the long date is the bar's heading (setDetail). v277
          correction 19: the paper caption carries data, so it stays, first in
          the content, on a day with no trades too. The breadcrumb's detail
          segment is the long date; its Calendar crumb links back. No scope bar
          on a detail route. -->
-    <sb-page [heading]="title()">
+    <sb-page>
       <!-- The header's right: the stale notice, then the day stepper. The
            month link keeps the filtered-month return the old "← Calendar"
            link carried (v165 D6); the breadcrumb crumb opens /calendar bare. -->

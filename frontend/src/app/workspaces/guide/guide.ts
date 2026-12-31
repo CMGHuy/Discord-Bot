@@ -35,7 +35,7 @@ export const GUIDE_NOTICE = 'Education about a paper-trading tool, not advice: a
   encapsulation: ViewEncapsulation.None,
   imports: [Async, Button, Drawer, NgComponentOutlet, NgTemplateOutlet, Page, Panel, RouterLink, Select, TextInput],
   template: `
-    <sb-page [heading]="chapter()?.title ?? null">
+    <sb-page>
       <div page-primary class="guide-layout">
         @if (tocMode() === 'picker') {
           <div class="guide-bar">

@@ -35,6 +35,7 @@ import { LongPress } from '../ui/long-press';
 import { ProfileMenu } from './profile-menu';
 import { RouteLoadingService } from '../routing/route-loading.service';
 import { RouteRefreshService } from '../routing/route-refresh.service';
+import { RouteTitleService } from '../routing/route-title.service';
 import { SessionStore } from '../stores/session.store';
 import { ParentLink } from './parent-link';
 import { KillswitchChip } from './killswitch-chip';
@@ -87,6 +88,9 @@ import { VoiceNotifier } from '../voice/voice-notifier';
  *
  * **The parent link.** On a detail page the bar leads with `sb-parent-link`
  * ("‹ Trades"), from 640px (v277 §3.1, correction 18).
+ *
+ * **The one heading.** The bar's `h1.bar-title` is the page's only `<h1>`:
+ * `sb-page` draws none (v277 §3.1).
  */
 /** The zoom steps the control offers, as root-font percentages. A closed
  *  set so a stored value can be validated against it. */
@@ -143,6 +147,10 @@ export class Shell {
   /** The destination and section the current URL belongs to (v202 §1):
    *  the section tabs read it, and the rail (V203-1) lights its entry. */
   protected readonly navHere = computed(() => navEntryFor(this.url()));
+
+  /** v277 §3.1: the page's one h1, in the bar -- the route title, or the
+   *  record a detail page names (RouteTitleService.heading). */
+  protected readonly heading = inject(RouteTitleService).heading;
 
   /** The destination the rail lights: one entry, or none off the nav model. */
   protected readonly activePath = computed(() => this.navHere()?.entry.path ?? null);

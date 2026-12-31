@@ -72,6 +72,9 @@
              640px; empty on a list page. -->
         <sb-parent-link />
       }
+      <!-- v277 §3.1: the page's one h1. Only it shrinks: it ellipsises, its
+           full words in the hint and in document.title. -->
+      <h1 class="bar-title" [attr.title]="heading()">{{ heading() }}</h1>
       <!-- v203 (spec v202 D5): only the killswitch chip stays, plus the alarm
            chip while the bot is down, the stream is down or data is stale.
            Freshness, connection and the clock live in the Live dock and the

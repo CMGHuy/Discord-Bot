@@ -39,6 +39,15 @@
   min-width: 0;
   padding: var(--space-20);
 }
+/* v277 correction 2: the public page's one h1; the shell's bar is absent. */
+.credit-title {
+  margin: 0 0 var(--space-14);
+  color: var(--text);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
 @include below-wide {
   .public-bar {
     padding: var(--space-12) var(--space-14);

@@ -181,6 +181,22 @@
   background: var(--border);
 }
 
+/* v277 §3.1: the page's one h1. The only bar item that shrinks. */
+.bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* v195 §3.1: the palette trigger, a field-shaped quiet button. From v203 it
    follows the cluster at the bar's right edge (spec v202 §3): the cluster's
    auto left margin takes the free space. */

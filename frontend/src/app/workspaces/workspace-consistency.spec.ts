@@ -49,8 +49,11 @@ describe('workspace consistency (v85)', () => {
     expect(SOURCES.filter((s) => /display:\s*(grid|flex)/.test(s.source)).length).toBeGreaterThan(28);
   });
 
-  it('writes no h1 of its own — sb-page renders the one heading (D4, v195)', () => {
-    const offenders = SOURCES.filter((s) => /<h1[\s>]/.test(s.source)).map((s) => s.name);
+  it('writes no h1 of its own — the bar draws the one heading (v277 §3.1)', () => {
+    // v277 correction 2: the logged-out frame has no shell bar, so it draws its own.
+    const offenders = SOURCES
+      .filter((s) => s.name !== 'credit/public-credit.ts' && /<h1[\s>]/.test(s.source))
+      .map((s) => s.name);
     expect(offenders).toEqual([]);
   });
 
@@ -292,7 +295,7 @@ describe('every route is an sb-page (v195 Phase 4, § Testing)', () => {
     expect(slotCount(source, 'page-primary')).toBe(1);
   });
 
-  it('leaves sb-section-head to the gallery: sb-page heads every page', () => {
+  it('leaves sb-section-head to the gallery: the bar heads every page', () => {
     const offenders = PAGE_ROUTES
       .filter((path) => path !== 'gallery/gallery.ts')
       .filter((path) => /<sb-section-head[\s>]/.test(routeSource(path)));

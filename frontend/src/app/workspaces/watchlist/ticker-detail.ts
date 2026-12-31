@@ -67,11 +67,10 @@ export const TICKER_TRADES_CAP = 25;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, Page, Panel, DataTable, ChartContainer, ChartFullscreen, ChartToolbar, RowLink, TradeChart, Icon],
   template: `
-    <!-- v195 Phase 4: the symbol is the page's one h1 (the route title,
-         "Ticker detail", names nothing). The breadcrumb's detail segment is
-         the symbol too, and its Watchlist crumb is the way back, so there is
-         no in-page back link and no scope bar (spec §5.2). -->
-    <sb-page [heading]="symbol()">
+    <!-- v277 §3.1: the symbol heads the page from the bar (setDetail), and the
+         bar's '‹ Watchlist' is the way back, so no in-page back link and no
+         scope bar (spec §5.2). -->
+    <sb-page>
       <span page-actions class="counts">
         {{ openCount() }} open · {{ closedCount() }} closed
       </span>
