@@ -261,7 +261,8 @@ as today; near and stale last while true. `prefers-reduced-motion` still removes
   that it is a lock on the profile button, named "Read-only", and the first line of its menu.
 - **Compact below 1024px** (partner decision, 2026-12-31; it replaces the badge in words from 640px): the voice
   button is icon only and the status button reads its short words, both keeping their full accessible names.
-  A viewer's voice button stays icon only through 1439px (the `md` band), so the title keeps its 96px at 1024.
+  A viewer's voice button stays icon only up to 1919px, with words from 1920 (partner decision, 2026-12-31), so
+  the title keeps its 96px; admins see words from 1024.
 - **The one `<h1>` is the bar's.** `sb-page` and `sb-section-head` (level 1) stop drawing theirs and hand their
   text to `RouteTitleService`, which already carries title and detail, and which clears on navigation.
   `focusWorkspaceHeading` and `as-of-mark` focus the bar's heading. Page specs assert the title passed to
@@ -309,7 +310,7 @@ still needed, an "Enable voice" button stays in the bar, icon only below 1024px 
 | Voice chip | Status menu, or the bar while a tap is needed |
 | Live strip below 1024px, docked Live column, its edge tab and v254 fold strip | Deleted; "Open activity" opens the drawer or sheet. The column's width goes to the page |
 | Killswitch strip, refresher banner | Kept |
-| Scan progress, route load bar | Kept, on the bar's bottom edge |
+| Scan progress, route load bar | Kept. The route load bar sits on the bar's bottom edge; the scan strip sits below the status banners and reaches that edge only once they scroll away |
 | Theme button | Profile menu, at every width |
 | Wordmark, breadcrumb | §3.1 |
 | Section tabs, phone tab bar, rail | Kept |

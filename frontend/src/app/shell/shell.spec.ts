@@ -1718,11 +1718,12 @@ describe('shell voice notifications (v227)', () => {
   }
 
   /* Partner decision 2026-12-31: the bar is compact below 1024px. A viewer keeps the icon-only
-   * chip through the md band (1024-1439), where the worded badge squeezes the title. */
+   * chip up to 1919 (words from 1920), where the worded badge squeezes the title. */
   it.each<[number, 'admin' | 'viewer', boolean]>([
     [639, 'admin', true], [640, 'admin', true], [767, 'admin', true], [1023, 'admin', true], [1024, 'admin', false],
+    [1440, 'admin', false], [1919, 'admin', false], [1920, 'admin', false],
     [639, 'viewer', true], [640, 'viewer', true], [767, 'viewer', true], [1023, 'viewer', true], [1024, 'viewer', true],
-    [1440, 'viewer', false],
+    [1440, 'viewer', true], [1919, 'viewer', true], [1920, 'viewer', false],
   ])('at %spx the %s voice chip is icon only: %s, its action named either way', (width, role, iconOnly) => {
     const chip = barAt(width, role).querySelector('header.topbar sb-voice-chip button.voice-chip')!;
     expect(chip.classList.contains('icon-only')).toBe(iconOnly);

@@ -175,10 +175,10 @@ export class Shell {
   protected readonly searchField = computed(() => !this.viewport.isNarrow());
   /** Below 1024px the bar is compact (partner 2026-12-31). */
   protected readonly isNarrow = this.viewport.isNarrow;
-  /** The speaker alone below 1024px, and for a viewer through `md` (1024-1439),
+  /** The speaker alone below 1024px, and for a viewer up to 1919px (words from 1920),
    *  where the worded badge would squeeze the title under its 96px floor. */
   protected readonly voiceIconOnly = computed(
-    () => this.viewport.isNarrow() || (this.session.isViewer() && this.viewport.viewport() === 'md'),
+    () => this.viewport.isNarrow() || (this.session.isViewer() && this.viewport.viewport() !== 'xl'),
   );
   /** The viewer badge adds the account name only where the bar has room for it (v277 §3.1). */
   protected readonly badgeCompact = computed(() => this.viewport.viewport() !== 'xl');
