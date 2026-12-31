@@ -99,8 +99,6 @@ describe('v179: controls that keep their look and take .sb-hit', () => {
     ['src/app/workspaces/system/settings-tab.ts', /<summary class="sb-hit">/],
     // The rail's brand mark pads with .sb-hit rather than grow.
     ['src/app/shell/shell.html', /<a class="rail-brand sb-hit" routerLink="\/dashboard"/],
-    // v203: the top bar's wordmark link keeps its size and pads with .sb-hit.
-    ['src/app/shell/shell.html', /<a class="brand sb-hit" routerLink="\/dashboard"/],
     // v277 §3.1: the bar's parent link keeps its size and pads with .sb-hit.
     ['src/app/shell/parent-link.ts', /<a class="parent-link sb-hit"/],
     // Tooltip-only chart marks and the Versions timeline (v179 audit): thin by data, padded by .sb-hit.

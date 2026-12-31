@@ -3,11 +3,9 @@ import {
   Component,
   computed,
   effect,
-  ElementRef,
   inject,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
@@ -165,7 +163,10 @@ export class Shell {
   /* -- v195 Phase 3: the phone shell ---------------------------------- */
 
   /** Below 640px the rail gives way to the bottom tab bar and More sheet. */
-  protected readonly isPhone = inject(ViewportService).isPhone;
+  private readonly viewport = inject(ViewportService);
+  protected readonly isPhone = this.viewport.isPhone;
+  /** The search field from 1024px, its icon below (v277 §3.1). */
+  protected readonly searchField = computed(() => !this.viewport.isNarrow());
 
   /** The More sheet's open state. The shell owns it: the tab bar asks, the
    *  sheet reports a close, and a wider window forgets it. */
@@ -304,14 +305,10 @@ export class Shell {
    *  `data-density` attribute on <html>. */
   protected readonly density = inject(DensityService);
 
-  /** Trading desk or Dark blue for this browser (specs v225, v277): the bar button and the
-   *  profile menu's Theme row both write through ThemeService, which owns
-   *  `ui.theme`, `data-theme` and the theme-color meta. */
+  /** Trading desk or Dark blue for this browser (specs v225, v277): the profile menu's Theme
+   *  row writes through ThemeService, which owns `ui.theme`, `data-theme` and the theme-color
+   *  meta. */
   protected readonly theme = inject(ThemeService);
-
-  /** The bar button's element, for its anchored hint: `#themeToggle` on a
-   *  `button[sb-button]` names the Button component, not the element. */
-  protected readonly themeToggleRef = viewChild('themeToggle', { read: ElementRef<HTMLElement> });
 
   /**
    * Killswitch state, owned by the shell rather than by RiskStore.

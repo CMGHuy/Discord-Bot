@@ -55,19 +55,7 @@
 
   <div class="main">
     <header class="topbar">
-      <!-- v247 (spec v240 §5, D8): the two-tone "Bomeo Capital" wordmark
-           leads the bar on every device: Bomeo in the text colour, Capital in
-           the accent. &ngsp; is the space Angular keeps between the two
-           spans. On a phone the diamond sits before it (the rail that carries
-           it elsewhere is hidden there). A link, never a heading. -->
-      <a class="brand sb-hit" routerLink="/dashboard" aria-label="Bomeo Capital — go to the Dashboard">
-        @if (isPhone()) {
-          <sb-icon name="brand" title="" />
-        }
-        <span class="word"><span>Bomeo</span>&ngsp;<span>Capital</span></span>
-      </a>
       @if (!isPhone()) {
-        <span class="topbar-divider" aria-hidden="true"></span>
         <!-- v277 §3.1, correction 18: the way back from a detail page, from
              640px; empty on a list page. -->
         <sb-parent-link />
@@ -91,14 +79,14 @@
         }
         <sb-status-button [entries]="statusEntries()" [killswitch]="killswitchState()" (activityRequested)="openActivity()" />
       </div>
-      <!-- v195 §3.1: the command palette's trigger (Ctrl K), after the cluster
-           from v203. A phone uses the search icon instead. -->
-      @if (!isPhone()) {
+      <!-- v195 §3.1, v277 §3.1: the command palette's trigger (Ctrl K): a field from
+           1024px, an icon below. Below 1440px the field says "Search" alone. -->
+      @if (searchField()) {
         <button sb-button variant="ghost" type="button" class="palette-trigger"
                 aria-haspopup="dialog" [attr.aria-expanded]="paletteOpen()"
                 aria-keyshortcuts="Control+K Meta+K /" (click)="openPalette()">
           <span class="glyph" aria-hidden="true"><sb-icon name="search" /></span>
-          <span class="trigger-text">Search or jump…</span>
+          <span class="trigger-text">Search<span class="trigger-more"> or jump…</span></span>
           <kbd class="shortcut" aria-hidden="true">{{ paletteShortcut }}</kbd>
         </button>
       } @else {
@@ -107,28 +95,14 @@
           <sb-icon name="search" />
         </button>
       }
-      <!-- v225, v277: Trading desk / Dark blue, tablet and desktop only; a phone switches
-           in the profile menu's Theme row. The name stays fixed, the state is
-           aria-pressed, shown as the accent glyph on the accent tint. -->
-      @if (!isPhone()) {
-        <button sb-button variant="icon" type="button" class="theme-toggle sb-hit" #themeToggle
-                aria-label="Dark blue theme" [attr.aria-pressed]="theme.theme() === 'navy'"
-                (click)="theme.toggle()">
-          <sb-icon name="theme" title="" />
-        </button>
-        @if (themeToggleRef(); as toggle) {
-          <sb-hint [anchor]="toggle.nativeElement" text="Dark blue theme" />
-        }
-      }
       <sb-profile-menu [zoom]="zoom()" [state]="connection.state()"
                        [botAlive]="connection.botAlive()" [marketActive]="connection.marketActive()" (zoomCycled)="cycleZoom()"
                        [density]="density.density()" (densityChanged)="density.set($event)"
                        [theme]="theme.theme()" (themeChanged)="theme.set($event)"
                        (signedOut)="logout()" />
-      <!-- Hung from the bar's bottom edge (shell.css), never in the flow: an
-           automatic scan runs every SCAN_INTERVAL_MINUTES all session, and a
-           strip that took layout would shunt the page down and back. In the
-           sticky bar it shows on every route. -->
+      <!-- v277 correction 16: both progress cues sit on the bar's bottom edge, the route bar
+           inside it and the scan strip hanging under it, never in the flow. In the sticky bar
+           they show on every route. -->
       @if (routeLoading.visible()) {
         <sb-load-bar class="route-bar" [label]="routeLoading.label()" />
       }

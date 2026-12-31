@@ -99,7 +99,7 @@ describe('v240: navigation, brand, active and focus never read --pos/--neg', () 
     const shell = SOURCES.find(({ name }) => name === SHELL_CSS)!;
     const navRules = styleRules(SHELL_CSS, shell.source).filter((rule) => SHELL_NAV_SELECTOR.test(rule.selector));
     expect(navRules.map((rule) => rule.selector)).toContain('.rail-link.active');
-    expect(navRules.map((rule) => rule.selector)).toContain('.brand .word');
+    expect(navRules.map((rule) => rule.selector)).toContain('.rail-brand');
   });
 
   for (const [file, selector, why] of STATUS_STATES) {

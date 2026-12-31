@@ -357,18 +357,12 @@ describe('shell navigation', () => {
     expect(readFileSync(join(process.cwd(), 'src/app/shell/shell.html'), 'utf8')).not.toContain('data-route-enter');
   });
 
-  it('puts the route bar on the edge opposite the scan strip, named for no transition (v277 §2.6, source text)', () => {
+  it('puts the route bar on the bottom edge with the scan strip under it, named for no transition (v277 correction 16)', () => {
     const css = componentCss('app/shell/shell.ts');
-    expect(ruleBody(css, '.topbar > .route-bar')).toContain('inset: 0 0 auto;');
-    expect(css).not.toContain('view-transition-name');
+    expect(ruleBody(css, '.topbar > .route-bar')).toContain('inset: auto 0 0;');
     expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
+    expect(css).not.toContain('view-transition-name');
     expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
-  });
-  it('lets the palette trigger give way while the parent link keeps its width (v277 §3.1)', () => {
-    const css = componentCss('app/shell/shell.ts');
-    expect(ruleBody(css, '.palette-trigger')).toMatch(/flex: 0 20 260px/);
-    expect(css).not.toContain('.topbar-lead');
-    expect(ruleBody(componentCss('app/shell/parent-link.ts'), ':host')).toContain('flex: none;');
   });
   it('tightens the top bar gaps below 1440 so the crumb and the search words are not ellipsised (v253 audit)', () => {
     const css = componentCss('app/shell/shell.ts').replace(/\s+/g, ' ');
@@ -513,15 +507,6 @@ describe('shell.css breakpoints', () => {
 
     expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
-  });
-});
-
-describe('shell phone bar worst case (v210)', () => {
-  const css = SHELL_CSS;
-  const phone = css.slice(css.lastIndexOf('@media (max-width: 639px)'));
-
-  it('lets the chip cluster shrink so search and the profile avatar stay on screen', () => {
-    expect(phone).toMatch(/\.status-cluster \{[^}]*min-width: 0;/);
   });
 });
 
@@ -995,10 +980,10 @@ describe('shell top bar (v195 Phase 3, correction 9)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('leads the bar with the wordmark, the divider, the parent link and the title, the link empty on a list page (v277 §3.1)', async () => {
+  it('leads the bar with the parent link and the title, the link empty on a list page (v277 §3.1)', async () => {
     const el = await barAt('/trades');
     const bar = el.querySelector('header.topbar')!;
-    ['a.brand', 'span.topbar-divider', 'sb-parent-link', 'h1.bar-title'].forEach((selector, index) =>
+    ['sb-parent-link', 'h1.bar-title'].forEach((selector, index) =>
       expect(bar.children[index].matches(selector), selector).toBe(true));
     expect(bar.querySelector('sb-parent-link a')).toBeNull();
     expect(el.querySelector('sb-breadcrumb, nav[aria-label="Breadcrumb"]')).toBeNull();
@@ -1022,11 +1007,9 @@ describe('shell top bar (v195 Phase 3, correction 9)', () => {
     const css = SHELL_CSS;
     const shell = css.match(/^\.shell \{[^}]*\}/m)?.[0] ?? '';
     expect(shell).toContain('--rail-width: 64px;');
-    expect(shell).toContain('--topbar-h: 40px;');
+    expect(shell).toContain('--topbar-h: 48px;');
     expect(shell).toContain('grid-template-columns: var(--rail-width) 1fr;');
     expect(shell).not.toContain('transition');
-    // The touch rules win (spec §1.4): the bar grows to hold 44px controls.
-    expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{\s*\.shell \{\s*--topbar-h: 48px;\s*\}/);
   });
 });
 
@@ -1160,63 +1143,9 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     expect(pressed.textContent!.trim()).toBe('Comfortable');
   });
 
-  const themeButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header.topbar > button.theme-toggle')!;
-
-  it('toggles Dark blue from the bar: aria-pressed, data-theme and ui.theme move together', async () => {
-    const { fixture, el } = await mount();
-    const button = themeButton(el);
-    expect(button.getAttribute('aria-label')).toBe('Dark blue theme');
-    // v277: Trading desk is the default, so the bar starts unpressed.
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(html.dataset['theme']).toBe('desk');
-
-    button.click();
-    await settle(fixture);
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(html.dataset['theme']).toBe('navy');
-    expect(stored.get('ui.theme')).toBe('navy');
-    expect(button.getAttribute('aria-label')).toBe('Dark blue theme');
-
-    button.click();
-    await settle(fixture);
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(html.dataset['theme']).toBe('desk');
-    expect(stored.get('ui.theme')).toBe('desk');
-  });
-
-  it.each([
-    { case: 'pressed when this browser stored Dark blue', theme: 'navy', pressed: 'true', applied: 'navy' },
-    { case: 'unpressed when this browser stored Trading desk', theme: 'desk', pressed: 'false', applied: 'desk' },
-    { case: 'unpressed on Trading desk when this browser stored the retired Black', theme: 'graphite', pressed: 'false', applied: 'desk' },
-  ])('starts $case', async ({ theme, pressed, applied }) => {
-    stored.set('ui.theme', theme);
-    const { el } = await mount();
-    expect(themeButton(el).getAttribute('aria-pressed')).toBe(pressed);
-    expect(html.dataset['theme']).toBe(applied);
-    expect(stored.get('ui.theme')).toBe(theme);
-  });
-
-  it('is a 44px-hit icon button with the theme glyph and an anchored "Dark blue theme" hint', async () => {
-    const { el } = await mount();
-    const button = themeButton(el);
-    expect(button.classList).toContain('sb-hit');
-    expect(button.classList).toContain('icon');
-    expect(button.querySelector('sb-icon')).not.toBeNull();
-    const tip = el.querySelector('header.topbar > sb-hint [role=tooltip]')!;
-    expect(tip.textContent!.trim()).toBe('Dark blue theme');
-    expect(button.getAttribute('aria-describedby')).toBe(tip.id);
-  });
-
-  it('shows the pressed state as the accent glyph on the accent tint', () => {
-    const css = SHELL_CSS;
-    const rule = css.match(/\.theme-toggle\[aria-pressed=true\][^{]*\{[^}]*\}/)?.[0] ?? '';
-    expect(rule).toContain('color: var(--accent);');
-    expect(rule).toContain('background: var(--accent-soft);');
-    expect(css).toMatch(/\.theme-toggle\[aria-pressed=true\]:not\(\[disabled\]\):hover/);
-  });
 });
 
-describe('v225: one theme across the bar button and the profile menu', () => {
+describe('the theme lives in the profile menu (v225, v277 §3.2)', () => {
   const NOW = Date.parse('2026-10-27T12:00:00Z');
   const html = document.documentElement;
   let stored: Map<string, string>;
@@ -1263,47 +1192,29 @@ describe('v225: one theme across the bar button and the profile menu', () => {
     themeSegments(el).find((button) => button.textContent!.trim() === label)!;
   const pressedSegment = (el: HTMLElement) =>
     themeSegments(el).find((button) => button.getAttribute('aria-pressed') === 'true')!.textContent!.trim();
-  const barButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header.topbar button.theme-toggle');
-
-  it('writes ui.theme and data-theme from the menu row, and the bar button follows', async () => {
+  it.each<Viewport>(['xs', 'sm', 'lg'])('switches from the menu row, the only control in the frame, at %s', async (viewport) => {
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
     const { fixture, el } = await mount();
     expect(html.dataset['theme']).toBe('desk');
+    expect(el.querySelector('button.theme-toggle')).toBeNull();
     await openMenu(fixture, el);
     segment(el, 'Dark blue').click();
     await settle(fixture);
-    expect(html.dataset['theme']).toBe('navy');
-    expect(stored.get('ui.theme')).toBe('navy');
-    expect(pressedSegment(el)).toBe('Dark blue');
-    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('moves the pressed segment when the bar button is clicked, and the bar when the menu is', async () => {
-    const { fixture, el } = await mount();
-    await openMenu(fixture, el);
-    expect(pressedSegment(el)).toBe('Trading desk');
-    barButton(el)!.click();
-    await settle(fixture);
-    expect(html.dataset['theme']).toBe('navy');
-    // A click outside the menu closes it (ProfileMenu's document click); reopen to read it.
-    if (!el.querySelector('sb-profile-menu [role=menu]')) await openMenu(fixture, el);
-    expect(pressedSegment(el)).toBe('Dark blue');
+    expect([html.dataset['theme'], stored.get('ui.theme'), pressedSegment(el)]).toEqual(['navy', 'navy', 'Dark blue']);
     segment(el, 'Trading desk').click();
     await settle(fixture);
-    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('false');
-    expect(stored.get('ui.theme')).toBe('desk');
+    expect([html.dataset['theme'], stored.get('ui.theme')]).toEqual(['desk', 'desk']);
   });
 
-  it('keeps the Theme row on a phone, where it is the only switch', async () => {
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(true), isNarrow: signal(true), viewport: signal('xs') },
-    });
+  it.each([
+    { stored: 'navy', applied: 'navy', label: 'Dark blue' },
+    { stored: 'desk', applied: 'desk', label: 'Trading desk' },
+    { stored: 'graphite', applied: 'desk', label: 'Trading desk' },   // the retired Black, left as stored
+  ])('starts on $applied when this browser stored $stored', async (row) => {
+    stored.set('ui.theme', row.stored);
     const { fixture, el } = await mount();
-    expect(barButton(el)).toBeNull();
     await openMenu(fixture, el);
-    segment(el, 'Dark blue').click();
-    await settle(fixture);
-    expect(html.dataset['theme']).toBe('navy');
-    expect(stored.get('ui.theme')).toBe('navy');
+    expect([html.dataset['theme'], pressedSegment(el), stored.get('ui.theme')]).toEqual([row.applied, row.label, row.stored]);
   });
 });
 
@@ -1344,27 +1255,6 @@ describe('shell on a phone (v195 Phase 3)', () => {
     expect(phoneBlock).toMatch(/\.rail \{\s*display: none;\s*\}/);
     expect(phoneBlock).toMatch(/\.shell \{\s*grid-template-columns: 1fr;\s*\}/);
     expect(phoneBlock).toMatch(/\.main \{\s*padding-bottom: calc\(56px \+ env\(safe-area-inset-bottom\)\);\s*\}/);
-  });
-
-  it('leads the phone bar with the diamond and the wordmark, then the cluster, the search icon and the avatar', async () => {
-    // v203 Retired 'collapses the bar to the title, the two chips, …' (spec v202 §3).
-    const { el } = await mount();
-    const bar = el.querySelector('header.topbar')!;
-    const order = ['a.brand', 'h1.bar-title', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu',
-      'sb-scan-progress'];
-    expect(bar.children).toHaveLength(order.length);
-    order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
-    const brand = bar.querySelector('a.brand')!;
-    expect(brand.firstElementChild!.matches('sb-icon')).toBe(true);
-    expect(brand.querySelectorAll('.word span')).toHaveLength(2);
-    expect(bar.querySelector('sb-parent-link, span.topbar-divider, button.palette-trigger')).toBeNull();
-    expect(bar.querySelector('button.theme-toggle')).toBeNull();
-    const search = bar.querySelector('button.search-trigger')!;
-    expect(search.getAttribute('aria-label')).toBe('Search or jump to a page');
-    // The magnifier: sb-icon's default label for 'search' (V195-14).
-    expect(search.querySelector('sb-icon')!.getAttribute('title')).toBe('Search');
-    expect(bar.querySelector('.status-cluster sb-status-button')).not.toBeNull();
-    expect(bar.querySelector('sb-alarm-chip, sb-killswitch-chip')).toBeNull();
   });
 
   it('opens the More sheet from the More tab, and the tab closes it again', async () => {
@@ -1440,7 +1330,7 @@ describe('shell command palette (v195 §3.1)', () => {
     phone = signal(false);
     TestBed.configureTestingModule({ providers: shellProviders() });
     TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: phone, isNarrow: signal(false), viewport: signal('md') },
+      useValue: { isPhone: phone, isNarrow: phone, viewport: signal('md') },
     });
   });
 
@@ -1478,7 +1368,7 @@ describe('shell command palette (v195 §3.1)', () => {
     const trigger = el.querySelector<HTMLButtonElement>('header.topbar > button.palette-trigger')!;
     // v203 Moved (spec v202 §3): the Ctrl K trigger follows the cluster.
     expect(trigger.previousElementSibling!.matches('div.status-cluster')).toBe(true);
-    expect(trigger.nextElementSibling!.matches('button.theme-toggle')).toBe(true);   // v225: then the theme toggle, then the avatar
+    expect(trigger.nextElementSibling!.matches('sb-profile-menu')).toBe(true);
     expect(trigger.textContent).toContain('Search or jump…');
     expect(trigger.getAttribute('aria-keyshortcuts')).toBe('Control+K Meta+K /');
     expect(trigger.querySelector('kbd.shortcut')!.getAttribute('aria-hidden')).toBe('true');
@@ -1738,60 +1628,6 @@ describe('shell activity drawer (v277 §3.2, correction 9)', () => {
   it('keeps the docked column out of the stylesheet', () => {
     const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/live-column|--dock-width|dock-open|dock-collapsed|dock-folded/);
-  });
-});
-
-describe('shell top bar (v203, spec v202 §3)', () => {
-  beforeEach(() => {
-    TestBed.configureTestingModule({ providers: shellProviders([{ path: 'trades', component: Blank }]) });
-    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: signal(false), isNarrow: signal(false), viewport: signal('lg') } });
-  });
-
-  function render(): HTMLElement {
-    const f = createShell();
-    f.detectChanges();
-    f.detectChanges();
-    return f.nativeElement as HTMLElement;
-  }
-
-  it('orders the bar: wordmark, divider, parent link, title, cluster, search, theme, avatar', () => {
-    const bar = render().querySelector('header.topbar')!;
-    const order = ['a.brand', 'span.topbar-divider', 'sb-parent-link', 'h1.bar-title', 'div.status-cluster',
-      'button.palette-trigger', 'button.theme-toggle', 'sb-hint', 'sb-profile-menu', 'sb-scan-progress'];
-    expect(bar.children).toHaveLength(order.length);
-    order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
-    expect(bar.querySelector('span.topbar-divider')!.getAttribute('aria-hidden')).toBe('true');
-  });
-
-  it('renders the two-tone wordmark as two spans with a real space between them (v247, spec v240 D8)', () => {
-    const word = render().querySelector('header.topbar > a.brand .word')!;
-    expect(word.querySelectorAll('span')).toHaveLength(2);
-    expect([...word.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['Bomeo', 'Capital']);
-    // An ordinary U+0020, not a no-break space and not nothing.
-    expect(word.textContent).toBe('Bomeo Capital');
-  });
-
-  it('draws Bomeo in the text colour at 600 and Capital in the accent at 500, in the sans face, linking to the Dashboard', () => {
-    const brand = render().querySelector('header.topbar > a.brand')!;
-    expect(brand.getAttribute('href')).toBe('/dashboard');
-    expect(brand.getAttribute('aria-label')).toBe('Bomeo Capital — go to the Dashboard');
-    expect(brand.querySelector('sb-icon')).toBeNull();          // the diamond heads the rail above phone width
-    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    const rule = (selector: string) =>
-      css.match(new RegExp('^' + selector.replace(/[.]/g, '[.]') + ' [{][^}]*[}]', 'm'))?.[0] ?? '';
-    const word = rule('.brand .word');
-    for (const declaration of ['font-family: var(--font-sans);', 'font-size: var(--text-body);', 'font-weight: 600;',
-      'letter-spacing: -0.02em;', 'white-space: nowrap;', 'color: var(--text);']) {
-      expect(word, declaration).toContain(declaration);
-    }
-    // No figures in a wordmark: no mono face and no tabular figures (v247 Decision 10).
-    expect(word).not.toContain('--font-mono');
-    expect(word).not.toContain('tabular-nums');
-    const capital = rule('.brand .word span:last-child');
-    expect(capital).toContain('color: var(--accent);');
-    expect(capital).toContain('font-weight: 500;');
-    // Nav and brand never read the money colours (spec v240 §1).
-    expect(word + capital).not.toMatch(/--pos|--neg/);
   });
 });
 
@@ -2095,5 +1931,56 @@ describe("the one h1 is the bar's (v277 §3.1, correction 1)", () => {
       'text-overflow: ellipsis;', 'white-space: nowrap;', 'font-weight: 600;', 'letter-spacing: -0.02em;']) {
       expect(body).toContain(declaration);
     }
+  });
+});
+
+describe('the bar frame (v277 §3.1)', () => {
+  const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+
+  function render(viewport: Viewport): HTMLElement {
+    TestBed.configureTestingModule({ providers: shellProviders() });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const FIELD = ['sb-parent-link', 'h1.bar-title', 'div.status-cluster', 'button.palette-trigger', 'sb-profile-menu', 'sb-scan-progress'];
+  const ICON = ['sb-parent-link', 'h1.bar-title', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu', 'sb-scan-progress'];
+  it.each<[Viewport, string[]]>([['xs', ICON.slice(1)], ['sm', ICON], ['md', FIELD], ['lg', FIELD], ['xl', FIELD]])(
+    'orders the bar at %s', (viewport, order) => {
+      const bar = render(viewport).querySelector('header.topbar')!;
+      expect(bar.children).toHaveLength(order.length);
+      order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
+    });
+
+  it.each<Viewport>(['xs', 'sm', 'lg'])('holds no wordmark, divider or theme button at %s', (viewport) => {
+    const el = render(viewport);
+    expect(el.querySelector('header.topbar')!.querySelector('a.brand, .word, .topbar-divider, button.theme-toggle')).toBeNull();
+    expect(el.querySelector('nav.rail > a.rail-brand')).not.toBeNull();   // CSS hides the rail on a phone
+  });
+
+  it('names the icon that replaces the search field below 1024', () => {
+    const search = render('sm').querySelector('button.search-trigger')!;
+    expect(search.getAttribute('aria-label')).toBe('Search or jump to a page');
+    expect(search.querySelector('sb-icon')!.getAttribute('title')).toBe('Search');
+  });
+
+  it('is 48px from 1024px and 56px below, whatever the pointer', () => {
+    expect(ruleBody(SHELL_CSS, '.shell')).toContain('--topbar-h: 48px;');
+    expect(css).toMatch(/@media \(max-width: 1023px\) \{ \.shell \{ --topbar-h: 56px; \} \}/);
+    expect(css.match(/--topbar-h:/g)).toHaveLength(2);
+  });
+
+  it('shrinks the title and nothing else', () => {
+    expect(ruleBody(SHELL_CSS, '.topbar > :not(.bar-title)')).toBe('flex: none;');
+    expect(ruleBody(SHELL_CSS, '.palette-trigger')).not.toMatch(/(?:^| )flex:/);
+    expect(ruleBody(SHELL_CSS, '.status-cluster')).not.toMatch(/min-width|margin-left/);
+  });
+
+  it('shortens the search field to its icon and one word below 1440', () => {
+    expect(ruleBody(SHELL_CSS, '.palette-trigger')).toContain('width: 260px;');
+    expect(css).toMatch(/@media \(max-width: 1439px\) \{[^@]*\.palette-trigger \{ width: auto; \}/);
+    expect(css).toMatch(/@media \(max-width: 1439px\) \{[^@]*\.palette-trigger \.trigger-more, \.palette-trigger \.shortcut \{ display: none; \}/);
   });
 });
