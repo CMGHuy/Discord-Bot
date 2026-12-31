@@ -335,3 +335,13 @@ V277-51b | part: 10 | code: frontend/src/app/workspaces/gallery/gallery.ts, fron
 V277-52 | part: 10 | code: docs/claude/ui-design.md, AGENTS.md, docs/guide/07-trade-plan.md, frontend/src/app/ui/tokens.spec.ts, frontend/src/app/ui/control-bar.component.scss, frontend/src/app/ui/control-bar.spec.ts, scripts/dev/sync_codex.py | spec: 2.6 Motion; 2.4 Tables; Testing and acceptance; Brief-time corrections, release 2 (2026-12-21) | needs: V277-51b
 V277-53 | part: 10 | code: frontend/scripts/layout-audit.mjs, frontend/scripts/layout-audit-lib.mjs, scripts/dev/ui_screenshot_diff.py | spec: Testing and acceptance; Risks | needs: V277-52
 ```
+
+## Results (close-out, 2027-01-01)
+
+Releases 2 and 3 shipped together: merge `4545798fc`, ui 1.65.0 and 1.66.0, deployed by CI run 53057032871 at `f919cf3aa` (the first run failed on lint; nothing deployed from it).
+
+- V277-53 FAILED on its own head: 1440px horizontal scroll (dashboard 79, trades 698, watchlist 24). Release 3 removes it, so release 2 was not shipped alone.
+- V277-74: defects fixed before merge. Still open, also on release 2: regime chip baseline 3.1px on trade and plan pages, analytics day panel findings, plan "pill stale" missing, chart layers menu off-screen at 390, waterfall tap target 43px at 640, trades pinned cell 6px low at 640, hints that do not open. New but older CSS: trades toolbar 2.4px at 1024. Audit-only: `layout-audit.mjs` `ready()` waits 30s on short pages.
+- Owed: viewer-role audit (no `AUDIT_VIEWER_*` account; the viewer bar was checked with a staged role), before/after partner screenshot review, live check of the production server.
+- Panel (ux-designer, senior-engineer, veteran-trader): no BLOCKING. Open advisories: popovers have no max-height on short windows; focus stays on "More filters"; date preset label stale past midnight; "No reading" wording; "Correction" drops "Stress"; "Market open" shown before status arrives; bar index figures carry no age.
+- guide: no reader-visible change. skills: none affected.
