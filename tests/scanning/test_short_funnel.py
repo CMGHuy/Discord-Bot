@@ -257,6 +257,9 @@ class _BaseLog:
     def get_stats(self, *a, **k):
         return {"win_rate": None, "closed": 0, "open": 1, "n": 0}
 
+    def open_count(self):
+        return 1
+
     def get_trades(self, **k):
         return []
 

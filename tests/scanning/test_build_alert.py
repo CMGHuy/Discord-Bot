@@ -32,6 +32,9 @@ class TradeLogFake:
     def get_stats(self, level=None):
         return {"open": len(self.open)}
 
+    def open_count(self):
+        return len(self.open)
+
 
 class Funnel:
     def __init__(self):

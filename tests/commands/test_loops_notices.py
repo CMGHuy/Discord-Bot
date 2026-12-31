@@ -21,7 +21,7 @@ def _wire(monkeypatch, chan):
     monkeypatch.setattr(config, "DISCORD_CHANNEL_TRADES_ID", "123", raising=False)
     monkeypatch.setattr(loops, "bot", types.SimpleNamespace(get_channel=lambda _id: chan),
                         raising=False)
-    monkeypatch.setattr(loops, "trade_log", types.SimpleNamespace(get_stats=lambda: {"open": 2}))
+    monkeypatch.setattr(loops, "trade_log", types.SimpleNamespace(open_count=lambda: 2))
 
 
 def test_config_change_posts_a_silent_config_embed(monkeypatch):
