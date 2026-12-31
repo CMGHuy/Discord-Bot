@@ -50,6 +50,12 @@ class ReadOnlyPlanStore:
     def open_plans(self):
         return self._inner.open_plans()
 
+    def owed_notices(self):
+        return self._inner.owed_notices()
+
+    def for_ticker(self, ticker):
+        return self._inner.for_ticker(ticker)
+
     def all(self):
         return self._inner.all()
 

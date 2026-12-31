@@ -139,7 +139,7 @@ def _presence_text() -> str:
     to the bot's own name updates in place and needs no channel message
     at all to prove the bot is up right now.
     """
-    open_count = trade_log.get_stats()["open"]
+    open_count = trade_log.open_count()
     plural = "" if open_count == 1 else "s"
     if runstate.is_scan_paused():
         return f"⏸ Paused · {open_count} open trade{plural}"
@@ -222,7 +222,7 @@ async def _check_session_transition(channel) -> None:
     if active == _session_was_active:
         return
 
-    open_count = (await asyncio.to_thread(trade_log.get_stats))["open"]
+    open_count = await asyncio.to_thread(trade_log.open_count)
     plural = "" if open_count == 1 else "s"
     pool = _WELCOME_MESSAGES if active else _GOODBYE_MESSAGES
     message = random.choice(pool).format(

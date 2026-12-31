@@ -127,3 +127,31 @@ def test_snapshot_quietly_reports_failure(tmp_path, monkeypatch):
     assert es.snapshot_quietly(str(env)) is False
     monkeypatch.undo()
     assert es.snapshot_quietly(str(env)) is True
+
+
+def _refuse(*_args, **_kwargs):
+    raise PermissionError(1, "Operation not permitted")
+
+
+def test_a_directory_owned_by_someone_else_is_still_snapshotted(tmp_path, monkeypatch):
+    """backups/env belongs to the container user after the v272 ownership step:
+    the deploy user may write in it (group) but may not chmod it."""
+    monkeypatch.setattr(es.os, "chmod", _refuse)
+    out = es.take_snapshot(str(_env(tmp_path)), now=T0)
+    assert pathlib.Path(out).read_text(encoding="utf-8") == "A=1\n"
+
+
+def test_an_unreadable_newest_snapshot_counts_as_changed(tmp_path, monkeypatch):
+    """A 0600 copy written by another user cannot be compared: keep a new one."""
+    env = _env(tmp_path)
+    first = es.take_snapshot(str(env), now=T0)
+    real = es._digest
+
+    def digest(path):
+        if path == first:
+            _refuse()
+        return real(path)
+
+    monkeypatch.setattr(es, "_digest", digest)
+    assert es.take_snapshot(str(env), now=T0 + dt.timedelta(hours=1)) is not None
+    assert len(es.snapshot_names(es.snapshot_dir(str(env)))) == 2

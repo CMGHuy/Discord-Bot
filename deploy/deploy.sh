@@ -110,7 +110,9 @@ export SWING_BOT_DB_IMAGE="$DB_IMAGE"
 # sudo. If both fail, archiving cannot work -- fatal when PG_ARCHIVE_MODE is
 # on (the exported var wins over .env, like compose), a loud warning otherwise.
 mkdir -p backups/env backups/pitr
-chmod 700 backups/env
+# Only its owner may chmod it; after the v272 ownership step that is the
+# container user, and the deploy user writes through the group.
+if [ -O backups/env ]; then chmod 700 backups/env; fi
 if [ "$(stat -c %u backups/pitr)" != "70" ]; then
   if ! chown 70:70 backups/pitr && ! sudo -n chown 70:70 backups/pitr; then
     if [ "${PG_ARCHIVE_MODE:-$(env_value PG_ARCHIVE_MODE)}" = "on" ]; then

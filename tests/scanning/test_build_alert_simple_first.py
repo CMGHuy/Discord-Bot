@@ -1,6 +1,7 @@
 """V273-13: the simple-first order (ALERT_SIMPLE_FIRST=on) in `_build_alert`
 and the finisher wiring in `_analyse`. The off orders (V263-6 TODAY, V263-7
 EARLY) must not move."""
+import logging
 import threading
 from types import SimpleNamespace
 
@@ -9,7 +10,7 @@ import pytest
 import swingbot.config as config
 from swingbot.core.db.write_failure import StoreWriteHalt
 from swingbot.core.infra import swallowed as swallowed_mod
-from swingbot.core.scanning import chart_worker, early_post, scan_run
+from swingbot.core.scanning import alert_timing, chart_worker, early_post, scan_run
 from swingbot.core.scanning.chart_worker import RenderOutcome
 from tests.scanning.test_build_alert import TODAY, alert_env, make_item, make_pass  # noqa: F401
 from tests.scanning.test_build_alert_checks import EARLY, SinkFake, _open, seen  # noqa: F401
@@ -198,6 +199,43 @@ def test_the_sink_counts_the_alert_from_the_simple_fill_and_keeps_the_full_one(a
     assert finisher.stop(5) is True and finisher.filled == 1
     assert calls == ["stub", "simple", "full"]
     assert sink.posted == [("embed", "chart.png", item.plan_v2, "simple")]
+
+
+def test_nothing_only_the_full_alert_needs_runs_before_the_simple_fill(alert_env, seen, submits,
+                                                                     monkeypatch):
+    # 2026-12-22: two trade-table reads and the intraday fetch sat in
+    # front of the simple alert, and only the full embed reads their results.
+    ap, _sink, _finisher = _simple_pass(alert_env)
+    real = ap.trade_log.get_stats
+    monkeypatch.setattr(ap.trade_log, "get_stats",
+                        lambda *a, **k: alert_env.trace.append("stats") or real(*a, **k))
+    count = ap.trade_log.open_count
+    monkeypatch.setattr(ap.trade_log, "open_count",
+                        lambda: alert_env.trace.append("open_count") or count())
+    monkeypatch.setattr(scan_run, "_intraday_annotation",
+                        lambda item: alert_env.trace.append("intraday"))
+    scan_run._build_alert(make_item(), ap, None)
+    trace = alert_env.trace
+    after = trace[trace.index("fill_simple") + 1:]
+    assert not {"stats", "open_count"} & set(trace[:trace.index("fill_simple")])
+    assert "intraday" not in trace[:trace.index("fill_simple")]
+    assert after.count("stats") == 1 and after.count("open_count") == 1
+    assert after.index("intraday") < after.index("finisher")
+
+
+@pytest.mark.parametrize("finisher", ["simple-first", "switch-off"])
+def test_an_early_alert_logs_its_stage_timing(alert_env, seen, submits, caplog, finisher):
+    sink = SimpleSink(alert_env.trace)
+    if finisher == "simple-first":
+        ap, _, _ = _simple_pass(alert_env, sink=sink)
+    else:
+        ap = make_pass(alert_env.tlog(open_trades=_open(3)), sink=sink)
+    with caplog.at_level(logging.INFO, logger=alert_timing.log.name):
+        scan_run._build_alert(make_item(analysed_at=1000.0), ap, None)
+    (line,) = [r.getMessage() for r in caplog.records if r.name == alert_timing.log.name]
+    stages = [part.split("=")[0] for part in line.split(": ", 1)[1].split()]
+    assert line.startswith("early timing AAPL: ")
+    assert stages == ["requoted", "gated", "planned", "logged", "queued", "total"]
 
 
 # --- _analyse ---------------------------------------------------------------------

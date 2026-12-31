@@ -56,15 +56,16 @@ def test_append_adds_one_field_and_never_raises(monkeypatch):
 
 def test_both_regular_alert_builders_call_it():
     # v273: the regular lane builds its full embed in `_full_alert_builder`'s
-    # `build`, and `_build_alert` hands that one `build` to both orders -- the
+    # `build`, and both orders get that one `build` from `_alert_builder` -- the
     # simple-first path (finisher) and the inline path (switch off).
     assert "lane_overlap.append_overlap_field(embed, item.result.ticker)" in \
         inspect.getsource(scan_run._full_alert_builder)
+    assert "return _full_alert_builder(" in inspect.getsource(scan_run._alert_builder)
     body = inspect.getsource(scan_run._build_alert)
-    assert "build = _full_alert_builder(" in body
-    assert "_issue_simple_first(item, ap, (df, h, nums, trade_id, trendline_fit), event_id, build)" \
-        in body
+    assert "build = _alert_builder(item, ap, explanation)" in body
     assert "_hand_over(item, ap, build(chart_path, chart_filename), event_id)" in body
+    assert "build = _alert_builder(item, ap, explanation)" in \
+        inspect.getsource(scan_run._issue_simple_first)
     assert "lane_overlap.append_overlap_field(embed, result.ticker)" in \
         inspect.getsource(short_run._alert_for)
 

@@ -66,6 +66,7 @@ def _spy(stock):
 def offline(monkeypatch):
     """No journal, no stop flag, no Postgres: the analysis reads only its inputs."""
     monkeypatch.setattr(analyze.trade_log, "update_open_trades", lambda *a, **k: [])
+    monkeypatch.setattr(analyze.trade_log, "settled_trades", lambda level: [])
     monkeypatch.setattr(analyze.trade_log, "get_stats", lambda *a, **k: {"win_rate": None, "closed": 0})
     monkeypatch.setattr(analyze, "_check_near_close", lambda *a, **k: [])
     monkeypatch.setattr(analyze.runstate, "is_stop_requested", lambda: False)

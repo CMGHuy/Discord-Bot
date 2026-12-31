@@ -51,7 +51,7 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, chart_worker, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+from . import (alert_timing, analyze, chart_worker, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
                progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
                short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
@@ -1080,6 +1080,7 @@ def _hand_over(item, ap: _AlertPass, alert: tuple, event_id: str | None) -> None
         return
     result = item.result
     ap.sink.fill(event_id, alert)
+    alert_timing.log_queued(item)
     ap.posted[result.ticker] = item.conf.score
     log.info("early post: %s (%s, %s) score=%s",
              result.ticker, result.horizon_key, result.trend, item.conf.score)
@@ -1092,6 +1093,7 @@ def _hand_over_simple(item, ap: _AlertPass, simple_embed, event_id: str) -> None
     posts the fallback embed."""
     result = item.result
     ap.sink.fill_simple(event_id, simple_embed, item.plan_v2)
+    alert_timing.log_queued(item)
     ap.posted[result.ticker] = item.conf.score
     log.info("early post (simple first): %s (%s, %s) score=%s",
              result.ticker, result.horizon_key, result.trend, item.conf.score)
@@ -1127,7 +1129,7 @@ def _try_reversal(item, ap: _AlertPass, existing_trade: dict) -> bool:
         existing_trade, result.trend, conf.score,
         now=datetime.now(timezone.utc),
         recent_flips=reversals_for_ticker(
-            ap.trade_log.get_trades(status=None, limit=None), result.ticker),
+            ap.trade_log.ticker_trades(result.ticker), result.ticker),
         enabled=config.REVERSAL_ENABLED,
         min_hold_hours=config.REVERSAL_MIN_HOLD_HOURS,
         cooldown_hours=config.REVERSAL_COOLDOWN_HOURS,
@@ -1278,9 +1280,11 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
         item.stored_plan_id = plan_v2.plan_id   # v263: an early failure past here is never retried
         _note_analysed(item, plan_v2)
     event_id = ap.sink.stub(plan_v2, getattr(item, "analysed_at", None)) if early else None
+    alert_timing.stamp(item, "planned")
 
     trade_id = _log_paper_trade(item, ap, requote, plan_v2, explanation, nums, trendline_fit,
                                 logged_fields)
+    alert_timing.stamp(item, "logged")
     if early:
         item.early_trade_id = trade_id   # v263: _early_failed keeps a plan with a trade
     log.info("Logged new paper trade %s for %s", trade_id, result.ticker)
@@ -1324,7 +1328,7 @@ def _log_paper_trade(item, ap: _AlertPass, requote, plan_v2, explanation, nums,
 
 def _open_count_warning(ap: _AlertPass) -> str | None:
     """The embed's open-position warning, or None under the limit."""
-    open_count = ap.trade_log.get_stats()["open"]
+    open_count = ap.trade_log.open_count()
     max_open = ap.account_cfg.get("max_open_positions", 5)
     warning = None
     if open_count >= max_open:
@@ -1416,6 +1420,14 @@ def _full_alert_builder(item, explanation, perf_stats, warning) -> Callable:
     return build
 
 
+def _alert_builder(item, ap: _AlertPass, explanation) -> Callable:
+    """`_full_alert_builder` with the track record and the open-count warning
+    read now. Both read the whole trade table, so the simple-first order calls
+    this only after the simple alert is stored."""
+    perf_stats = ap.trade_log.get_stats(item.conf.level)
+    return _full_alert_builder(item, explanation, perf_stats, _open_count_warning(ap))
+
+
 class _NoChart:
     """The render handle of an alert without a chart (no frame, or no job)."""
 
@@ -1448,12 +1460,14 @@ def _queue_full_alert(item, ap: _AlertPass, job, event_id: str, build) -> None:
     ap.finisher.submit(early_post.FullJob(event_id, item.result.ticker, handle, build))
 
 
-def _issue_simple_first(item, ap: _AlertPass, chart_args: tuple, event_id: str, build) -> None:
-    """v273 consumer side, after the trade is logged: annotate, store the simple
-    alert, then queue the chart and the full alert. Labels already ran (the
-    early order), so nothing between the two posts can withdraw the alert."""
-    _intraday_annotation(item)   # mutates item: before the simple alert and the finisher
+def _issue_simple_first(item, ap: _AlertPass, chart_args: tuple, event_id: str,
+                        explanation) -> None:
+    """v273 consumer side, after the trade is logged: store the simple alert,
+    then queue the chart and the full alert. Labels already ran (the early
+    order), so nothing between the two posts can withdraw the alert."""
     _hand_over_simple(item, ap, build_simple_alert(item), event_id)
+    _intraday_annotation(item)   # full embed only; mutates item: before the finisher
+    build = _alert_builder(item, ap, explanation)
     _queue_full_alert(item, ap, _safe_chart_job(item, ap, *chart_args), event_id, build)
 
 
@@ -1588,6 +1602,7 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
                    result.ticker, result.horizon_key, result.trend)
         return "skipped"
 
+    alert_timing.stamp(item, "requoted")
     early = _early_order(item, ap)
     if early:
         verdict = _apply_alert_labels(item, ap, early=True)
@@ -1598,6 +1613,7 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
     # After the early labels, so the v263 hold and suppression return first.
     if _rejected_at_issue(item, ap, already_open):
         return "skipped"
+    alert_timing.stamp(item, "gated")
 
     df = _alert_frame(result.ticker, ap.fresh_data)
     h, explanation = _alert_explanation(item)
@@ -1617,14 +1633,13 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
     trade_id, trendline_fit, event_id = _record_paper_trade(item, ap, requote, df, h, explanation,
                                                             nums, already_open, early=early)
 
-    perf_stats = ap.trade_log.get_stats(conf.level)
-    warning = _open_count_warning(ap)
-    build = _full_alert_builder(item, explanation, perf_stats, warning)
     if _simple_first(ap, event_id):
         # v273: the simple alert is stored now; the chart and the full alert
         # follow on the alert-finisher thread.
-        _issue_simple_first(item, ap, (df, h, nums, trade_id, trendline_fit), event_id, build)
+        _issue_simple_first(item, ap, (df, h, nums, trade_id, trendline_fit), event_id,
+                            explanation)
     else:
+        build = _alert_builder(item, ap, explanation)
         chart_path, chart_filename = _render_alert_chart(item, ap, df, h, nums, trade_id,
                                                          trendline_fit)
         if not early:
@@ -1849,6 +1864,7 @@ def _early_item(item, ectx: _EarlyCtx) -> None:
     if _early_skip(item, ectx.ap) or _reversal_candidate(item, ectx.ap):
         ectx.end_items.append(item)
         return
+    alert_timing.stamp(item, "picked")
     rq = Requote([item])
     ectx.requotes.append(rq)
     for fresh in rq.iter_fresh([item], rebuild=ectx.rebuild):

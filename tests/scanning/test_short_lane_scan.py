@@ -377,6 +377,9 @@ class _FakeLog:
     def get_stats(self, *a, **k):
         return {"win_rate": None, "closed": 0, "open": 0, "n": 0}
 
+    def open_count(self):
+        return 0
+
     def get_trades(self, **k):
         return []
 
@@ -439,8 +442,8 @@ def _capture_embed_args(monkeypatch):
 
 def test_extra_lane_alert_carries_the_base_open_position_warning(alert_env, monkeypatch):
     class Full(_FakeLog):
-        def get_stats(self, *a, **k):
-            return {"win_rate": None, "closed": 0, "open": 5, "n": 0}
+        def open_count(self):
+            return 5
     monkeypatch.setattr(short_run, "trade_log", Full())
     monkeypatch.setattr(short_run.rs_factors, "intraday_confirms", lambda *a: True)
     seen = _capture_embed_args(monkeypatch)
