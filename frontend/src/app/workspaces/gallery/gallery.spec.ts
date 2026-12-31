@@ -13,6 +13,7 @@ import { callSites } from '../../ui/testing/call-sites';
 
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { routeHeading } from '../../testing/route-heading';
 import { compactKeys, drawerKeys, openRowDrawer } from '../../ui/data-table/testing/reachability';
 import { componentCss } from '../../ui/testing/component-css';
 import { GALLERY_TOAST, Gallery } from './gallery';
@@ -368,10 +369,9 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
     });
   });
 
-  it('renders the route title as its one h1, and writes none itself', () => {
-    const { el } = mount();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('UI gallery');
+  it('heads the page with the route title, and writes no h1 itself', () => {
+    mount();
+    expect(routeHeading()).toBe('UI gallery');
     expect(GALLERY).not.toMatch(/<h1[\s>]/);
   });
 

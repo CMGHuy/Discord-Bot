@@ -20,6 +20,7 @@ import { analyticsTabFor } from './analytics.routes';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
@@ -107,13 +108,11 @@ describe('Analytics shell', () => {
     expect(el.querySelector('sb-edge-tab')).toBeNull();
   });
 
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, through RouteTitleService', () => {
     const { fixture } = create();
     TestBed.inject(RouteTitleService).set('Analytics');
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Analytics');
+    expect(routeHeading()).toBe('Analytics');
   });
 
   it('mounts the Partials tab from the store', () => {

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { authInterceptor, errorInterceptor, loadingInterceptor } from '../../api/interceptors';
 import { ReportTab, ReportsStore } from '../../stores/reports.store';
 import { ATTRIBUTION, GATES, NOT_RUN, ok } from '../../testing/report-fixtures';
+import { routeHeading } from '../../testing/route-heading';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { DISCLAIMER as RESEARCH_DISCLAIMER } from '../research/research';
 import { DISCLAIMER, Reports } from './reports';
@@ -146,10 +147,9 @@ describe('Reports on sb-page (v195 Phase 4)', () => {
     return created;
   }
 
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, and draws no section head', () => {
     const { fixture } = loaded();
-    expect(host(fixture).querySelectorAll('h1')).toHaveLength(1);
-    expect(host(fixture).querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Reports');
+    expect(routeHeading()).toBe('Reports');
     expect(host(fixture).querySelector('sb-section-head')).toBeNull();
   });
 

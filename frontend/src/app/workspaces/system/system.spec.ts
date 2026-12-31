@@ -17,6 +17,7 @@ import {
 import { SettingField } from '../../api/models';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { routeHeading } from '../../testing/route-heading';
 import { SystemStore } from '../../stores/system.store';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { confirmTwoStep } from '../../ui/testing/confirm';
@@ -170,10 +171,9 @@ const holds = (fixture: ComponentFixture<unknown>) => Object.fromEntries(
 describe('System on sb-page (v195 Phase 4, §5.2)', () => {
   beforeAll(() => installDialogPolyfill());
 
-  it('renders the page title as the one h1, the tab bar in the scope bar and the tab as primary', async () => {
+  it('heads the page with the route title, the tab bar in the scope bar and the tab as primary', async () => {
     const { el } = await mount();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('System');
+    expect(routeHeading()).toBe('System');
     expect(el.querySelector('sb-page .scope sb-tab-bar')).toBeTruthy();
     expect(el.querySelector('sb-page .primary sb-settings-tab')).toBeTruthy();
     expect(el.querySelector('sb-section-head')).toBeNull();

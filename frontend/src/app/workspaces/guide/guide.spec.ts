@@ -13,6 +13,7 @@ import { GuideIndex } from '../../api/models';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { GuideStore } from '../../stores/guide.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { routeHeading } from '../../testing/route-heading';
 import { ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { styleRules } from '../../ui/testing/style-rules';
@@ -82,14 +83,17 @@ describe('Guide page: one chapter', () => {
 
   it('heads the page with the chapter, stamps its review and ends with the notice', async () => {
     const { el } = await openGuide('what-it-is');
-    expect(el.querySelector('h1')!.textContent!.trim()).toBe('What the bot is (and isn’t)');
+    expect(routeHeading()).toBe('What the bot is (and isn’t)');
     expect(el.querySelector('.guide-stamp')!.textContent!.trim()).toBe('Reviewed for bot v2.19.2');
     expect(el.querySelector('.guide-notice')!.textContent!.trim()).toBe(GUIDE_NOTICE);
   });
 
   it('opens the first chapter when the URL names none', async () => {
+    // openGuide asserts the request for /api/v1/guide/what-it-is. A bare /guide
+    // names no record, so the heading stays the route's own (V277-58 decides).
     const { el } = await openGuide(undefined);
-    expect(el.querySelector('h1')!.textContent!.trim()).toBe('What the bot is (and isn’t)');
+    expect(TestBed.inject(RouteTitleService).detail()).toBeNull();
+    expect(el.querySelector('.guide-stamp')!.textContent!.trim()).toBe('Reviewed for bot v2.19.2');
   });
 
   it('renders Markdown through the sanitiser with details intact', async () => {

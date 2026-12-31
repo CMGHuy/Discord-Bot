@@ -9,6 +9,7 @@ import { authInterceptor, errorInterceptor, loadingInterceptor } from '../../api
 import { LedgerRow, ResearchLedger, StrategyRow } from '../../api/models';
 import { ResearchStore, filtersFromParams } from '../../stores/research.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { routeHeading } from '../../testing/route-heading';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { DISCLAIMER, Research, VERDICT_TONE } from './research';
 import { ViewportService } from '../../ui/breakpoints';
@@ -217,13 +218,11 @@ describe('Research on a phone (v179 §3.1, §6b.2)', () => {
 /* -- v195 Phase 4 -- Research on sb-page ------------------------------------ */
 
 describe('Research on sb-page (v195 Phase 4)', () => {
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, through RouteTitleService', () => {
     const { fixture } = create();
     TestBed.inject(RouteTitleService).set('Research');
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Research');
+    expect(routeHeading()).toBe('Research');
   });
 
   it('keeps the registry above the ledger and the footer last, in one primary element', () => {

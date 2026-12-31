@@ -20,6 +20,7 @@ import { componentCss } from '../../ui/testing/component-css';
 import { Versions } from './versions';
 import { VersionsStore } from '../../stores/versions.store';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
 /* The Versions page's one structural guarantee: an open-ended component
@@ -350,14 +351,13 @@ describe('Versions telemetry line on one baseline (v179 layout audit)', () => {
 /* -- v195 Phase 4 -- Versions on sb-page ------------------------------------ */
 
 describe('Versions on sb-page (v195 Phase 4)', () => {
-  it('renders the route title as the one h1, from sb-page', async () => {
+  it('heads the page with the route title, and draws no section head', async () => {
     const fixture = seed(SIX);
     TestBed.inject(RouteTitleService).set('Versions');
     fixture.detectChanges();
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Versions');
+    expect(routeHeading()).toBe('Versions');
     expect(el.querySelector('sb-section-head')).toBeNull();
   });
 
