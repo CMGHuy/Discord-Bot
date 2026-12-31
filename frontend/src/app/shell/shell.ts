@@ -66,8 +66,9 @@ import { RegimeStore } from '../stores/regime.store';
 import { Tape } from './tape/tape';
 import { AttentionToasts } from './attention-toasts';
 import { ToastHost } from './toast-host';
-import { VoiceChip } from './voice-chip';
+import { VoiceChip, voiceWaitsForTap } from './voice-chip';
 import { VoiceNotifier } from '../voice/voice-notifier';
+import { VoiceSpeaker } from '../voice/voice-speaker';
 
 /**
  * Labelled rail, top bar, connection status, toast host, outlet -- v195 Phase 3.
@@ -382,6 +383,10 @@ export class Shell {
     intraday: this.intradaySegment(),
     phase: phaseOf(this.liveValues.status()),
   }));
+
+  private readonly voice = inject(VoiceSpeaker);
+  /** The voice chip sits in the bar only while voice waits for its tap (v277 §3.2). */
+  protected readonly voiceInBar = computed(() => voiceWaitsForTap(this.voice.state()));
 
   constructor() {
     // Read once, here rather than in an app initializer: preferences are

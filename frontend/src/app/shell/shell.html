@@ -75,7 +75,7 @@
       <!-- v277 §3.1: the page's one h1. Only it shrinks: it ellipsises, its
            full words in the hint and in document.title. -->
       <h1 class="bar-title" [attr.title]="heading()">{{ heading() }}</h1>
-      <!-- v277 §3.2: the status button reads the most serious state and opens the rest. -->
+      <!-- v277 §3.2: the status button reads the most serious state and opens the rest; while voice waits for its tap the voice chip sits before it. -->
       <div class="status-cluster">
         <!-- v207: a viewer sees a read-only label first in the cluster. Desktop
              and tablet read "Read-only · <name>" (name ellipsised past 16rem);
@@ -92,9 +92,11 @@
           <!-- v259: SPY's intraday trend; tablet and desktop read it in sb-regime-banner. -->
           <sb-intraday-pill [segment]="intradaySegment()" />
         }
-        <!-- v227: speech for simple-channel posts. Every width, never in a menu:
-             browsers need this chip's tap on every load before they speak. -->
-        <sb-voice-chip />
+        <!-- v277 §3.2 (v227): browsers need a tap on every load before they speak; until then the
+             chip stays here, icon only on a phone. Otherwise voice lives in the status menu. -->
+        @if (voiceInBar()) {
+          <sb-voice-chip [iconOnly]="isPhone()" />
+        }
         <sb-status-button [entries]="statusEntries()" [killswitch]="killswitchState()" (activityRequested)="dock.reveal()" />
       </div>
       <!-- v195 §3.1: the command palette's trigger (Ctrl K), after the cluster

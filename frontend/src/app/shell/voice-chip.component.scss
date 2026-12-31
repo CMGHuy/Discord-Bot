@@ -41,3 +41,12 @@
 .busy .waves {
   stroke: var(--accent);
 }
+/* v277 §3.2: icon only on a phone; the word is still read out. */
+.voice-chip.icon-only .text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

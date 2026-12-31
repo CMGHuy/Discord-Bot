@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventStream } from '../api/event-stream';
 import { VoiceNotifier } from '../voice/voice-notifier';
+import { VoiceSpeaker, VoiceState } from '../voice/voice-speaker';
 import { IntradayResponse, ScanEventProgress, TapeShock } from '../api/models';
 import { RouteLoadingService } from '../routing/route-loading.service';
 import { HeadingTitleStrategy, RouteTitleService } from '../routing/route-title.service';
@@ -1081,15 +1082,16 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     bot_session_active: true, bot_scan_paused: false, progress: null, ...overrides,
   });
 
-  it('keeps only the voice chip and the status button in the cluster, hidden at no width', async () => {
+  it('keeps only the status button in the cluster while voice needs no tap, hidden at no width', async () => {
     // v203 Retired 'puts the killswitch and freshness chips in the cluster' and
     // 'ages the freshness chip …' (spec v202 D5: freshness, connection and the clock
     // live in the dock and strip; V203-4's botRows pins the freshness words).
-    // v227: the voice chip joins, before the status button.
+    // v277 §3.2: the voice chip is in the bar only while voice waits for its tap;
+    // jsdom's real speaker has no voice to unlock.
     const { el } = await mount();
     const cluster = el.querySelector('header.topbar > .status-cluster')!;
     expect([...cluster.children].map((c) => c.tagName.toLowerCase()))
-      .toEqual(['sb-voice-chip', 'sb-status-button']);
+      .toEqual(['sb-status-button']);
     expect(el.querySelector('header.topbar sb-freshness-chip, header.topbar sb-connection-status')).toBeNull();
     const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/(sb-status-button|sb-voice-chip|\.status-cluster)[^{}]*\{[^}]*display:\s*none/);
@@ -1981,13 +1983,35 @@ describe('shell voice notifications (v227)', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it('mounts the chip after the viewer badge and before the status button', () => {
-    const html = readSource('src/app/shell/shell.html');
-    const cluster = html.slice(html.indexOf('class="status-cluster"'));
-    const at = (tag: string) => cluster.indexOf(tag);
-    expect(at('<sb-voice-chip />')).toBeGreaterThan(at('<sb-read-only-badge'));
-    expect(at('<sb-voice-chip />')).toBeGreaterThan(at('<sb-shock-pill'));
-    expect(at('<sb-voice-chip />')).toBeLessThan(at('<sb-status-button'));
+  function withVoice(state: VoiceState, viewport: Viewport = 'lg'): HTMLElement {
+    const speaker = { state: signal<VoiceState>(state), busy: signal(false), unlock: vi.fn(), mute: vi.fn(), rearm: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: VoiceNotifier, useValue: { start: vi.fn() } }, { provide: VoiceSpeaker, useValue: speaker }],
+    });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const clusterTags = (el: HTMLElement) =>
+    [...el.querySelector('header.topbar > .status-cluster')!.children].map((child) => child.tagName.toLowerCase());
+
+  it.each<VoiceState>(['locked', 'blocked'])('keeps the voice chip in the bar while it waits for a tap (%s), before the status button', (state) => {
+    expect(clusterTags(withVoice(state))).toEqual(['sb-voice-chip', 'sb-status-button']);
+  });
+
+  it.each<VoiceState>(['off', 'live', 'muted', 'unavailable'])('leaves voice to the status menu when no tap is needed (%s)', (state) => {
+    expect(clusterTags(withVoice(state))).toEqual(['sb-status-button']);
+  });
+
+  it('draws the voice chip with its word from 640px and icon only on a phone, its action named either way', () => {
+    const chipAt = (viewport: Viewport) => withVoice('locked', viewport).querySelector('header.topbar sb-voice-chip button.voice-chip')!;
+    const tablet = chipAt('sm');
+    expect(tablet.classList).not.toContain('icon-only');
+    TestBed.resetTestingModule();
+    const phone = chipAt('xs');
+    expect(phone.classList).toContain('icon-only');
+    expect(phone.getAttribute('aria-label')).toBe('Enable voice notifications');
   });
 
   it('never lets the chip shrink on a phone', () => {
@@ -2083,7 +2107,7 @@ describe('shell intraday pill (v259)', () => {
     const html = readSource('src/app/shell/shell.html');
     const at = (tag: string) => html.indexOf(tag);
     expect(at('<sb-intraday-pill')).toBeGreaterThan(at('<sb-shock-pill'));
-    expect(at('<sb-intraday-pill')).toBeLessThan(at('<sb-voice-chip />'));
+    expect(at('<sb-intraday-pill')).toBeLessThan(at('<sb-voice-chip'));
   });
 
   it('renders no pill above phone width: the banner carries the segment there', () => {

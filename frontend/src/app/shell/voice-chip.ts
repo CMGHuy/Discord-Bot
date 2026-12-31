@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 
 import { Hint } from '../ui/hint';
 import { VoiceSpeaker } from '../voice/voice-speaker';
@@ -26,6 +26,14 @@ const VIEWS: Partial<Record<string, ChipView>> = {
   blocked: { text: 'Voice blocked', aria: 'Try voice notifications again', action: 'unlock', hint: BLOCKED_HINT },
 };
 
+/** v277 §3.2: voice is on and this page still needs the tap browsers ask for before they speak. */
+const WAITS_FOR_TAP: ReadonlySet<string> = new Set(['locked', 'blocked']);
+
+/** While true the chip sits in the top bar; otherwise voice lives in the status menu. */
+export function voiceWaitsForTap(state: string | null): boolean {
+  return state !== null && WAITS_FOR_TAP.has(state);
+}
+
 /** True the first time this browser session asks; storage trouble counts as first. */
 function firstTimeThisSession(): boolean {
   try {
@@ -39,7 +47,8 @@ function firstTimeThisSession(): boolean {
 }
 
 /**
- * The voice state, in the top bar on every device (spec v227 §3).
+ * The voice state (spec v227 §3): in the top bar while the tap is pending, else
+ * in the status menu (v277 §3.2).
  *
  * Browsers refuse speech until the page has had a tap, on every load, so a
  * switched-on voice starts as "Enable voice" and this chip is where that tap
@@ -54,7 +63,7 @@ function firstTimeThisSession(): boolean {
   template: `
     @if (view(); as v) {
       <button type="button" class="voice-chip sb-hit" [class.busy]="speaking()" [class.warn]="v.hint !== null"
-              [attr.aria-label]="v.aria" (click)="act(v.action)">
+              [class.icon-only]="iconOnly()" [attr.aria-label]="v.aria" (click)="act(v.action)">
         <svg class="speaker" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor"
              stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M2 6h3l4-3v10l-4-3H2z" />
@@ -76,6 +85,8 @@ function firstTimeThisSession(): boolean {
   styleUrl: './voice-chip.component.scss',
 })
 export class VoiceChip {
+  /** v277 §3.2: the phone bar shows the speaker alone; the word stays for screen readers. */
+  readonly iconOnly = input(false);
   private readonly speaker = inject(VoiceSpeaker);
 
   protected readonly view = computed(() => VIEWS[this.speaker.state()] ?? null);
