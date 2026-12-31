@@ -33,12 +33,13 @@ class TradeRepository(Repository):
                              order_by=trades.c.closed_at.desc(), limit=limit)
 
     def open_rows(self, ticker: str | None = None, *, conn=None) -> list[dict]:
-        """Open rows in `list_all`'s own order, optionally for one ticker
-        (matched exactly, as TradeLog compares it)."""
+        """Open rows, optionally for one ticker (matched exactly, as TradeLog compares
+        it), oldest first; a tied opened_at falls to trade_id."""
         where = trades.c.status == OPEN_STATUS
         if ticker is not None:
             where = sa.and_(where, trades.c.ticker == ticker)
-        return self.list_all(conn=conn, where=where)
+        return self.list_all(conn=conn, where=where,
+                             order_by=(trades.c.opened_at.asc(), trades.c.trade_id.asc()))
 
     def by_ticker(self, ticker: str, *, conn=None) -> list[dict]:
         return self.list_all(

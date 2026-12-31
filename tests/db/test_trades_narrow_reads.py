@@ -34,6 +34,15 @@ def test_rows_for_ticker_is_exact_covers_every_status_and_is_newest_first(repo, 
     assert repo.rows_for_ticker("aapl", conn=db_conn) == []
 
 
+def test_open_rows_are_oldest_first_and_a_tie_falls_to_trade_id(repo, db_conn):
+    repo.insert(_trade("LATE", status="open", opened_at="2026-01-04T15:00:00+00:00"), conn=db_conn)
+    repo.insert(_trade("B", status="open"), conn=db_conn)
+    repo.insert(_trade("A", status="open"), conn=db_conn)
+    repo.insert(_trade("DONE"), conn=db_conn)
+    assert _ids(repo.open_rows(conn=db_conn)) == ["A", "B", "LATE"]
+    assert _ids(repo.open_rows("AAPL", conn=db_conn)) == ["A", "B", "LATE"]
+
+
 def test_settled_rows_filters_on_status_and_on_the_document_level(repo, db_conn):
     for status in ("open", "win", "loss", "closed"):
         repo.insert(_trade(f"L3-{status}", status=status), conn=db_conn)

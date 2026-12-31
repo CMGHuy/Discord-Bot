@@ -98,6 +98,14 @@ def test_open_trade_for_ticker_keeps_its_lane_and_its_exact_match():
     assert log.open_trade_for_ticker("TSLA") is None
 
 
+def test_open_trade_for_ticker_without_a_ticker_finds_nothing():
+    seed_book()
+    log = TradeLog()
+    assert log.open_trade_for_ticker(None) is None
+    with read_memo.scope():
+        assert log.open_trade_for_ticker(None) is None
+
+
 def test_a_trade_without_a_level_is_in_no_level():
     seed_trade("NO-LEVEL", confidence_level=None)
     log = TradeLog()

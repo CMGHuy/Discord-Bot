@@ -1545,6 +1545,8 @@ class TradeLog:
         caller) sees only regular trades, so an outlook trade never blocks or
         reverses a regular one; the outlook run passes "next_session".
         """
+        if ticker is None:      # `_open_trades(None)` means every ticker
+            return None
         return next((t for t in self._open_trades(ticker) if t.get("origin") == origin), None)
 
     def close_trade_reversed(self, trade_id: str, exit_price: float) -> dict | None:
