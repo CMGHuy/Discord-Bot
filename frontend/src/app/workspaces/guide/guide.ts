@@ -179,8 +179,8 @@ export class Guide {
       const slug = this.activeSlug();
       if (slug && this.store.status() === 'ready') untracked(() => this.store.loadChapter(slug));
     });
-    // The breadcrumb's detail segment (calendar-day.ts pattern): the chapter
-    // on a chapter URL, none on the bare /guide.
+    // The top bar's heading (calendar-day.ts pattern): the chapter title on a
+    // chapter URL, the route title on the bare /guide.
     effect(() => {
       const crumb = this.slug() ? this.chapter()?.title ?? null : null;
       this.titles.detail();

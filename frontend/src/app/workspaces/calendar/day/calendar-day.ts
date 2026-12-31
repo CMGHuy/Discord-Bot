@@ -31,7 +31,7 @@ import { WIN_RATE_MIN_N, monthOf, ordinal, percentileView } from './month-contex
  * sparkline (D1/D4). The drawer stays the quick preview. D7 governs every
  * word and colour here: paper caption always, N beside every comparison,
  * comparison figures in neutral text.
- * v195: on sb-page; the long date is the h1 and the breadcrumb's detail segment. */
+ * v195: on sb-page; the long date is the top bar's h1. */
 
 const UTC_DAY = (date: string): Date => {
   const [year, month, day] = date.split('-').map(Number);
@@ -113,13 +113,12 @@ function sign(value: number | null): 'pos' | 'neg' | null {
   template: `
     <!-- v195 Phase 4, §5.2: the long date is the bar's heading (setDetail). v277
          correction 19: the paper caption carries data, so it stays, first in
-         the content, on a day with no trades too. The breadcrumb's detail
-         segment is the long date; its Calendar crumb links back. No scope bar
-         on a detail route. -->
+         the content, on a day with no trades too. The bar's parent link
+         leads back to Calendar. No scope bar on a detail route. -->
     <sb-page>
       <!-- The header's right: the stale notice, then the day stepper. The
            month link keeps the filtered-month return the old "← Calendar"
-           link carried (v165 D6); the breadcrumb crumb opens /calendar bare. -->
+           link carried (v165 D6); the bar's parent link opens /calendar bare. -->
       <div page-actions class="page-actions">
         @if (store.error(); as message) {
           <p class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</p>
@@ -249,10 +248,10 @@ export class CalendarDayPage {
   readonly date = input<string>();
 
   constructor() {
-    // v195: the breadcrumb's detail segment (Review / Calendar / Wednesday,
-    // August 5, 2026). From an effect, never the constructor body: the
-    // router writes the title after it activates the route. Reading
-    // detail() as well puts the crumb back if a title update cleared it.
+    // v277: the top bar's heading (Wednesday, August 5, 2026). From an
+    // effect, never the constructor body: the router writes the title after
+    // it activates the route. Reading detail() as well puts the heading back
+    // if a title update cleared it.
     effect(() => {
       const crumb = this.title();
       this.titles.detail();

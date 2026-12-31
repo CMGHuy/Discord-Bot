@@ -48,7 +48,7 @@ export interface MarkerSpec {
   outline?: string;
   /** Half-diagonal, in CSS pixels. */
   size?: number;
-  /** v255 §1.2: the fill's text (`BUY 142.10`, `TP1 ½ +2.0R`). */
+  /** v255 §1.2: the fill's text (`Buy 142.10`, `Target 1 ½ +2.0R`). */
   text?: string;
   /** False hides the text, keeps the diamond (phone, D5). Default true. */
   textVisible?: boolean;

@@ -58,8 +58,7 @@ export const TICKER_TRADES_CAP = 25;
  * There is no ticker-level summary endpoint and this view does not invent
  * one: the counts come from the rows it already has.
  *
- * On sb-page since v195: the symbol is the h1 and the breadcrumb's detail
- * segment, the chart the primary panel, the trades panel the secondary one,
+ * On sb-page since v195: the symbol is the top bar's h1, the chart the primary panel, the trades panel the secondary one,
  * and every figure on the page reads the 14px body step (spec §1.4).
  */
 @Component({
@@ -249,7 +248,7 @@ export class TickerDetail {
     // levels to draw would be a claim that plan is the interesting one.
     effect(() => this.chart.setTarget(this.symbol()));
 
-    // v195: the breadcrumb's detail segment (Monitor / Watchlist / NVDA).
+    // v277: the top bar's heading (NVDA).
     // From an effect, never the constructor body: the router writes the
     // title after it activates the route. Reading detail() as well puts the
     // symbol back if a title update cleared it while this page is open.

@@ -130,10 +130,9 @@ export function shortOrderNotes(
     Icon,
   ],
   template: `
-    <!-- v195 Phase 4: the route title is the page's one h1; the
-         breadcrumb's detail segment names the plan (tradeCrumb), and its
-         Trades crumb is the way back. Read-only on purpose, so the header
-         carries no actions; no scope bar (spec §5.2). -->
+    <!-- v277: the top bar's h1 names the plan (tradeCrumb), and its parent
+         link is the way back. Read-only on purpose, so the header carries no
+         actions; no scope bar (spec v195 §5.2). -->
     <sb-page>
       <div page-kpis class="summary">
         <header class="plan-head">
@@ -364,9 +363,9 @@ export class PlanDetail {
       }
     });
 
-    // v195: the breadcrumb's detail segment (Review / Trades / NVDA #a1b2c3),
-    // once the plan has loaded; read detail() so a title update that clears
-    // it while the page is open puts it back. A redirect navigates away, and
+    // v277: the top bar's heading (NVDA #a1b2c3), once the plan has loaded;
+    // read detail() so a title update that clears it while the page is open
+    // puts it back. A redirect navigates away, and
     // that title update clears it for good.
     effect(() => {
       const trade = this.store.trade();

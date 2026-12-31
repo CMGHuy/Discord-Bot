@@ -124,8 +124,7 @@
 }
 
 /* Every child centres on the bar. Sticky at every width, so the parent link
-   (and, from V195-17, the killswitch and freshness chips) stays in view
-   while a long page scrolls. */
+   and the status button stay in view while a long page scrolls. */
 .topbar {
   position: sticky;
   top: 0;
@@ -252,12 +251,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-}
-
-/* SR76: tabular-nums so cycling 90/100/110/125 doesn't jiggle the width. */
-.zoom {
-  min-width: 4.5rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .workspace {
