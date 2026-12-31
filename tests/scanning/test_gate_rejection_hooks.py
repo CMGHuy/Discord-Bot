@@ -61,7 +61,7 @@ def repo(monkeypatch):
 # --- L1 / L2: the strategy pass ---------------------------------------------------------
 
 class _Store:
-    def all(self):
+    def for_ticker(self, ticker):
         return []
 
     def add(self, plan):

@@ -59,7 +59,7 @@ def already_emitted(store, ticker: str, strategy: str, horizon_key: str, bar_dat
     return any(getattr(plan, "source", None) == "strategy"
                and plan.ticker == ticker and plan.strategy == strategy
                and plan.horizon_key == horizon_key and plan.created_at == bar_date
-               for plan in store.all())
+               for plan in store.for_ticker(ticker))
 
 
 def strategy_signals(df_completed: pd.DataFrame, horizon_key: str, *, spy_df) -> list[tuple[str, str]]:

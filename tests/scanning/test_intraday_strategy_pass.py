@@ -25,8 +25,8 @@ class _Store:
     def __init__(self):
         self.plans = []
 
-    def all(self):
-        return list(self.plans)
+    def for_ticker(self, ticker):
+        return [plan for plan in self.plans if plan.ticker == ticker]
 
     def add(self, plan):
         self.plans.append(plan)
