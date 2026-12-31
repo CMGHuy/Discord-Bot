@@ -1597,6 +1597,14 @@ describe('Dashboard - shared position cells (v248)', () => {
     expect(pnl.parentElement!.classList).toContain('pos');
   });
 
+  it.each([['live', {}], ['projected', { status: 'PENDING', pnl_pct: null, r_multiple: null, price_kind: undefined }]] as const)(
+    'a %s P&L cell marks a price the server calls stale as old, even when it is seconds old', async (_name, o) => {
+      const el = await withActive([wc('stale_live', { ...o, price_as_of: new Date(Date.now() - 5_000).toISOString(),
+        price_age_s: 5, price_error: null, price_error_at: null })]);
+      const cell = el.querySelector('sb-positions-table tbody sb-position-figure')!.closest('sb-market-value')!;
+      expect(cell.querySelector('.mv-age.price-old')?.textContent).toContain('Old price');
+    });
+
   it('an error older than the price is not shown', async () => {
     const asOf = new Date(Date.now() - 30_000).toISOString();
     const el = await withActive([wc('stale_live', { price_as_of: asOf, price_age_s: 30, current_price_stale: false,

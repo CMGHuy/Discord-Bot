@@ -536,7 +536,8 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
              with no as-of). v201: price, age and refresh spinner through
              sb-market-value. -->
         @if (row.price_as_of || row.price_refreshing) {
-          <sb-market-value [asOf]="row.price_as_of ?? null" [refreshing]="row.price_refreshing ?? false"
+          <sb-market-value [asOf]="row.price_as_of ?? null" [stale]="row.current_price_stale ?? false"
+            [refreshing]="row.price_refreshing ?? false"
             [error]="row.price_error ?? null" [errorAt]="row.price_error_at ?? null">
             <span [sbFlash]="row.pnl_pct" [class]="tone(row.pnl_pct, row.price_kind)">
               <sb-position-figure [value]="row.pnl_pct" unit="pct" [kind]="row.price_kind ?? null" />
@@ -558,7 +559,8 @@ const PICKABLE_KEYS = dashboardColumns().map((column) => column.key);
         }
       } @else {
         <span class="pnl-plan">
-          <sb-market-value [asOf]="row.price_as_of ?? null" [refreshing]="row.price_refreshing ?? false"
+          <sb-market-value [asOf]="row.price_as_of ?? null" [stale]="row.current_price_stale ?? false"
+            [refreshing]="row.price_refreshing ?? false"
             [error]="row.price_error ?? null" [errorAt]="row.price_error_at ?? null">
           <span [sbFlash]="livePnlPct(row)" [class]="tone(livePnlPct(row), null)">
             <sb-position-figure [value]="livePnlPct(row)" unit="pct" />
