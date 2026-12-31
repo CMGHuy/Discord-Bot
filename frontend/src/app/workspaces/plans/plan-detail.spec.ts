@@ -26,6 +26,7 @@ import { LiveValuesStore } from '../../stores/live-values.store';
 import { ATTENTION_STORAGE } from '../../ui/attention/attention.service';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { PlanDetail, looksLikePlanId, redirectFor, shortOrderNotes, timingLines } from './plan-detail';
 import { By } from '@angular/platform-browser';
@@ -437,10 +438,9 @@ describe('PlanDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('renders the route title as the one h1, from sb-page', () => {
-    const { el } = mount();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Plan detail');
+  it('heads the page with the plan, by the short id the Trades list shows', () => {
+    mount();
+    expect(routeHeading()).toBe('AAPL #444444');
   });
 
   it('names the plan as the breadcrumb detail segment, with the short id the Trades list shows', () => {

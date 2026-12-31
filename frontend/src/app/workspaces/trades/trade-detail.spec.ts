@@ -33,6 +33,7 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { TradeDetail, arrivalBanner, tradeCrumb } from './trade-detail';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
@@ -1269,10 +1270,12 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(holdValues(fixture)).toEqual([true]);
   });
 
-  it('renders the route title as the one h1, from sb-page', () => {
-    const { el } = mount();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Trade detail');
+  it('heads the page with the route title, then the trade once it loads', () => {
+    const { fixture } = mount('ACTIVE', false);
+    expect(routeHeading()).toBe('Trade detail');
+    backend.expectOne(`/api/v1/trades/${ID}`).flush(tradeResponse(DETAIL, 'ACTIVE'));
+    fixture.detectChanges();
+    expect(routeHeading()).toBe('AAPL #ffffff');
   });
 
   it('names the trade as the breadcrumb detail segment once it loads', () => {

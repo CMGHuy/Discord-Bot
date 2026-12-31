@@ -19,6 +19,7 @@ import { ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { componentCss } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 
 // The canvas chart needs browser APIs absent in jsdom; these cases exercise
 // the real table and drawer, so replace only that unrelated rendering leaf.
@@ -139,10 +140,9 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   }
   const el = (fixture: ComponentFixture<TickerDetail>) => fixture.nativeElement as HTMLElement;
 
-  it('titles the page with the symbol, as its one h1', () => {
-    const page = el(mountDetail());
-    expect(page.querySelectorAll('h1')).toHaveLength(1);
-    expect(page.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('NVDA');
+  it('heads the page with the symbol', () => {
+    mountDetail();
+    expect(routeHeading()).toBe('NVDA');
   });
 
   it('names the symbol as the breadcrumb detail segment', () => {
@@ -164,7 +164,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     fixture.componentRef.setInput('symbol', 'MSFT');
     fixture.detectChanges();
     expect(TestBed.inject(RouteTitleService).detail()).toBe('MSFT');
-    expect(el(fixture).querySelector('sb-page h1.title')!.textContent!.trim()).toBe('MSFT');
+    expect(routeHeading()).toBe('MSFT');
   });
 
   it('has no scope bar and no in-page back link: the breadcrumb is the way back', () => {

@@ -28,6 +28,7 @@ import {
 import { By } from '@angular/platform-browser';
 
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { confirmTwoStep } from '../../ui/testing/confirm';
 import { KillswitchChip } from '../../shell/killswitch-chip';
@@ -480,13 +481,12 @@ describe('Risk freshness and chrome', () => {
     expect(clocks).not.toContain('00:00');
   });
 
-  it('renders the route title as the one h1, from sb-page, and no section head', async () => {
+  it('heads the page with the route title, and draws no section head', async () => {
     const fixture = await render();
     TestBed.inject(RouteTitleService).set('Risk');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Risk');
+    expect(routeHeading()).toBe('Risk');
     expect(el.querySelector('sb-section-head')).toBeNull();
   });
 });

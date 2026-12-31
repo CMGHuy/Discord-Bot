@@ -40,6 +40,7 @@ import { PAPER_CAPTION } from './day/day-copy';
 import { By } from '@angular/platform-browser';
 import { Async } from '../../ui/async';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
@@ -1144,13 +1145,12 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
       .map((tile) => [tile.label(), tile] as const));
   }
 
-  it('renders the route title as the one h1, from sb-page', async () => {
+  it('heads the page with the route title, and draws no section head', async () => {
     const fixture = seed();
     TestBed.inject(RouteTitleService).set('Calendar');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el(fixture).querySelectorAll('h1')).toHaveLength(1);
-    expect(el(fixture).querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Calendar');
+    expect(routeHeading()).toBe('Calendar');
     expect(el(fixture).querySelector('sb-section-head')).toBeNull();
   });
 

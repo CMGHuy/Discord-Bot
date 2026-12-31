@@ -23,6 +23,7 @@ import {
 } from '../../../api/models';
 import { CalendarDayStore } from '../../../stores/calendar-day.store';
 import { RouteTitleService } from '../../../routing/route-title.service';
+import { routeHeading } from '../../../testing/route-heading';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
 import { calendarRoutes } from '../calendar.routes';
@@ -216,7 +217,7 @@ describe('CalendarDayPage', () => {
   it('shows the paper caption, the long date and the seven tiles, R explained', async () => {
     const fixture = await open('2026-08-05');
     expect(text(el(fixture), 'sb-page [page-kpis] > p.day-caption')).toBe(PAPER_CAPTION);
-    expect(text(el(fixture), 'sb-page h1.title')).toBe('Wednesday, August 5, 2026');
+    expect(routeHeading()).toBe('Wednesday, August 5, 2026');
     expect(el(fixture).querySelectorAll('.tiles sb-stat-tile')).toHaveLength(7);
     const explained = [...el(fixture).querySelectorAll('.tiles sb-stat-tile')]
       .filter((tile) => tile.querySelector('sb-hint [role="tooltip"]')?.textContent?.trim() === R_TOOLTIP);
@@ -390,7 +391,7 @@ describe('calendar/:date route', () => {
     (await take((r) => r.url === SPARK_URL)).flush(SPARKS);
     harness.detectChanges();
     expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(CalendarDayPage);
-    expect(text(harness.routeNativeElement!, 'sb-page h1.title')).toBe('Wednesday, August 5, 2026');
+    expect(routeHeading()).toBe('Wednesday, August 5, 2026');
   });
 
   it('shows the empty state for an impossible date without a single request', async () => {
@@ -438,16 +439,16 @@ describe('calendar/:date route', () => {
     (await take((r) => r.url === MONTH_URL)).flush(AUGUST);
     await second;
     harness.detectChanges();
-    expect(text(harness.routeNativeElement!, 'sb-page h1.title')).toBe('Monday, August 10, 2026');
+    expect(routeHeading()).toBe('Monday, August 10, 2026');
   });
 });
 
 /* -- v195 Phase 4 and §5.2 -- the day page on sb-page ----------------------- */
 
 describe('CalendarDayPage on sb-page (v195 Phase 4, §5.2)', () => {
-  it('renders the long date as the one h1', async () => {
+  it('heads the page with the long date, and draws no date heading of its own', async () => {
     const root = el(await open('2026-08-05'));
-    expect(root.querySelectorAll('h1')).toHaveLength(1);
+    expect(routeHeading()).toBe('Wednesday, August 5, 2026');
     expect(root.querySelector('h2.long-date')).toBeNull();
     expect(root.querySelector('p.caption')).toBeNull();
   });

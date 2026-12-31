@@ -18,6 +18,7 @@ import {
 import { TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { provideRouteFocus } from '../../shell/route-focus';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
@@ -1105,10 +1106,9 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
   }
   const el = (fixture: ComponentFixture<Trades>) => fixture.nativeElement as HTMLElement;
 
-  it('renders the route title as the one h1, from sb-page', () => {
-    const page = el(mountPage());
-    expect(page.querySelectorAll('h1')).toHaveLength(1);
-    expect(page.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Trades');
+  it('heads the page with the route title, through RouteTitleService', () => {
+    mountPage();
+    expect(routeHeading()).toBe('Trades');
   });
 
   it('holds the trade, bulk-clear and force-reset confirms (v254 §2)', () => {

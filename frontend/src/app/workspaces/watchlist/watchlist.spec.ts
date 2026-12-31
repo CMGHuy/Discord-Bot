@@ -36,6 +36,7 @@ import { writeWatchlistTags } from '../../ui/watchlist-prefs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
@@ -799,10 +800,9 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, and draws no section head', () => {
     const el = mountPage();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Watchlist');
+    expect(routeHeading()).toBe('Watchlist');
     expect(el.querySelector('sb-section-head')).toBeNull();
   });
 

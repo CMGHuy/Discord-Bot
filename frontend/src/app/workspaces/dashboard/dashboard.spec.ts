@@ -31,6 +31,7 @@ import { confirmTwoStep } from '../../ui/testing/confirm';
 import { componentCss } from '../../ui/testing/component-css';
 import { Dashboard, DASHBOARD_COLUMNS, DASHBOARD_PANEL_ORDER } from './dashboard';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { MetricCard } from '../../ui/metric-card';
 import { StatTile } from '../../ui/stat-tile';
 import { LEG_HINT_TEXT } from '../trades/leg-label';
@@ -241,13 +242,11 @@ describe('Dashboard states', () => {
     expect(el.querySelector('sb-market-movers')).not.toBeNull();
   });
 
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, through RouteTitleService', () => {
     const { fixture } = seed();
     TestBed.inject(RouteTitleService).set('Dashboard');
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Dashboard');
+    expect(routeHeading()).toBe('Dashboard');
   });
 });
 
@@ -1344,7 +1343,8 @@ describe('Dashboard on sb-page (v195 Phase 4)', () => {
     fixture.detectChanges();
     expect(el.querySelectorAll('sb-page header.bar .actions [role="menuitem"]')).toHaveLength(3);
 
-    el.querySelector<HTMLElement>('sb-page h1.title')!.click();
+    // An outside click: the heading block stays in sb-page when the h1 moves to the bar (V277-58).
+    el.querySelector<HTMLElement>('sb-page header.bar .heading')!.click();
     fixture.detectChanges();
     expect(el.querySelectorAll('[role="menuitem"]')).toHaveLength(0);
   });
