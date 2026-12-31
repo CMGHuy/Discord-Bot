@@ -42,6 +42,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* sbPopoverPanel gives the surface, border, radius, shadow and place;
+   the body sets the menu's width and inner space. */
+.status-popover {
+  width: calc(var(--field-l) * 1.5);
+  max-width: calc(100vw - var(--space-16));
+  padding: var(--space-12);
+}
+
 /* Read by a screen reader, never seen. */
 .status-live {
   position: absolute;

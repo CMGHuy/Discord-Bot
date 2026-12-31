@@ -1,8 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild,
+} from '@angular/core';
 
 import { ViewportService } from '../../ui/breakpoints';
 import { Icon } from '../../ui/icon';
+import { Drawer } from '../../ui/layout';
+import { PopoverDismiss, PopoverPanel } from '../../ui/popover-panel';
 import { KillswitchState, StatusEntry, StatusRank, StatusSummary, statusSummary } from '../live/live-state';
+import { StatusMenu } from './status-menu';
 
 export type StatusTone = 'neg' | 'warn' | 'neutral';
 
@@ -20,16 +25,20 @@ export function statusAnnouncement(before: StatusSummary | null, now: StatusSumm
   return { assertive: false, text: `Status: ${now.label}` };
 }
 
+/** From 1024px (md) the menu is a popover; below, an sb-drawer (a bottom sheet under 640px). */
+const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
+
 /**
  * The bar's status button (spec v277 §3.2): the most serious state, worst
  * first, "+n" for the others ranked 1-8; the phone reads the short words and
  * the accessible name always carries every full label. The words are
  * live-state.ts's; this only draws them and announces a change.
+ * From 1024px it opens the status menu in the shared popover, below it in an sb-drawer.
  */
 @Component({
   selector: 'sb-status-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Drawer, Icon, PopoverPanel, StatusMenu],
   host: {
     '[class.tone-neg]': "tone() === 'neg'",
     '[class.tone-warn]': "tone() === 'warn'",
@@ -42,6 +51,20 @@ export function statusAnnouncement(before: StatusSummary | null, now: StatusSumm
       <span class="status-label">{{ phone() ? summary().top.short : summary().top.label }}</span>
       @if (summary().more > 0) { <span class="status-more">+{{ summary().more }}</span> }
     </button>
+    <!-- Always rendered: the directive needs its host; the menu exists only while open. -->
+    <div class="status-popover" role="dialog" aria-label="Status"
+         [sbPopoverPanel]="trigger" [open]="open() && wide()" (dismissed)="onDismissed($event)">
+      @if (open() && wide()) {
+        <sb-status-menu [entries]="entries()" [killswitch]="killswitch()" (activityRequested)="requestActivity()" />
+      }
+    </div>
+    @if (!wide()) {
+      <sb-drawer class="status-drawer" heading="Status" [open]="open()" (closed)="open.set(false)">
+        @if (open()) {
+          <sb-status-menu [entries]="entries()" [killswitch]="killswitch()" (activityRequested)="requestActivity()" />
+        }
+      </sb-drawer>
+    }
     <span class="status-live status-polite" aria-live="polite">{{ polite() }}</span>
     <span class="status-live status-assertive" aria-live="assertive">{{ assertive() }}</span>
   `,
@@ -50,8 +73,11 @@ export function statusAnnouncement(before: StatusSummary | null, now: StatusSumm
 export class StatusButton {
   readonly entries = input.required<readonly StatusEntry[]>();
   readonly killswitch = input.required<KillswitchState>();
+  readonly activityRequested = output<void>();
 
   private readonly viewport = inject(ViewportService);
+  private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
+  protected readonly wide = computed(() => WIDE.has(this.viewport.viewport()));
   protected readonly open = signal(false);
   protected readonly phone = this.viewport.isPhone;
   protected readonly summary = computed(() => statusSummary(this.entries()));
@@ -65,6 +91,18 @@ export class StatusButton {
       const now = this.summary();
       untracked(() => this.announce(now));
     });
+  }
+
+  /** The popover asks; the button closes it, refocusing itself after Escape (release 2, V277-22). */
+  protected onDismissed(reason: PopoverDismiss): void {
+    this.open.set(false);
+    if (reason === 'escape') this.trigger().nativeElement.focus();
+  }
+
+  /** "Open activity": the menu closes first, so the activity drawer is the only overlay. */
+  protected requestActivity(): void {
+    this.open.set(false);
+    this.activityRequested.emit();
   }
 
   private announce(now: StatusSummary): void {

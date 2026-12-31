@@ -1,16 +1,29 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { Component, input, output, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { TapeShock } from '../../api/models';
 import { RegimeBanner } from '../../stores/regime.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { POPOVER_OPEN_ATTR } from '../../testing/popover-polyfill';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 import { provideMotion } from '../../ui/motion/motion.service';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { viewportStub } from '../../ui/testing/viewport-stub';
-import { StatusEntry, StatusInput, statusEntries, statusSummary } from '../live/live-state';
+import { KillswitchState, StatusEntry, StatusInput, statusEntries, statusSummary } from '../live/live-state';
 import { StatusButton, statusAnnouncement, statusTone } from './status-button';
+import { StatusMenu } from './status-menu';
+
+/** The menu body has its own spec (V277-60/60c); here it only has to be there and ask for activity. */
+@Component({
+  selector: 'sb-status-menu',
+  template: `<button type="button" class="stub-activity" (click)="activityRequested.emit()">Open activity</button>`,
+})
+class StubMenu {
+  readonly entries = input.required<readonly StatusEntry[]>();
+  readonly killswitch = input.required<KillswitchState>();
+  readonly activityRequested = output<void>();
+}
 
 const NOW = Date.parse('2026-10-29T13:00:00Z');
 const calm: StatusInput = {
@@ -31,6 +44,7 @@ function mount(viewport: Viewport, change: Partial<StatusInput> = {}): Component
   TestBed.configureTestingModule({
     providers: [provideZonelessChangeDetection(), provideMotion(false), { provide: ViewportService, useValue: viewportStub(viewport) }],
   });
+  TestBed.overrideComponent(StatusButton, { remove: { imports: [StatusMenu] }, add: { imports: [StubMenu] } });
   const fixture = TestBed.createComponent(StatusButton);
   fixture.componentRef.setInput('entries', entriesAt(change));
   fixture.componentRef.setInput('killswitch', change.killswitch ?? 'off');
@@ -41,6 +55,7 @@ const el = (fixture: ComponentFixture<StatusButton>) => fixture.nativeElement as
 const trigger = (fixture: ComponentFixture<StatusButton>) => el(fixture).querySelector<HTMLButtonElement>('button.status-trigger')!;
 const textOf = (fixture: ComponentFixture<StatusButton>, selector: string) => el(fixture).querySelector(selector)?.textContent?.trim() ?? null;
 const press = (fixture: ComponentFixture<StatusButton>) => { trigger(fixture).click(); fixture.detectChanges(); };
+const popover = (fixture: ComponentFixture<StatusButton>) => el(fixture).querySelector<HTMLElement>('.status-popover')!;
 const update = (fixture: ComponentFixture<StatusButton>, change: Partial<StatusInput>) => {
   fixture.componentRef.setInput('entries', entriesAt(change));
   fixture.detectChanges();
@@ -152,5 +167,78 @@ describe('StatusButton styles', () => {
   it('hides the live regions visually, never from a screen reader', () => {
     expect(ruleBody(css, '.status-live')).toContain('clip-path: inset(50%)');
     expect(ruleBody(css, '.status-live')).not.toContain('display: none');
+  });
+});
+
+describe('StatusButton: the menu opens as a popover from 1024px, a drawer below (v277 §3.2)', () => {
+  it.each<Viewport>(['md', 'sm'])('renders no menu while closed (%s)', (viewport) => {
+    expect(el(mount(viewport)).querySelector('sb-status-menu')).toBeNull();
+  });
+
+  it('opens a top-layer dialog named Status from 1024px', () => {
+    const fixture = mount('md');
+    press(fixture);
+    const panel = popover(fixture);
+    expect(panel.hasAttribute(POPOVER_OPEN_ATTR)).toBe(true);
+    expect([panel.getAttribute('role'), panel.getAttribute('aria-label'), panel.getAttribute('popover')]).toEqual(['dialog', 'Status', 'manual']);
+    expect(panel.classList).toContain('elev-overlay');
+    expect(panel.querySelector('sb-status-menu')).not.toBeNull();
+    expect(el(fixture).querySelector('sb-drawer')).toBeNull();
+  });
+
+  it('closes on Escape inside it and hands focus back to the button', () => {
+    const fixture = mount('lg');
+    press(fixture);
+    popover(fixture).querySelector('.stub-activity')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(popover(fixture).hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+    expect(trigger(fixture).getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger(fixture));
+  });
+
+  it('closes on a press outside it, and toggles shut from the button', () => {
+    const fixture = mount('md');
+    press(fixture);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    fixture.detectChanges();
+    expect(popover(fixture).hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+    press(fixture);
+    press(fixture);
+    expect(popover(fixture).hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+  });
+
+  it('opens an sb-drawer headed Status below 1024px, never the popover', () => {
+    const fixture = mount('sm');
+    press(fixture);
+    const dialog = el(fixture).querySelector<HTMLDialogElement>('sb-drawer.status-drawer dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('header h2')!.textContent!.trim()).toBe('Status');
+    expect(dialog.querySelector('sb-status-menu')).not.toBeNull();
+    expect(popover(fixture).hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+  });
+
+  it('closes the drawer from its close button', () => {
+    const fixture = mount('xs');
+    press(fixture);
+    el(fixture).querySelector<HTMLButtonElement>('sb-drawer header button.close')!.click();
+    fixture.detectChanges();
+    expect(trigger(fixture).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it.each<Viewport>(['md', 'sm'])('closes the menu, then asks for activity (%s)', (viewport) => {
+    const fixture = mount(viewport);
+    const asked = vi.fn();
+    fixture.componentInstance.activityRequested.subscribe(asked);
+    press(fixture);
+    el(fixture).querySelector<HTMLButtonElement>('.stub-activity')!.click();
+    fixture.detectChanges();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(trigger(fixture).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('sizes the popover body without restating the overlay surface', () => {
+    const body = ruleBody(componentCss('app/shell/status/status-button.ts'), '.status-popover');
+    expect(body).toContain('padding: var(--space-12)');
+    expect(body).not.toMatch(/background|box-shadow|border:/);
   });
 });
