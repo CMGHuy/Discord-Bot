@@ -198,7 +198,9 @@ describe('shell navigation', () => {
     });
   });
 
-  it('runs the tape as a strip under the top bar, not inside it (v195 Phase 3)', () => {
+  it('runs the tape as a strip under the top bar, not inside it (v195 Phase 3)', async () => {
+    TestBed.inject(Router).resetConfig([{ path: 'dashboard', component: Blank }]);
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
     const fixture = createShell();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -251,9 +253,7 @@ describe('shell navigation', () => {
     expect(strip.getAttribute('role')).toBe('alert');
     expect(strip.textContent).toContain('KILLSWITCH ENGAGED');
     expect(strip.parentElement?.classList.contains('main')).toBe(true);
-    // v277: the status banners (empty here) sit above the tape; the tape is directly above the strip.
-    expect(strip.previousElementSibling?.classList.contains('tape-strip')).toBe(true);
-    expect(strip.previousElementSibling?.previousElementSibling?.tagName.toLowerCase()).toBe('sb-status-banners');
+    expect(strip.previousElementSibling?.tagName.toLowerCase()).toBe('sb-status-banners');
   });
 
   it('shows unknown shell state after a fresh failed read, with a stale observation', () => {
@@ -461,14 +461,6 @@ describe('shell navigation', () => {
       .toBe('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5.5 M12 7.6v.1');
     expect(trigger.textContent!.trim()).toBe('');
     expect(el.querySelector('.version-row')).toBeNull();
-  });
-
-  it('drops the tape on a phone before it lets the bar overflow', () => {
-    const css = SHELL_CSS;
-    // v95 A2's declared breakpoint. The subtitle it used to drop at 1023px
-    // has left the bar (v277: the bar's h1 carries the title).
-    expect(css).toMatch(/max-width:\s*639px[\s\S]*\.tape-strip[\s\S]*display:\s*none/);
-    expect(css).not.toContain('.page-subtitle');
   });
 
   it('renders the brand as the mark alone, named for assistive tech and labelled on focus', () => {
@@ -1945,9 +1937,9 @@ describe('the bar frame (v277 §3.1)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  const FIELD = ['sb-parent-link', 'h1.bar-title', 'div.status-cluster', 'button.palette-trigger', 'sb-profile-menu', 'sb-scan-progress'];
-  const ICON = ['sb-parent-link', 'h1.bar-title', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu', 'sb-scan-progress'];
-  it.each<[Viewport, string[]]>([['xs', ICON.slice(1)], ['sm', ICON], ['md', FIELD], ['lg', FIELD], ['xl', FIELD]])(
+  const FIELD = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.palette-trigger', 'sb-profile-menu', 'sb-scan-progress'];
+  const ICON = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu', 'sb-scan-progress'];
+  it.each<[Viewport, string[]]>([['xs', ICON.filter((selector) => !['sb-parent-link', 'sb-bar-indices'].includes(selector))], ['sm', ICON], ['md', FIELD], ['lg', FIELD], ['xl', FIELD]])(
     'orders the bar at %s', (viewport, order) => {
       const bar = render(viewport).querySelector('header.topbar')!;
       expect(bar.children).toHaveLength(order.length);
@@ -1982,5 +1974,35 @@ describe('the bar frame (v277 §3.1)', () => {
     expect(ruleBody(SHELL_CSS, '.palette-trigger')).toContain('width: 260px;');
     expect(css).toMatch(/@media \(max-width: 1439px\) \{[^@]*\.palette-trigger \{ width: auto; \}/);
     expect(css).toMatch(/@media \(max-width: 1439px\) \{[^@]*\.palette-trigger \.trigger-more, \.palette-trigger \.shortcut \{ display: none; \}/);
+  });
+});
+
+describe("the tape is the Dashboard's alone (v277 §3.1)", () => {
+  async function mount(viewport: Viewport, url: string) {
+    TestBed.configureTestingModule({ providers: shellProviders(['dashboard', 'trades', 'trades/:id'].map((path) => ({ path, component: Blank }))) });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    await TestBed.inject(Router).navigateByUrl(url);
+    const fixture = createShell();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it.each<[Viewport, string, boolean]>([
+    ['sm', '/dashboard', true], ['md', '/dashboard', true], ['lg', '/dashboard?range=1M', true],
+    ['xs', '/dashboard', false], ['sm', '/trades', false], ['lg', '/trades/812', false],
+  ])('at %s on %s: tape %s', async (viewport, url, shown) => {
+    const { fixture, el } = await mount(viewport, url);
+    expect(el.querySelector('.tape-strip') !== null).toBe(shown);
+    expect(el.querySelectorAll('sb-tape')).toHaveLength(shown ? 1 : 0);
+    expect(fixture.componentInstance.onDashboard()).toBe(url.startsWith('/dashboard'));
+  });
+
+  it('takes the tape away on leaving the Dashboard and brings it back', async () => {
+    const { fixture, el } = await mount('lg', '/dashboard');
+    for (const [url, count] of [['/trades', 0], ['/dashboard', 1]] as const) {
+      await TestBed.inject(Router).navigateByUrl(url);
+      fixture.detectChanges();
+      expect(el.querySelectorAll('.main > .tape-strip > sb-tape')).toHaveLength(count);
+    }
   });
 });

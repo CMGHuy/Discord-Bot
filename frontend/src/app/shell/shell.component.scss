@@ -193,7 +193,7 @@
   color: var(--text-muted);
 }
 
-/* The ticker tape, a strip under the bar (v195 Phase 3). Its lane draws its
+/* The ticker tape, a strip under the bar on the Dashboard (v195 Phase 3, v277 §3.1). Its lane draws its
    own hairline and surface, so an empty strip takes no space. Not sticky:
    it scrolls away with the page, the chips above it do not. */
 .tape-strip {
@@ -334,9 +334,6 @@
   .topbar {
     gap: var(--space-10);
     padding: 0 var(--space-10);
-  }
-  .tape-strip {
-    display: none;
   }
   /* v227: the voice chip is the tap target; it never shrinks. */
   sb-voice-chip {

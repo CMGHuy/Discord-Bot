@@ -43,7 +43,7 @@ interface Tile {
 }
 
 /**
- * The shell's one topbar tape — combines the fixed market indices and the
+ * The Dashboard's tape, under the top bar from 640px (v277 §3.1) — combines the fixed market indices and the
  * flagged watchlist symbols into a single scrolling strip, indices first
  * (spec: they orient the reader before the per-symbol detail does).
  *

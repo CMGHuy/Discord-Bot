@@ -55,6 +55,7 @@ import { StatusButton } from './status/status-button';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { RegimeStore } from '../stores/regime.store';
 import { Tape } from './tape/tape';
+import { BarIndices } from './bar-indices';
 import { AttentionToasts } from './attention-toasts';
 import { ToastHost } from './toast-host';
 import { VoiceChip, voiceWaitsForTap } from './voice-chip';
@@ -96,7 +97,7 @@ const ZOOM_DEFAULT = 100;
   imports: [
     RouterOutlet, RouterLink, StatusButton, ToastHost,
     ScanProgressStrip, LoadBar, Icon, Hint, LongPress, ParentLink, StatusBanners, VoiceChip, ProfileMenu, Tape,
-    Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, SectionTabs,
+    BarIndices, Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, SectionTabs,
     LiveDock, Drawer, ReadOnlyBadge,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -149,6 +150,9 @@ export class Shell {
 
   /** The destination the rail lights: one entry, or none off the nav model. */
   protected readonly activePath = computed(() => this.navHere()?.entry.path ?? null);
+
+  /** The tape is the Dashboard's alone (v277 §3.1). */
+  readonly onDashboard = computed(() => this.activePath() === '/dashboard');
 
   /** The rail foot's version hint: the words the old footer block showed,
    *  on one line. Empty until the first /health answer; the template

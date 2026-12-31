@@ -30,7 +30,7 @@ const FILLED: Credit = {
 
 /** The shell's live parts (shell.html): none may exist for an anonymous visitor. */
 const LIVE_PARTS = [
-  'sb-tape', 'sb-live-dock', 'sb-drawer.activity-drawer',
+  'sb-tape', 'sb-bar-indices', 'sb-live-dock', 'sb-drawer.activity-drawer',
   'sb-refresher-banner', 'sb-scan-progress', 'sb-load-bar', 'sb-command-palette',
   'sb-toast-host', 'sb-status-button', 'sb-status-banners', 'sb-voice-chip',
   'sb-profile-menu', 'sb-read-only-badge', 'sb-phone-tab-bar', 'sb-more-sheet',

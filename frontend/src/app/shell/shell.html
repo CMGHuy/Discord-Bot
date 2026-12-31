@@ -63,6 +63,10 @@
       <!-- v277 §3.1: the page's one h1. Only it shrinks: it ellipsises, its
            full words in the hint and in document.title. -->
       <h1 class="bar-title" [attr.title]="heading()">{{ heading() }}</h1>
+      <!-- v277 §3.1: S&P 500 from 640px, Nasdaq 100 and VIX from 1024px; a phone reads them in the status menu. -->
+      @if (!isPhone()) {
+        <sb-bar-indices />
+      }
       <!-- v277 §3.2: the status button reads the most serious state and opens the rest; while voice waits for its tap the voice chip sits before it. -->
       <div class="status-cluster">
         <!-- v207: a viewer sees a read-only label first in the cluster. Desktop
@@ -116,11 +120,12 @@
          the bar; the killswitch strip and the refresher banner below carry ranks 1 and 5. -->
     <sb-status-banners [entries]="statusEntries()" />
 
-    <!-- The ticker tape, a strip under the bar (spec Phase 3); what it shows
-         is still tape-prefs' call. -->
-    <div class="tape-strip">
-      <sb-tape />
-    </div>
+    <!-- v277 §3.1: the ticker tape, a strip under the bar on the Dashboard only, from 640px; what it shows is still tape-prefs' call. -->
+    @if (onDashboard() && !isPhone()) {
+      <div class="tape-strip">
+        <sb-tape />
+      </div>
+    }
 
     <!-- Engaged killswitch: the status button is the state on every page; this
          strip is the alarm, full width and never truncated. -->

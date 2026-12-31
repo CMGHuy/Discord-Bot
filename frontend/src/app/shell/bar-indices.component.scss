@@ -1,0 +1,44 @@
+@use 'sb' as *;
+
+/* v277 §3.1: the bar's index figures, between the title and the status. */
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-14);
+}
+.bar-index {
+  position: relative; /* holds the visually hidden price below 1440 */
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  font-size: var(--text-chip);
+  white-space: nowrap;
+}
+.bar-index-label,
+.bar-index-proxy {
+  color: var(--text-muted);
+}
+.bar-index-price {
+  color: var(--text);
+}
+.bar-index-change {
+  color: var(--text-secondary);
+}
+.bar-index-change.up {
+  color: var(--pos);
+}
+.bar-index-change.down {
+  color: var(--neg);
+}
+
+/* Below 1440 the change alone fits beside the status and search; the price stays for a screen reader. */
+@include below-wide {
+  .bar-index-price {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
