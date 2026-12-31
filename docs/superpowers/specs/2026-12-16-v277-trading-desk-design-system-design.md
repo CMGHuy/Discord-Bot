@@ -257,8 +257,11 @@ as today; near and stale last while true. `prefers-reduced-motion` still removes
   would fall under 96px, items leave in this order: VIX, Nasdaq 100, S&P 500, parent link. Status, search,
   profile and a needed voice button never leave. At 390 that is 44 + 44 + 44 for the icons, at most 96
   for status, and the rest for the title.
-- Every control has a 44px target on touch. The viewer's read-only badge is shown in words from 640px; on a
-  phone it is a lock on the profile button, named "Read-only", and the first line of its menu.
+- Every control has a 44px target on touch. The viewer's read-only badge is shown in words from 1024px; below
+  that it is a lock on the profile button, named "Read-only", and the first line of its menu.
+- **Compact below 1024px** (partner decision, 2026-12-31; it replaces the badge in words from 640px): the voice
+  button is icon only and the status button reads its short words, both keeping their full accessible names.
+  A viewer's voice button stays icon only through 1439px (the `md` band), so the title keeps its 96px at 1024.
 - **The one `<h1>` is the bar's.** `sb-page` and `sb-section-head` (level 1) stop drawing theirs and hand their
   text to `RouteTitleService`, which already carries title and detail, and which clears on navigation.
   `focusWorkspaceHeading` and `as-of-mark` focus the bar's heading. Page specs assert the title passed to
@@ -295,7 +298,7 @@ which opens the Live panel as a drawer (a sheet below 1024px). Each row links to
 it. A label change is announced politely, the killswitch assertively.
 
 **Voice:** browsers need a tap on each page load before they speak (v227). When voice is on and that tap is
-still needed, an "Enable voice" button stays in the bar, icon only on a phone. Otherwise voice lives in the menu.
+still needed, an "Enable voice" button stays in the bar, icon only below 1024px (§3.1). Otherwise voice lives in the menu.
 
 **Where each current element goes:**
 
