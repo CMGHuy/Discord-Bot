@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /** The one staleness rule (spec v202 §3): older than this, data is stale.
- *  The shell's status button, the dock's warning tone and "No scan since" read
+ *  The status button's "Data stale", the Live panel's bot section and "No scan since" read
  *  it through shell/live/live-state.ts. */
 export const STALE_AFTER_SEC = 900;
 

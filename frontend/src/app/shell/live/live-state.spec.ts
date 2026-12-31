@@ -8,14 +8,13 @@ import { RegimeBanner } from '../../stores/regime.store';
 import { PHASE_WORDS as UI_PHASE_WORDS } from '../../ui/attention/phase-words';
 import { STALE_AFTER_SEC } from '../../ui/freshness';
 import {
-  DOCK_DEFAULT_OPEN, DOCK_PREF_KEY, KILLSWITCH_WORDS, LiveWarning, LiveWarningInput, PHASE_WORDS, StatusEntry, StatusInput,
-  StatusKind, awaitingText, dockDefaultOpen, heatStripText, heatTone, isStale, liveTime, liveWarnings, phaseOf,
-  readDockOpen, statusEntries, statusSummary, trendWord, warningLabel, writeDockOpen,
+  KILLSWITCH_WORDS, PHASE_WORDS, StatusEntry, StatusInput, StatusKind, awaitingText, heatStripText, heatTone, isStale,
+  liveTime, phaseOf, statusEntries, statusSummary, trendWord,
 } from './live-state';
+import * as liveState from './live-state';
 
 const NOW = new Date('2026-10-29T13:00:00Z');            // 14:00 in Berlin (CET)
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
-const calm: LiveWarningInput = { utilisationPct: 50, lastSuccess: ago(2), now: NOW, streamState: 'live', botAlive: true, killswitchOn: false, sessionActive: true };
 const heat = (over: Partial<LiveHeat> = {}): LiveHeat => ({
   availability: 'ok', as_of: ago(0), reason: null, open_pct: 4.2, cap_pct: 6, utilisation_pct: 70, open_amount: 2010.4,
   cap_amount: 2893, headroom_pct: 1.8, headroom_amount: 883, balance: 48210, includes_resting: true, ...over,
@@ -36,40 +35,6 @@ describe('heatTone: amber from 80 %, over above 100 %, never clamped', () => {
     '%s -> %s', (pct, tone) => expect(heatTone(pct as number | null)).toBe(tone));
 });
 
-describe('liveWarnings', () => {
-  it('raises nothing on a calm book', () => expect(liveWarnings(calm)).toEqual([]));
-  it.each<[Partial<LiveWarningInput>, LiveWarning[]]>([
-    [{ utilisationPct: 85 }, ['heat-near-cap']],
-    [{ utilisationPct: 130 }, ['over-cap']],
-    [{ lastSuccess: ago(20) }, ['stale']],
-    [{ lastSuccess: null }, ['stale']],
-    [{ streamState: 'degraded' }, ['disconnected']],
-    [{ streamState: 'dead' }, ['disconnected']],
-    [{ streamState: 'connecting' }, []],
-    [{ botAlive: false }, ['bot-down']],
-    [{ killswitchOn: true }, ['killswitch']],
-    [{ killswitchOn: null }, []],
-  ])('%o -> %o', (change, expected) => expect(liveWarnings({ ...calm, ...change })).toEqual(expected));
-  it('raises no stale warning outside the scan session, however old the last scan', () => {
-    expect(liveWarnings({ ...calm, sessionActive: false, lastSuccess: ago(3000) })).toEqual([]);
-    expect(liveWarnings({ ...calm, sessionActive: false, lastSuccess: null })).toEqual([]);
-  });
-  it('still raises stale when the session is unknown (an older bot without the field)', () => {
-    expect(liveWarnings({ ...calm, sessionActive: null, lastSuccess: ago(20) })).toEqual(['stale']);
-  });
-  it('raises no stale alarm before /health answers', () => {
-    expect(liveWarnings({ ...calm, botAlive: null, lastSuccess: null })).toEqual([]);
-  });
-  it('lists every warning at once, in the fixed order', () => {
-    expect(liveWarnings({ utilisationPct: 101, lastSuccess: ago(300), now: NOW, streamState: 'dead', botAlive: false, killswitchOn: true, sessionActive: true }))
-      .toEqual(['over-cap', 'stale', 'disconnected', 'bot-down', 'killswitch']);
-  });
-  it('names each warning', () => {
-    expect((['heat-near-cap', 'over-cap', 'stale', 'disconnected', 'bot-down', 'killswitch'] as LiveWarning[]).map(warningLabel))
-      .toEqual(['Heat near cap', 'Over cap', 'Data stale', 'Disconnected', 'Bot down', 'Killswitch active']);
-  });
-});
-
 describe('heatStripText', () => {
   it('reads dollars, then percent against the cap', () => expect(heatStripText(heat(), '$')).toBe('Heat 2,010 $ · 4.2% / 6%'));
   it('adds Over cap above 100 % and never clamps', () => {
@@ -86,31 +51,6 @@ describe('liveTime', () => {
     expect(liveTime('2026-07-01T07:00:00Z', new Date('2026-07-01T12:00:00Z'))).toBe('09:00 · 5h ago');
   });
   it.each([[null], [''], ['garbage']])('prints — for %s', (iso) => expect(liveTime(iso, NOW)).toBe('—'));
-});
-
-describe('the dock preference (shell.dock, keyed by destination)', () => {
-  it('opens on Dashboard and Risk only by default', () => {
-    expect([...DOCK_DEFAULT_OPEN]).toEqual(['/dashboard', '/risk']);
-    expect(['/dashboard', '/risk', '/trades', '/insights', '/system', null].map(dockDefaultOpen))
-      .toEqual([true, true, false, false, false, false]);
-  });
-  it('reads a stored boolean, else the fallback', () => {
-    const prefs = { [DOCK_PREF_KEY]: { '/trades': true, '/risk': 'yes' } };
-    expect(readDockOpen(prefs, '/trades', false)).toBe(true);
-    expect(readDockOpen(prefs, '/risk', true)).toBe(true);
-    expect(readDockOpen(prefs, '/watchlist', false)).toBe(false);
-    for (const junk of [null, 'open', ['/trades'], 7]) {
-      expect(readDockOpen({ [DOCK_PREF_KEY]: junk }, '/trades', false), String(junk)).toBe(false);
-    }
-    expect(readDockOpen({}, '/dashboard', true)).toBe(true);
-  });
-  it('writes a new object, keeping other keys and destinations', () => {
-    const before = { 'x.other': 1, [DOCK_PREF_KEY]: { '/risk': false } };
-    const after = writeDockOpen(before, '/trades', true);
-    expect(after).toEqual({ 'x.other': 1, [DOCK_PREF_KEY]: { '/risk': false, '/trades': true } });
-    expect(before[DOCK_PREF_KEY]).toEqual({ '/risk': false });
-    expect(writeDockOpen({ [DOCK_PREF_KEY]: 'junk' }, '/risk', true)).toEqual({ [DOCK_PREF_KEY]: { '/risk': true } });
-  });
 });
 
 /* -- v277 §3.2: the status button's states ------------------------------ */
@@ -282,5 +222,18 @@ describe('statusSummary: worst first, +n for the others ranked 1-8 (v277 §3.2)'
 
   it('falls back to the phaseOf(null) phase for an empty list', () => {
     expect(statusSummary([]).label).toBe('Market open');
+  });
+});
+
+describe('the dock and the old warning list are gone (v277 §3.2)', () => {
+  it.each(['liveWarnings', 'warningLabel', 'DOCK_PREF_KEY', 'DOCK_DEFAULT_OPEN', 'dockDefaultOpen', 'readDockOpen', 'writeDockOpen'])(
+    'exports no %s: the status words every state, and the activity drawer stores nothing', (name) => {
+      expect(Object.keys(liveState)).not.toContain(name);
+    });
+
+  it('never names the stored dock key, so the left-over shell.dock value stays unread', () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/shell/live/live-state.ts'), 'utf8');
+    expect(source).not.toContain('shell.dock');
+    expect(source).not.toMatch(/\bPreferences\b/);
   });
 });

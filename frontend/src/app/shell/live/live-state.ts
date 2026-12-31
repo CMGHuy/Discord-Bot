@@ -1,4 +1,4 @@
-import { LiveHeat, MarketPhase, Preferences, TapeShock } from '../../api/models';
+import { LiveHeat, MarketPhase, TapeShock } from '../../api/models';
 import { IntradaySegment } from '../../stores/intraday-trend.store';
 import { RegimeBanner } from '../../stores/regime.store';
 import { ConnectionState } from '../../stores/connection.store';
@@ -11,21 +11,11 @@ import { PHASE_WORDS, phaseOf } from '../../ui/attention/phase-words';
 export { PHASE_WORDS, phaseOf };
 
 /**
- * Live state, worded once -- v203 (spec v202 §3, §4, §6). The edge tab, the
- * strip, the status button and the dock sections all read these, so a state
- * never reads two ways on two surfaces. Pure, and table-driven.
+ * Live state, worded once -- v203 (spec v202 §3, §4, §6). The status button,
+ * its menu and banners, and the Live panel's sections all read these, so a
+ * state never reads two ways on two surfaces. Pure, and table-driven.
  * v277 §3.2: the status button's ranked states are worded here too (statusEntries).
  */
-export type LiveWarning = 'heat-near-cap' | 'over-cap' | 'stale' | 'disconnected' | 'bot-down' | 'killswitch';
-
-export interface LiveWarningInput {
-  utilisationPct: number | null; lastSuccess: string | null; now: Date;
-  streamState: ConnectionState; botAlive: boolean | null; killswitchOn: boolean | null;
-  /** The heartbeat's `session_active`: false outside the bot's scan session,
-   *  when no scan is due and an old last success is expected, not stale. */
-  sessionActive: boolean | null;
-}
-
 export type HeatTone = 'unknown' | 'ok' | 'near' | 'over';
 
 const NEAR_CAP_PCT = 80;
@@ -54,31 +44,6 @@ export interface ScanStaleInput {
  *  not scan, so evenings and weekends would otherwise always read stale. */
 export function scanStale(i: ScanStaleInput): boolean {
   return i.botAlive !== null && i.sessionActive !== false && isStale(i.lastSuccess, i.now);
-}
-
-const disconnected = (state: ConnectionState) => state === 'dead' || state === 'degraded';
-
-const WARNING_RULES: readonly (readonly [LiveWarning, (i: LiveWarningInput) => boolean])[] = [
-  ['heat-near-cap', (i) => heatTone(i.utilisationPct) === 'near'],
-  ['over-cap', (i) => heatTone(i.utilisationPct) === 'over'],
-  ['stale', scanStale],
-  ['disconnected', (i) => disconnected(i.streamState)],
-  ['bot-down', (i) => i.botAlive === false],
-  ['killswitch', (i) => i.killswitchOn === true],
-];
-
-const WARNING_LABELS: Readonly<Record<LiveWarning, string>> = {
-  'heat-near-cap': 'Heat near cap', 'over-cap': 'Over cap', stale: 'Data stale',
-  disconnected: 'Disconnected', 'bot-down': 'Bot down', killswitch: 'Killswitch active',
-};
-
-/** Every warning that applies, in the type's fixed order. */
-export function liveWarnings(input: LiveWarningInput): LiveWarning[] {
-  return WARNING_RULES.filter(([, applies]) => applies(input)).map(([warning]) => warning);
-}
-
-export function warningLabel(warning: LiveWarning): string {
-  return WARNING_LABELS[warning];
 }
 
 const percent = (value: number) => `${Number(value.toFixed(1))}%`;
@@ -252,29 +217,4 @@ export function awaitingText(count: number | null): string {
   if (count === null) return `Orders waiting ${ABSENT}`;
   if (count === 0) return 'No orders waiting';
   return `${count} ${count === 1 ? 'order' : 'orders'} waiting`;
-}
-
-/* -- the dock's open/collapsed preference (spec v202 §4, D4) ------------- */
-
-export const DOCK_PREF_KEY = 'shell.dock';
-export const DOCK_DEFAULT_OPEN: ReadonlySet<string> = new Set(['/dashboard', '/risk']);
-
-export function dockDefaultOpen(destination: string | null): boolean {
-  return destination !== null && DOCK_DEFAULT_OPEN.has(destination);
-}
-
-function dockMap(prefs: Preferences): Record<string, unknown> {
-  const raw = prefs[DOCK_PREF_KEY];
-  return raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-}
-
-/** The stored choice for one destination; anything but a boolean is the fallback. */
-export function readDockOpen(prefs: Preferences, destination: string, fallback: boolean): boolean {
-  const stored = dockMap(prefs)[destination];
-  return typeof stored === 'boolean' ? stored : fallback;
-}
-
-/** A new preferences object with this destination's choice set. */
-export function writeDockOpen(prefs: Preferences, destination: string, open: boolean): Preferences {
-  return { ...prefs, [DOCK_PREF_KEY]: { ...dockMap(prefs), [destination]: open } };
 }
