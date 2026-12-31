@@ -7,6 +7,7 @@ import {
   Component,
   Signal,
   WritableSignal,
+  computed,
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
@@ -37,8 +38,6 @@ import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
 import { Viewport, ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
-import { FOLDED_LIVE_PX } from '../ui/split-host';
-import { SplitLayoutService } from '../ui/split-layout.service';
 import { DENSITY_STORAGE } from '../ui/density.service';
 import { THEME_STORAGE, ThemeStorage } from '../ui/theme.service';
 import { componentCss, ruleBody } from '../ui/testing/component-css';
@@ -207,7 +206,7 @@ describe('shell navigation', () => {
     const main = el.querySelector('.main') as HTMLElement;
     expect(Array.from(main.children).map((c) => c.tagName.toLowerCase()))
       .toEqual(['header', 'sb-status-banners', 'div', 'sb-refresher-banner', 'div']);
-    // v203 Moved: the workspace now sits in .workspace-row beside the Live column.
+    // v277: .workspace-row holds the workspace alone; the Live panel opens in the activity drawer.
     expect(main.children[4].classList).toContain('workspace-row');
     expect(main.querySelector(':scope > .workspace-row > main.workspace')).not.toBeNull();
     expect(main.children[2].classList).toContain('tape-strip');
@@ -1618,10 +1617,8 @@ describe('section tabs in the shell (v202 §1)', () => {
   });
 });
 
-describe('shell live dock (v203)', () => {
+describe('shell activity drawer (v277 §3.2, correction 9)', () => {
   const NOW = Date.parse('2026-10-29T13:00:00Z');
-  const narrow = signal(false);
-  const phone = signal(false);
   const viewport = signal<Viewport>('lg');
   const at = '2026-10-29T12:59:00Z';
   const SNAPSHOT = {
@@ -1631,19 +1628,21 @@ describe('shell live dock (v203)', () => {
     killswitch: { availability: 'ok', as_of: at, reason: null, engaged: false, since: null, detail: null },
     events: [], events_meta: { availability: 'ok', as_of: at, missing: [] },
   };
-  const scan = (botAlive: boolean) => ({
-    pending: false, triggered_at: null, paused: false, paused_at: null, running: false, bot_alive: botAlive,
-    bot_last_seen: '2026-10-29T12:58:00Z', bot_healthy: true, bot_last_success: '2026-10-29T12:58:00Z',
-    bot_consecutive_failures: 0, bot_session_active: true, bot_scan_paused: false, progress: null,
-  });
 
   beforeEach(() => {
-    narrow.set(false);
-    phone.set(false);
+    installDialogPolyfill();
     viewport.set('lg');
-    TestBed.configureTestingModule({ providers: shellProviders(['dashboard', 'trades', 'risk'].map((path) => ({ path, component: Blank }))) });
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(['dashboard', 'trades', 'risk'].map((path) => ({ path, component: Blank }))), provideMotion(false)],
+    });
     TestBed.overrideProvider(CLOCK, { useValue: signal(NOW) });
-    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: narrow, viewport } });
+    TestBed.overrideProvider(ViewportService, { useValue: {
+      viewport,
+      isPhone: computed(() => viewport() === 'xs'),
+      isNarrow: computed(() => viewport() === 'xs' || viewport() === 'sm'),
+      finePointer: signal(false),
+      listboxSelect: signal(false),
+    } });
   });
 
   async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
@@ -1660,117 +1659,10 @@ describe('shell live dock (v203)', () => {
     for (const request of backend.match((r) => r.url.endsWith('/system/preferences'))) request.flush({ preferences: {} });
     for (const request of backend.match((r) => r.url.endsWith('/live'))) request.flush(SNAPSHOT);
     await settle(fixture);
-    return { fixture, el: fixture.nativeElement as HTMLElement, backend };
+    return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('docks the open dock on Dashboard, beside the workspace', async () => {
-    const { el } = await mount('/dashboard');
-    const row = el.querySelector('.main > .workspace-row')!;
-    expect(row.classList).toContain('dock-open');
-    expect(row.querySelector(':scope > main.workspace + aside.live-column[aria-label="Live"] > sb-live-dock')).not.toBeNull();
-    expect(row.querySelector('sb-live-edge-tab')).toBeNull();
-  });
-
-  it('collapses to the edge tab elsewhere, warning-toned and named', async () => {
-    const { el } = await mount('/trades');
-    expect(el.querySelector('.workspace-row')!.classList).toContain('dock-collapsed');
-    const tab = el.querySelector<HTMLButtonElement>('aside.live-column > sb-live-edge-tab button.edge-tab')!;
-    expect(tab.classList).toContain('warn');
-    expect(tab.getAttribute('aria-label')).toBe('Open the live dock. Warning: Heat near cap. Heat 2,459 € · 5.1% / 6%. 3 awaiting order');
-    expect(el.querySelector('sb-live-dock')).toBeNull();
-  });
-
-  it('names a downed bot on the edge tab', async () => {
-    const { fixture, el, backend } = await mount('/trades');
-    for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
-    await settle(fixture);
-    expect(el.querySelector('button.edge-tab')!.getAttribute('aria-label')).toContain('Warning: Heat near cap, Bot down.');
-  });
-
-  it('remembers the toggle per destination, through PreferencesStore', async () => {
-    const { fixture, el } = await mount('/trades');
-    el.querySelector<HTMLButtonElement>('button.edge-tab')!.click();
-    await settle(fixture);
-    expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
-    expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toEqual({ '/trades': true });
-    el.querySelector<HTMLButtonElement>('sb-live-dock .dock-head button')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-edge-tab')).not.toBeNull();
-    expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toEqual({ '/trades': false });
-  });
-
-  it('never docks below 1024 px', async () => {
-    narrow.set(true);
-    const { el } = await mount('/dashboard');
-    expect(el.querySelector('aside.live-column')).toBeNull();
-    expect(el.querySelector('sb-live-dock')).toBeNull();
-    expect(el.querySelector('.workspace-row')!.className).not.toMatch(/dock-/);
-  });
-
-  it('sizes the column from one token: 320px open, 40px collapsed, sticky under the bar', () => {
-    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    const rule = (selector: string) => css.match(new RegExp(`^${selector.replace(/[.]/g, '\\.')} \\{[^}]*\\}`, 'm'))?.[0] ?? '';
-    expect(rule('.dock-open')).toContain('--dock-width: 320px;');
-    expect(rule('.dock-collapsed')).toContain('--dock-width: 40px;');
-    for (const declaration of ['width: var(--dock-width);', 'position: sticky;', 'top: var(--topbar-h);', 'overflow-y: auto;']) {
-      expect(rule('.live-column')).toContain(declaration);
-    }
-  });
-
-  it('shows the strip under the tape below 1024 px, and opens the dock from the right on a tablet', async () => {
-    narrow.set(true);
-    const { fixture, el } = await mount('/trades');
-    const strip = el.querySelector<HTMLButtonElement>('.main > .tape-strip + sb-live-strip button.live-strip')!;
-    expect(strip).not.toBeNull();
-    expect(strip.classList).toContain('warn');                 // heat at 85 % of the cap
-    expect(el.querySelector('aside.live-column')).toBeNull();
-    strip.click();
-    await settle(fixture);
-    const dialog = el.querySelector('sb-live-sheet [role=dialog]')!;
-    expect(dialog.classList).toContain('right');
-    expect(dialog.querySelector('sb-live-dock')).not.toBeNull();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-  });
-
-  it('opens from the bottom on a phone, and the scrim closes it', async () => {
-    narrow.set(true);
-    phone.set(true);
-    const { fixture, el } = await mount('/trades');
-    el.querySelector<HTMLButtonElement>('button.live-strip')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')!.classList).toContain('bottom');
-    el.querySelector<HTMLElement>('sb-live-sheet .scrim')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-  });
-
-  it('closes the sheet on navigation, and when the window widens to docked', async () => {
-    narrow.set(true);
-    const { fixture, el } = await mount('/trades');
-    el.querySelector<HTMLButtonElement>('button.live-strip')!.click();
-    await settle(fixture);
-    await TestBed.inject(Router).navigateByUrl('/risk');
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-    el.querySelector<HTMLButtonElement>('button.live-strip')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).not.toBeNull();
-    narrow.set(false);
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-    expect(el.querySelector('sb-live-strip')).toBeNull();
-    expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();   // Risk opens by default
-  });
-
-  it('shows no strip and no sheet at 1024 px and wider', async () => {
-    const { el } = await mount('/trades');
-    expect(el.querySelector('sb-live-strip')).toBeNull();
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-  });
-
-  /** v277 §3.2: the status menu's "Open activity" asks for the Live panel (the dock until V277-63). */
+  /** The status menu's "Open activity": the menu closes, then the shell opens the drawer. */
   async function openActivity(fixture: ComponentFixture<Shell>, el: HTMLElement): Promise<void> {
     el.querySelector<HTMLButtonElement>('header.topbar button.status-trigger')!.click();
     await settle(fixture);
@@ -1778,83 +1670,57 @@ describe('shell live dock (v203)', () => {
     await settle(fixture);
   }
 
-  it('opens the collapsed dock from Open activity', async () => {
-    const { fixture, el } = await mount('/trades');
-    await openActivity(fixture, el);
-    expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
+  const drawer = (el: HTMLElement) => el.querySelector<HTMLDialogElement>('sb-drawer.activity-drawer dialog')!;
+
+  it.each<Viewport>(['xs', 'sm', 'md', 'lg', 'xl'])('draws no live column, strip, edge tab, fold strip or sheet at %s', async (width) => {
+    viewport.set(width);
+    const { el } = await mount('/dashboard');
+    expect(el.querySelector('aside.live-column, sb-live-strip, sb-live-edge-tab, sb-live-fold-strip, sb-live-sheet')).toBeNull();
+    expect(el.querySelector('sb-live-dock')).toBeNull();
+    const row = el.querySelector('.main > .workspace-row')!;
+    expect(row.className).toBe('workspace-row');
+    expect([...row.children].map((child) => child.tagName.toLowerCase())).toEqual(['main']);
+    expect(drawer(el).open).toBe(false);
   });
 
-  it('opens the sheet from Open activity below 1024 px', async () => {
-    installDialogPolyfill();                              // below md the status menu is a <dialog> drawer
-    narrow.set(true);
-    viewport.set('sm');
+  it.each<Viewport>(['xs', 'sm', 'md', 'lg'])('opens Open activity as a drawer headed Activity, holding the Live panel, at %s', async (width) => {
+    viewport.set(width);
     const { fixture, el } = await mount('/trades');
     await openActivity(fixture, el);
-    expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
+    expect(fixture.componentInstance.activityOpen()).toBe(true);
+    expect(drawer(el).open).toBe(true);
+    expect(drawer(el).querySelector('header h2')!.textContent!.trim()).toBe('Activity');
+    expect([...drawer(el).querySelectorAll('sb-live-dock .dock > *')].map((node) => node.tagName.toLowerCase()))
+      .toEqual(['sb-live-bot', 'sb-live-awaiting', 'sb-live-heat', 'sb-live-activity']);
+    expect(el.querySelector('header.topbar button.status-trigger')!.getAttribute('aria-expanded')).toBe('false');
   });
 
-  describe('folded while a split detail is open (spec v254 §1.2)', () => {
-    const owner = {};
-    afterEach(() => TestBed.inject(SplitLayoutService).release(owner));
+  it('closes from its close button, drops the panel and stores nothing', async () => {
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
+    drawer(el).querySelector<HTMLButtonElement>('header button.close')!.click();
+    await settle(fixture);
+    expect(fixture.componentInstance.activityOpen()).toBe(false);
+    expect(drawer(el).open).toBe(false);
+    expect(el.querySelector('sb-live-dock')).toBeNull();
+    expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toBeUndefined();
+  });
 
-    async function fold(fixture: ComponentFixture<Shell>, claimed = true): Promise<void> {
-      const split = TestBed.inject(SplitLayoutService);
-      if (claimed) split.claim(owner); else split.release(owner);
-      await settle(fixture);
-    }
+  it('stays open on a query change of the same page and closes on leaving it', async () => {
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
+    await TestBed.inject(Router).navigateByUrl('/trades?status=OPEN');
+    await settle(fixture);
+    expect(drawer(el).open).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/risk');
+    await settle(fixture);
+    expect(drawer(el).open).toBe(false);
+    expect(el.querySelector('sb-live-dock')).toBeNull();
+  });
 
-    it('folds the column to the strip at 1440 and restores it when the detail closes', async () => {
-      const { fixture, el } = await mount('/dashboard');
-      await fold(fixture);
-      const row = el.querySelector('.workspace-row')!;
-      expect(row.classList).toContain('dock-folded');
-      expect(row.classList).not.toContain('dock-open');
-      expect(row.querySelector(':scope > main.workspace + aside.live-column.folded[aria-label="Live"] > sb-live-fold-strip button.fold-strip')).not.toBeNull();
-      expect(el.querySelector('aside.live-column sb-live-dock')).toBeNull();
-      await fold(fixture, false);
-      expect(row.classList).toContain('dock-open');
-      expect(el.querySelector('aside.live-column.folded')).toBeNull();
-      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
-      expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toBeUndefined();
-    });
-
-    it('opens the folded column as a sheet from the right; closing the detail closes it', async () => {
-      const { fixture, el } = await mount('/trades');
-      await fold(fixture);
-      el.querySelector<HTMLButtonElement>('button.fold-strip')!.click();
-      await settle(fixture);
-      const sheet = el.querySelector('sb-live-sheet [role=dialog]')!;
-      expect(sheet.classList).toContain('right');
-      expect(sheet.querySelector('sb-live-dock')).not.toBeNull();
-      await fold(fixture, false);
-      expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-      expect(el.querySelector('aside.live-column > sb-live-edge-tab')).not.toBeNull();
-    });
-
-    it('never folds at 1920: list, detail and live column side by side', async () => {
-      viewport.set('xl');
-      const { fixture, el } = await mount('/dashboard');
-      await fold(fixture);
-      expect(el.querySelector('.workspace-row')!.classList).not.toContain('dock-folded');
-      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
-    });
-
-    it('opens the sheet from Open activity while folded', async () => {
-      const { fixture, el } = await mount('/trades');
-      await fold(fixture);
-      await openActivity(fixture, el);
-      expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
-    });
-
-    it('sizes the folded column from the same token, at the split host width', () => {
-      const css = componentCss('app/shell/shell.ts');
-      expect(css).toMatch(new RegExp(`\\.dock-folded\\s*\\{[^}]*--dock-width:\\s*${FOLDED_LIVE_PX}px`));
-    });
-
-    it('clips the folded column on both axes: the 1px border leaves 55px for the 56px strip', () => {
-      const css = componentCss('app/shell/shell.ts');
-      expect(css).toMatch(/\.live-column\.folded\s*\{\s*overflow:\s*hidden;?\s*\}/);
-    });
+  it('keeps the docked column out of the stylesheet', () => {
+    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/live-column|--dock-width|dock-open|dock-collapsed|dock-folded/);
   });
 });
 

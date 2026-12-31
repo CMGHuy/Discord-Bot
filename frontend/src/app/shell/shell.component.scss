@@ -313,10 +313,7 @@
   position: relative;
 }
 
-/* v203 (spec v202 §4): the workspace and the docked Live column side by
-   side, from 1024px only (DockState.docked). The column is sticky under the
-   bar and scrolls on its own: a long page never scrolls the dock away, and
-   the dock takes its own width rather than covering the page. */
+/* The workspace row: the page alone at every width (v277 §3.2: the Live panel opens in the activity drawer). */
 .workspace-row {
   display: flex;
   flex: 1;
@@ -325,26 +322,6 @@
 }
 .workspace-row > .workspace {
   align-self: stretch;
-}
-.dock-open {
-  --dock-width: 320px;
-}
-.dock-collapsed {
-  --dock-width: 40px;
-}
-/* v254 §1.2: folded beside a split detail (FOLDED_LIVE_PX in ui/split-host.ts). */
-.dock-folded { --dock-width: 56px; }
-.live-column.folded { overflow: hidden; }
-.live-column {
-  flex: 0 0 var(--dock-width);
-  width: var(--dock-width);
-  position: sticky;
-  top: var(--topbar-h);
-  height: calc(100dvh - var(--topbar-h));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-left: 1px solid var(--border);
-  background: var(--surface);
 }
 .workspace-content {
   min-width: 0;

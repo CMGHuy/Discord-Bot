@@ -41,13 +41,9 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
   // glyph and placeholder text across the sheet's full width. It opens the
   // palette rather than taking input, so it is not a text input (v195 V195-18).
   ['shell/more-sheet.ts', 'class="search"'],
-  // v203 shell controls: each is a chip, the status button, an edge tab or a full-width strip with its own
-  // geometry (dot + words, a rotated 40px tab, a state line), not a labelled button. They pad
+  // v203 shell controls: each is a chip or the status button with its own
+  // geometry (dot + words, a label and a count), not a labelled button. They pad
   // to 44px with .sb-hit and carry their own accessible names.
-  ['shell/live/live-edge-tab.ts', 'class="edge-tab sb-hit"'],
-  ['shell/live/live-strip.ts', 'class="live-strip sb-hit"'],
-  // v254: the folded live column is one full-height 56px strip of icons and counts.
-  ['shell/live/live-fold-strip.ts', 'class="fold-strip sb-hit"'],
   // v227: the voice chip is a top-bar chip like the status button -- speaker glyph
   // + state word, padded to 44px by .sb-hit, aria-label naming its action.
   ['shell/voice-chip.ts', 'class="voice-chip sb-hit"'],

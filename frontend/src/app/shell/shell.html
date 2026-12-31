@@ -89,7 +89,7 @@
         @if (voiceInBar()) {
           <sb-voice-chip [iconOnly]="isPhone()" />
         }
-        <sb-status-button [entries]="statusEntries()" [killswitch]="killswitchState()" (activityRequested)="dock.reveal()" />
+        <sb-status-button [entries]="statusEntries()" [killswitch]="killswitchState()" (activityRequested)="openActivity()" />
       </div>
       <!-- v195 §3.1: the command palette's trigger (Ctrl K), after the cluster
            from v203. A phone uses the search icon instead. -->
@@ -147,12 +147,6 @@
     <div class="tape-strip">
       <sb-tape />
     </div>
-    <!-- v203 (spec v202 §3, §4): below 1024px the dock never docks. This
-         40px line under the tape carries its state and opens it as a sheet. -->
-    @if (!dock.docked()) {
-      <sb-live-strip [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
-                     [lastSuccess]="connection.botLastSuccess()" [now]="liveNow()" (opened)="dock.openSheet()" />
-    }
 
     <!-- Engaged killswitch: the status button is the state on every page; this
          strip is the alarm, full width and never truncated. -->
@@ -168,12 +162,9 @@
     }
     <sb-refresher-banner />
 
-    <!-- v203 (spec v202 §4): the workspace and, from 1024px, the Live dock
-         beside it -- 320px open, a 40px edge tab collapsed. Below 1024px the
-         dock never docks; the live strip opens it as a sheet. -->
-    <div class="workspace-row" [class.dock-open]="dock.docked() && dock.open() && !dock.folded()"
-         [class.dock-collapsed]="dock.docked() && !dock.open() && !dock.folded()"
-         [class.dock-folded]="dock.folded()">
+    <!-- The workspace takes the full width at every size: the Live panel opens in the
+         activity drawer from the status menu (v277 §3.2). -->
+    <div class="workspace-row">
       <main class="workspace" [class.route-pending]="routeLoading.visible()" [attr.aria-busy]="routeLoading.visible() ? 'true' : null">
         <!-- v202 §1: the destination's section tabs, drawn here from the nav
              model and never by a workspace, above the page's sb-page header. -->
@@ -183,21 +174,6 @@
         </div>
         <span class="route-status" role="status" aria-live="polite">{{ routeLoading.visible() ? routeLoading.label() : '' }}</span>
       </main>
-      @if (dock.docked()) {
-        <!-- v254 §1.2: at 1440-1919 an open split detail folds the column
-             to a 56px strip; still aside.live-column (index Handoff 8). -->
-        <aside class="live-column" [class.folded]="dock.folded()" aria-label="Live">
-          @if (dock.folded()) {
-            <sb-live-fold-strip [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
-                                (expand)="dock.foldSheetOpen.set(true)" />
-          } @else if (dock.open()) {
-            <sb-live-dock variant="docked" (close)="dock.toggle()" />
-          } @else {
-            <sb-live-edge-tab [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
-                              (expand)="dock.toggle()" />
-          }
-        </aside>
-      }
     </div>
   </div>
 
@@ -213,12 +189,14 @@
     <sb-tab-bar-editor [open]="editorOpen()" (closed)="closeEditor()" />
   }
 
-  <!-- v203: the Live dock as a sheet below 1024px -- from the right on a
-       tablet, from the bottom on a phone. DockState closes it on navigation
-       and when the window widens to docked; a docked window never shows it.
-       v254: and, while folded, the column's sheet from the right. -->
-  <sb-live-sheet [open]="(dock.sheetOpen() && !dock.docked()) || (dock.folded() && dock.foldSheetOpen())"
-                 [side]="isPhone() ? 'bottom' : 'right'" (closed)="dock.closeSheet()" />
+  <!-- v277 §3.2 (correction 9): "Open activity" shows the Live panel in a drawer at every width,
+       from the right from 640px and as a bottom sheet below. The shell owns it; leaving the
+       page closes it. The panel exists only while the drawer is open. -->
+  <sb-drawer class="activity-drawer" heading="Activity" [open]="activityOpen()" (closed)="closeActivity()">
+    @if (activityOpen()) {
+      <sb-live-dock />
+    }
+  </sb-drawer>
 
   <!-- v195 §3.1: the command palette. After the More sheet on purpose: when
        the sheet's search field opens it, the sheet's focus trap returns focus

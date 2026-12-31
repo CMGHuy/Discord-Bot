@@ -49,13 +49,9 @@ import { SectionTabs } from './section-tabs';
 import { ScanProgressStrip } from './scan-progress';
 import { LoadBar } from '../ui/load-bar';
 import { LiveStore } from '../stores/live.store';
-import { DockState } from './live/dock-state';
 import { LiveDock } from './live/live-dock';
-import { LiveEdgeTab } from './live/live-edge-tab';
-import { LiveFoldStrip } from './live/live-fold-strip';
-import { LiveSheet } from './live/live-sheet';
-import { LiveStrip } from './live/live-strip';
-import { KillswitchState, heatStripText, liveWarnings, phaseOf, statusEntries as rankedStatus } from './live/live-state';
+import { KillswitchState, phaseOf, statusEntries as rankedStatus } from './live/live-state';
+import { Drawer } from '../ui/layout';
 import { StatusBanners } from './status/status-banners';
 import { StatusButton } from './status/status-button';
 import { LiveValuesStore } from '../stores/live-values.store';
@@ -103,7 +99,7 @@ const ZOOM_DEFAULT = 100;
     RouterOutlet, RouterLink, StatusButton, ToastHost,
     ScanProgressStrip, LoadBar, Icon, Hint, LongPress, ParentLink, StatusBanners, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, SectionTabs,
-    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge,
+    LiveDock, Drawer, ReadOnlyBadge,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
@@ -331,27 +327,29 @@ export class Shell {
   protected readonly killObservation = signal<Killswitch | null>(null);
   protected readonly killswitchOn = computed(() => this.killObservation()?.on ?? null);
 
-  /* -- v203: the Live dock (spec v202 §4) ------------------------------ */
+  /* -- v277 §3.2: "Open activity" -- the Live panel in a drawer ---------- */
 
-  /** Where the dock is and whether it is open, per destination. */
-  protected readonly dock = inject(DockState);
-  /** /live: the dock's, the edge tab's and the strip's only data. */
+  /** /live: the heat the status ranks (rank 7); the Live panel reads the store itself. */
   protected readonly live = inject(LiveStore);
-  /** The shell clock as a Date, so every live surface ages on one tick. */
-  protected readonly liveNow = computed(() => new Date(this.clock()));
-  /** Every warning that applies, worded once in live-state.ts. The
-   *  killswitch reading is the status button's own, so the bar and the tab agree. */
-  protected readonly dockWarnings = computed(() => liveWarnings({
-    utilisationPct: this.live.heat()?.utilisation_pct ?? null,
-    lastSuccess: this.connection.botLastSuccess(),
-    now: this.liveNow(),
-    streamState: this.connection.state(),
-    botAlive: this.connection.botAlive(),
-    sessionActive: this.connection.botSessionActive(),
-    killswitchOn: this.killswitchOn(),
-  }));
-  protected readonly heatText = computed(() => heatStripText(this.live.heat(), this.connection.currency()));
-  protected readonly awaitingCount = computed(() => this.live.awaiting()?.count ?? null);
+
+  /** The activity drawer's open state. The shell owns it: the status menu's
+   *  "Open activity" asks, the drawer reports its close, leaving the page closes it. */
+  readonly activityOpen = signal(false);
+  /** The page, without query or fragment: a filter change or RouteRefreshService's
+   *  same-URL refresh must not shut a drawer the trader has just opened. */
+  private readonly pagePath = computed(() => this.url().split(/[?#]/, 1)[0]);
+  private readonly closeActivityOffPage = effect(() => {
+    this.pagePath();
+    untracked(() => this.activityOpen.set(false));
+  });
+
+  openActivity(): void {
+    this.activityOpen.set(true);
+  }
+
+  closeActivity(): void {
+    this.activityOpen.set(false);
+  }
 
   /* -- v277 §3.2: the status button and its banners -------------------- */
 
