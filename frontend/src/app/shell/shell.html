@@ -191,8 +191,9 @@
 
   <!-- v277 §3.2 (correction 9): "Open activity" shows the Live panel in a drawer at every width,
        from the right from 640px and as a bottom sheet below. The shell owns it; leaving the
-       page closes it. The panel exists only while the drawer is open. -->
-  <sb-drawer class="activity-drawer" heading="Activity" [open]="activityOpen()" (closed)="closeActivity()">
+       page or tapping a link in it closes it. The panel exists only while the drawer is open. -->
+  <sb-drawer class="activity-drawer" heading="Activity" [open]="activityOpen()" (closed)="closeActivity()"
+             (click)="onActivityTap($event)">
     @if (activityOpen()) {
       <sb-live-dock />
     }

@@ -1718,6 +1718,23 @@ describe('shell activity drawer (v277 §3.2, correction 9)', () => {
     expect(el.querySelector('sb-live-dock')).toBeNull();
   });
 
+  it.each([
+    ['/trades', 'sb-live-awaiting a.link', '/trades?status=PENDING'],
+    ['/system', 'sb-live-activity a.link', '/system?tab=logs'],
+  ])('closes on a link tap that stays on %s, only changing the query (%s)', async (page, link, target) => {
+    TestBed.inject(Router).resetConfig(['trades', 'system'].map((path) => ({ path, component: Blank })));
+    const { fixture, el } = await mount(page);
+    await openActivity(fixture, el);
+    drawer(el).querySelector<HTMLElement>('sb-live-bot')!.click();
+    await settle(fixture);
+    expect(drawer(el).open).toBe(true);
+    drawer(el).querySelector<HTMLAnchorElement>(link)!.click();
+    await settle(fixture);
+    expect(TestBed.inject(Router).url).toBe(target);
+    expect(drawer(el).open).toBe(false);
+    expect(el.querySelector('sb-live-dock')).toBeNull();
+  });
+
   it('keeps the docked column out of the stylesheet', () => {
     const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/live-column|--dock-width|dock-open|dock-collapsed|dock-folded/);

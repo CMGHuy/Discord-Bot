@@ -351,6 +351,12 @@ export class Shell {
     this.activityOpen.set(false);
   }
 
+  /** A link in the drawer closes it: one that only changes the query of this page
+   *  keeps the page, and the modal drawer would stay over the result. */
+  protected onActivityTap(event: Event): void {
+    if ((event.target as Element).closest('a[href]')) this.closeActivity();
+  }
+
   /* -- v277 §3.2: the status button and its banners -------------------- */
 
   private readonly liveValues = inject(LiveValuesStore);
