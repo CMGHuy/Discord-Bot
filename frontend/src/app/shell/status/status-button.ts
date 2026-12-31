@@ -35,8 +35,8 @@ const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
 
 /**
  * The bar's status button (spec v277 §3.2): the most serious state, worst
- * first, "+n" for the others ranked 1-8; the phone reads the short words and
- * the accessible name always carries every full label. The words are
+ * first, "+n" for the others ranked 1-8; below 1024px it reads the short words,
+ * and the accessible name always carries every full label. The words are
  * live-state.ts's; this only draws them and announces a change.
  * From 1024px it opens the status menu in the shared popover, below it in an sb-drawer.
  * Following a link in the menu, or leaving the page, closes either one.
@@ -57,7 +57,7 @@ const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
             [attr.aria-expanded]="open()" [attr.aria-label]="summary().accessibleName" (click)="open.set(!open())"
             (keydown.escape)="onButtonEscape($event)">
       @if (tone() === 'warn') { <sb-icon class="glyph" name="risk" title="" /> }
-      <span class="status-label">{{ phone() ? summary().top.short : summary().top.label }}</span>
+      <span class="status-label">{{ compact() ? summary().top.short : summary().top.label }}</span>
       @if (summary().more > 0) { <span class="status-more">+{{ summary().more }}</span> }
     </button>
     <!-- Always rendered: the directive needs its host; the menu exists only while open. -->
@@ -89,7 +89,7 @@ export class StatusButton {
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   protected readonly wide = computed(() => WIDE.has(this.viewport.viewport()));
   protected readonly open = signal(false);
-  protected readonly phone = this.viewport.isPhone;
+  protected readonly compact = this.viewport.isNarrow;
   protected readonly summary = computed(() => statusSummary(this.entries()));
   protected readonly tone = computed(() => statusTone(this.summary().top.rank));
   protected readonly polite = signal('');

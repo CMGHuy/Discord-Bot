@@ -27,6 +27,7 @@ import { HeadingTitleStrategy, RouteTitleService } from '../routing/route-title.
 import { routes as appRoutes } from '../app.routes';
 import { Page } from '../ui/page';
 import { viewportStub } from '../ui/testing/viewport-stub';
+import { viewportFor } from '../ui/breakpoints';
 import { PreferencesStore } from '../stores/preferences.store';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { intradayStoreStub } from '../stores/intraday-trend.fixture';
@@ -1701,14 +1702,43 @@ describe('shell voice notifications (v227)', () => {
     expect(clusterTags(withVoice(state))).toEqual(['sb-status-button']);
   });
 
-  it('draws the voice chip with its word from 640px and icon only on a phone, its action named either way', () => {
-    const chipAt = (viewport: Viewport) => withVoice('locked', viewport).querySelector('header.topbar sb-voice-chip button.voice-chip')!;
-    const tablet = chipAt('sm');
-    expect(tablet.classList).not.toContain('icon-only');
+  function barAt(width: number, role: 'admin' | 'viewer'): HTMLElement {
     TestBed.resetTestingModule();
-    const phone = chipAt('xs');
-    expect(phone.classList).toContain('icon-only');
-    expect(phone.getAttribute('aria-label')).toBe('Enable voice notifications');
+    const speaker = { state: signal<VoiceState>('locked'), busy: signal(false), unlock: vi.fn(), mute: vi.fn(), rearm: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: VoiceNotifier, useValue: { start: vi.fn() } }, { provide: VoiceSpeaker, useValue: speaker }],
+    });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewportFor(width)) });
+    patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'someone', role });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  /* Partner decision 2026-12-31: the bar is compact below 1024px. A viewer keeps the icon-only
+   * chip through the md band (1024-1439), where the worded badge squeezes the title. */
+  it.each<[number, 'admin' | 'viewer', boolean]>([
+    [639, 'admin', true], [640, 'admin', true], [767, 'admin', true], [1023, 'admin', true], [1024, 'admin', false],
+    [639, 'viewer', true], [640, 'viewer', true], [767, 'viewer', true], [1023, 'viewer', true], [1024, 'viewer', true],
+    [1440, 'viewer', false],
+  ])('at %spx the %s voice chip is icon only: %s, its action named either way', (width, role, iconOnly) => {
+    const chip = barAt(width, role).querySelector('header.topbar sb-voice-chip button.voice-chip')!;
+    expect(chip.classList.contains('icon-only')).toBe(iconOnly);
+    expect(chip.getAttribute('aria-label')).toBe('Enable voice notifications');
+  });
+
+  it.each<[number, boolean]>([[639, true], [640, true], [767, true], [1023, true], [1024, false]])(
+    'at %spx a viewer reads read-only as the lock on the profile button: %s', (width, lock) => {
+      const el = barAt(width, 'viewer');
+      expect(el.querySelector('header.topbar sb-read-only-badge') === null).toBe(lock);
+      const avatar = el.querySelector('header.topbar sb-profile-menu button.avatar')!;
+      expect(avatar.querySelector('.lock') !== null).toBe(lock);
+      expect(avatar.getAttribute('aria-label')).toBe(lock ? 'Account menu, read-only' : 'Account menu');
+    });
+
+  it.each<number>([639, 1023, 1024])('gives an admin neither the badge nor the lock at %spx', (width) => {
+    const el = barAt(width, 'admin');
+    expect(el.querySelector('header.topbar sb-read-only-badge, header.topbar sb-profile-menu .lock')).toBeNull();
   });
 
   it('never lets the chip shrink on a phone', () => {
@@ -1821,7 +1851,7 @@ describe('shell status from the market feeds (v277 §3.2: the trend strip, pills
     [...el.querySelectorAll('sb-status-banners .status-banner')].map((banner) => banner.getAttribute('data-kind'));
   const OLD_SURFACES = 'sb-shock-pill, sb-intraday-pill, sb-regime-banner, .regime-strip, .intraday-seg, .shock-badge';
 
-  it.each<[Viewport, string]>([['xs', 'Shock'], ['sm', 'Market shock'], ['lg', 'Market shock']])(
+  it.each<[Viewport, string]>([['xs', 'Shock'], ['sm', 'Shock'], ['md', 'Market shock'], ['lg', 'Market shock']])(
     'reads a market shock in the label and raises its banner (%s)', (viewport, words) => {
       const el = mount(viewport, { shock: SHOCK });
       expect([label(el), banners(el)]).toEqual([words, ['shock']]);
@@ -2066,14 +2096,14 @@ describe('the viewer in the bar (v277 §3.1)', () => {
   const words = (bar: Element) => bar.querySelector('sb-read-only-badge [aria-hidden="true"]')?.textContent!.trim() ?? null;
   const lock = (bar: Element) => bar.querySelector('sb-profile-menu .avatar .lock');
 
-  it.each<[Viewport, string]>([['sm', 'Read-only'], ['md', 'Read-only'], ['lg', 'Read-only'], ['xl', 'Read-only · viewer1']])(
+  it.each<[Viewport, string]>([['md', 'Read-only'], ['lg', 'Read-only'], ['xl', 'Read-only · viewer1']])(
     'reads the badge in words at %s, with no lock', (viewport, text) => {
       const bar = render(viewport, 'viewer');
       expect([words(bar), lock(bar)]).toEqual([text, null]);
     });
 
-  it('swaps the badge for the lock on a phone', () => {
-    const bar = render('xs', 'viewer');
+  it.each<Viewport>(['xs', 'sm'])('swaps the badge for the lock below 1024px (%s)', (viewport) => {
+    const bar = render(viewport, 'viewer');
     expect(bar.querySelector('sb-read-only-badge')).toBeNull();
     expect(lock(bar)!.getAttribute('title')).toBe('Read-only');
   });

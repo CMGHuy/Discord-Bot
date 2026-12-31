@@ -69,15 +69,15 @@
       }
       <!-- v277 §3.2: the status button reads the most serious state and opens the rest; while voice waits for its tap the voice chip sits before it. -->
       <div class="status-cluster">
-        <!-- v207, v277 §3.1: a viewer's read-only label, in words from 640px and with the name
-             from 1920px. A phone shows a lock on the profile button instead. -->
-        @if (session.isViewer() && !isPhone()) {
+        <!-- v207, v277 §3.1: a viewer's read-only label, in words from 1024px and with the name
+             from 1920px. Below 1024px a lock on the profile button says it instead. -->
+        @if (session.isViewer() && !isNarrow()) {
           <sb-read-only-badge [username]="session.displayName()" [compact]="badgeCompact()" />
         }
         <!-- v277 §3.2 (v227): browsers need a tap on every load before they speak; until then the
-             chip stays here, icon only on a phone. Otherwise voice lives in the status menu. -->
+             chip stays here, icon only below 1024px (a viewer: below 1440px). Otherwise voice lives in the status menu. -->
         @if (voiceInBar()) {
-          <sb-voice-chip [iconOnly]="isPhone()" />
+          <sb-voice-chip [iconOnly]="voiceIconOnly()" />
         }
         <sb-status-button [entries]="statusEntries()" [killswitch]="killswitchState()" (activityRequested)="openActivity()" />
       </div>
@@ -98,7 +98,7 @@
         </button>
       }
       <sb-profile-menu [zoom]="zoom()" (zoomCycled)="cycleZoom()"
-                       [readOnly]="session.isViewer() && isPhone()"
+                       [readOnly]="session.isViewer() && isNarrow()"
                        [density]="density.density()" (densityChanged)="density.set($event)"
                        [theme]="theme.theme()" (themeChanged)="theme.set($event)"
                        (signedOut)="logout()" />

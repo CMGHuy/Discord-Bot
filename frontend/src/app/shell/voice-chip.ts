@@ -85,7 +85,7 @@ function firstTimeThisSession(): boolean {
   styleUrl: './voice-chip.component.scss',
 })
 export class VoiceChip {
-  /** v277 §3.2: the phone bar shows the speaker alone; the word stays for screen readers. */
+  /** v277 §3.2: a compact bar shows the speaker alone; the word stays for screen readers. */
   readonly iconOnly = input(false);
   private readonly speaker = inject(VoiceSpeaker);
 

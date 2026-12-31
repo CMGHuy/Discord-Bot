@@ -7,8 +7,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
  *
  * `compact` shortens the visible text to "Read-only": the shell sets it below
  * 1920px, where the bar has no room for a name (v277 §3.1); from there the
- * name shows, truncated past 16rem. A phone shows a lock on the profile button
- * instead. The full sentence stays in `title` and in a visually hidden span.
+ * name shows, truncated past 16rem. Below 1024px the shell shows a lock on the
+ * profile button instead. The full sentence stays in `title` and in a visually hidden span.
  */
 @Component({
   selector: 'sb-read-only-badge',

@@ -41,7 +41,7 @@
 .busy .waves {
   stroke: var(--accent);
 }
-/* v277 §3.2: icon only on a phone; the word is still read out. */
+/* v277 §3.2: icon only in a compact bar; the word is still read out. */
 .voice-chip.icon-only .text {
   position: absolute;
   width: 1px;

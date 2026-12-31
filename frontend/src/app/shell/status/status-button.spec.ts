@@ -76,16 +76,16 @@ const update = (fixture: ComponentFixture<StatusButton>, change: Partial<StatusI
 };
 
 describe('StatusButton: label, +n and tone (v277 §3.2)', () => {
-  it('labels the button with the worst state and +n from 640px, every label in its name', () => {
-    const fixture = mount('sm', { killswitch: 'engaged', botAlive: false, regime: REGIME });
+  it('labels the button with the worst state and +n from 1024px, every label in its name', () => {
+    const fixture = mount('md',{ killswitch: 'engaged', botAlive: false, regime: REGIME });
     expect([textOf(fixture, '.status-label'), textOf(fixture, '.status-more')]).toEqual(['Killswitch engaged', '+2']);
     expect(trigger(fixture).getAttribute('aria-label')).toBe('Status: Killswitch engaged, Bot down, Correction, Market open');
     expect([trigger(fixture).getAttribute('aria-haspopup'), trigger(fixture).getAttribute('aria-expanded')]).toEqual(['dialog', 'false']);
     expect(trigger(fixture).classList).toContain('sb-hit');
   });
 
-  it('uses the phone words below 640px and keeps the full name', () => {
-    const fixture = mount('xs', { streamState: 'dead', utilisationPct: 130 });
+  it.each<Viewport>(['xs', 'sm'])('uses the short words below 1024px and keeps the full name (%s)', (viewport) => {
+    const fixture = mount(viewport, { streamState: 'dead', utilisationPct: 130 });
     expect([textOf(fixture, '.status-label'), textOf(fixture, '.status-more')]).toEqual(['Offline', '+1']);
     expect(trigger(fixture).getAttribute('aria-label')).toBe('Status: Disconnected, Over cap, Market open');
   });

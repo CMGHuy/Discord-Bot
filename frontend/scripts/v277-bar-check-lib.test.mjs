@@ -72,12 +72,18 @@ test('missingItems: a bar that dropped an item is not a passing bar', () => {
   const phone = ['title', 'status', 'voice', 'search', 'profile'];
   assert.deepEqual(missingItems(names(...phone), 'viewer'), []);
   assert.deepEqual(missingItems(names('title', 'status', 'search', 'profile'), 'viewer'), ['voice: 0 of 1 shown']);
-  assert.deepEqual(missingItems({ ...names(...phone, 'parent link', 'index', 'read-only badge'), width: 768 }, 'viewer'), []);
+  assert.deepEqual(missingItems({ ...names(...phone, 'parent link', 'index'), width: 768 }, 'viewer'), []);
   assert.deepEqual(missingItems({ ...names(...phone, 'parent link', 'index'), width: 1024 }, 'admin'), ['index: 1 of 3 shown']);
   assert.deepEqual(missingItems(names(...phone, 'parent link'), 'viewer'), ['parent link: 1 shown, 0 expected']);
 });
 
-test('twoStateProblem: the label must count at least one more state', () => {
+test('the viewer badge is owed from 1024px; below, the profile lock says read-only', () => {
+  const badge = BAR_ITEMS.find((i) => i.name === 'read-only badge');
+  assert.deepEqual([639, 640, 767, 1023, 1024].map((width) => badge.count(width, 'viewer')), [0, 0, 0, 0, 1]);
+  assert.deepEqual([639, 640, 1024].map((width) => badge.count(width, 'admin')), [0, 0, 0]);
+});
+
+test('twoStateProblem:the label must count at least one more state', () => {
   assert.equal(twoStateProblem('Killswitch engaged +1'), null);
   assert.equal(twoStateProblem('Bot down +2'), null);
   assert.match(twoStateProblem('Bot down'), /one state/);

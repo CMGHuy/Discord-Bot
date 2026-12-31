@@ -131,7 +131,7 @@ const THEME_OPTIONS: SegmentOption[] = [
   styleUrl: './profile-menu.component.scss',
 })
 export class ProfileMenu {
-  /** v277 §3.1: a viewer on a phone, where the bar has no room for the badge.
+  /** v277 §3.1: a viewer below 1024px, where the bar has no room for the badge.
    *  The lock says it on the avatar, the first menu line says it in words. */
   readonly readOnly = input(false);
 

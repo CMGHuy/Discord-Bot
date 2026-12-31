@@ -23,7 +23,7 @@
   position: relative;
   display: inline-flex;
 }
-/* v277 correction 11: the phone viewer's read-only cue, on its own disc so it reads over any photo. */
+/* v277 correction 11: a viewer's read-only cue below 1024px, on its own disc so it reads over any photo. */
 .lock {
   position: absolute;
   right: calc(var(--space-6) * -1);

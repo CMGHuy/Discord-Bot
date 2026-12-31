@@ -22,7 +22,7 @@ export const BAR_ITEMS = Object.freeze([
   { name: 'status', selector: 'header.topbar button.status-trigger', tap: true, count: one },
   { name: 'voice', selector: 'header.topbar button.voice-chip', tap: true, count: one },
   { name: 'search', selector: 'header.topbar :is(button.palette-trigger, button.search-trigger)', tap: true, count: one },
-  { name: 'read-only badge', selector: 'header.topbar sb-read-only-badge .badge', tap: false, count: (width, session) => (session === 'viewer' ? fromTablet(width) : 0) },
+  { name: 'read-only badge', selector: 'header.topbar sb-read-only-badge .badge', tap: false, count: (width, session) => (session === 'viewer' && width >= FULL_FROM ? 1 : 0) },
   { name: 'profile', selector: 'header.topbar sb-profile-menu .avatar', tap: true, count: one },
 ].map(Object.freeze));
 
