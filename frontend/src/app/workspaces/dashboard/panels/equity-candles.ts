@@ -17,6 +17,8 @@ import {
   CandlestickSeries,
   IChartApi,
   ISeriesApi,
+  LineSeries,
+  SeriesType,
   Time,
   TickMarkType,
   createChart,
@@ -58,6 +60,8 @@ import {
   seamIndex,
   changedCandles,
   toSeriesData,
+  drawsAsLine,
+  toLineData,
 } from './equity-candles.model';
 
 /** The candle series' six colours: bodies, borders and wicks by side. */
@@ -67,6 +71,11 @@ function candleSeriesColors(palette: ChartPalette) {
     borderUpColor: palette.up, borderDownColor: palette.down,
     wickUpColor: palette.up, wickDownColor: palette.down,
   };
+}
+
+/** The line that stands in for fewer than twelve candles, in the ink every equity curve uses. */
+function lineSeriesColors(palette: ChartPalette) {
+  return { color: palette.accent, lineWidth: 2 } as const;
 }
 
 /** v246 §A3: room above and below the candles, so the newest candle's
@@ -89,13 +98,14 @@ export function wholeTickLabel(time: Time, type: TickMarkType): string | null {
  *  render() and a theme flip, because applyChartTheme() alone resets timeVisible.
  *  v246 §A3: the left edge is fixed, so lightweight-charts keeps the leftmost
  *  tick label inside the axis instead of cutting it in half (the stray ")"). */
-function timeScaleOptions(data: EquityCandlesResponse | null) {
+function timeScaleOptions(data: EquityCandlesResponse | null, line: boolean) {
   return {
     timeVisible: data ? isIntraday(data.tf) : false,
     secondsVisible: false,
     tickMarkFormatter: wholeTickLabel,
     fixLeftEdge: true,
-    ...candleTimeScale(),
+    // A line has no body to cap: its few points span the plot (0 = no cap).
+    ...(line ? { maxBarSpacing: 0 } : candleTimeScale()),
   };
 }
 
@@ -270,7 +280,9 @@ export class EquityCandles {
 
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private chart: IChartApi | null = null;
-  private series: ISeriesApi<'Candlestick'> | null = null;
+  private series: ISeriesApi<SeriesType> | null = null;
+  /** v277 §3.3: the series on the chart is the line, not the candles. */
+  private line = false;
   protected seam: VLinePrimitive | null = null;
   protected baseline: BaselinePrimitive | null = null;
   private renderedView = '';
@@ -594,14 +606,8 @@ export class EquityCandles {
     // never sets sizing and resets timeVisible, hence the time scale after it.
     const chart = createChart(element, { autoSize: true });
     applyChartTheme(chart, palette);
-    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data()) });
-    const series = chart.addSeries(CandlestickSeries, {
-      ...candleSeriesColors(palette),
-      priceLineVisible: false,
-      lastValueVisible: !this.viewport.isPhone(),
-      priceFormat,
-    });
-    series.priceScale().applyOptions({ scaleMargins: CANDLE_SCALE_MARGINS });
+    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data(), this.line) });
+    const series = this.addSeries(chart);
     this.baseline = new BaselinePrimitive();
     series.attachPrimitive(this.baseline);
     this.seam = new VLinePrimitive();
@@ -622,6 +628,36 @@ export class EquityCandles {
     }
   }
 
+  /** The series for the current shape: candles, or the line. */
+  private addSeries(chart: IChartApi): ISeriesApi<SeriesType> {
+    const palette = chartPalette();
+    const shared = { priceLineVisible: false, lastValueVisible: !this.viewport.isPhone(), priceFormat };
+    const series: ISeriesApi<SeriesType> = this.line
+      ? chart.addSeries(LineSeries, { ...lineSeriesColors(palette), ...shared })
+      : chart.addSeries(CandlestickSeries, { ...candleSeriesColors(palette), ...shared });
+    series.priceScale().applyOptions({ scaleMargins: CANDLE_SCALE_MARGINS });
+    return series;
+  }
+
+  /** Swaps candles and line when `count` crosses the rule; true when it did. Called on a data load
+   *  only, and never under the partner's hand: a load that lands mid-pan keeps the drawn shape
+   *  until the next one. The seam and the baseline move to the new series. */
+  private reshape(chart: IChartApi, count: number): boolean {
+    const line = drawsAsLine(count);
+    if (count === 0 || line === this.line || this.gesture) return false;
+    this.line = line;
+    const previous = this.series;
+    const next = this.addSeries(chart);
+    for (const primitive of [this.baseline, this.seam]) {
+      if (!primitive) continue;
+      previous?.detachPrimitive(primitive);
+      next.attachPrimitive(primitive);
+    }
+    if (previous) chart.removeSeries(previous);
+    this.series = next;
+    return true;
+  }
+
   /** v225: what create() copied out of the palette, re-applied on a flip. */
   private restyle(): void {
     const chart = this.chart;
@@ -629,24 +665,35 @@ export class EquityCandles {
     if (!chart || !series) return;
     const palette = chartPalette();
     applyChartTheme(chart, palette);
-    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data()) });
-    series.applyOptions(candleSeriesColors(palette));
+    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data(), this.line) });
+    series.applyOptions(this.line ? lineSeriesColors(palette) : candleSeriesColors(palette));
   }
 
   private render(data: EquityCandlesResponse | null, points: CandlestickData<Time>[]): void {
     const chart = this.chart;
-    const series = this.series;
-    if (!chart || !series) return;
+    if (!chart || !this.series) return;
     this.hoverIndex.set(null);
-    this.moveProgrammatically(() => series.setData(points));
-    chart.applyOptions({ timeScale: timeScaleOptions(data) });
+    let swapped = false;
+    this.moveProgrammatically(() => {
+      swapped = this.reshape(chart, points.length);
+      this.draw(points);
+    });
+    chart.applyOptions({ timeScale: timeScaleOptions(data, this.line) });
     const seam = data ? seamIndex(this.candles()) : -1;
     this.seam?.setLine(seam >= 0
       ? { time: points[seam].time, label: SEAM_LABEL, color: this.colors().faint, textColor: this.colors().muted }
       : null);
     const view = data ? `${data.tf}/${data.basis}` : '';
-    if (view && view !== this.renderedView) this.pendingView = view;
+    if (view && (swapped || view !== this.renderedView)) this.pendingView = view;
+    // A swap refits the chart, so the preset it was showing has to land again.
+    if (swapped && view === this.renderedView) this.appliedSeq = null;
     this.fitWhenVisible();
+  }
+
+  /** One point on a line is a marker: a line needs two. */
+  private draw(points: CandlestickData<Time>[]): void {
+    if (this.line) this.series?.applyOptions({ pointMarkersVisible: points.length === 1 });
+    this.series?.setData(this.line ? toLineData(points) : points);
   }
 
   /** The host is display:none while the first answer loads, so a fit run

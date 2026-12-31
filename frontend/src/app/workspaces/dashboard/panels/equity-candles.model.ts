@@ -1,4 +1,4 @@
-import type { CandlestickData, Time, UTCTimestamp } from 'lightweight-charts';
+import type { CandlestickData, LineData, Time, UTCTimestamp } from 'lightweight-charts';
 
 import { EquityBasis, EquityCandle, EquityTimeframe } from '../../../api/models';
 import { money, num, pct, signed } from '../../../ui/format';
@@ -77,6 +77,19 @@ export function toSeriesData(
     out.push(point);
   }
   return out;
+}
+
+/** v277 §3.3: with fewer loaded candles than this the equity chart draws a line. */
+export const EQUITY_LINE_BELOW = 12;
+
+/** Counted on the candles loaded for the interval, never on the visible window. */
+export function drawsAsLine(candleCount: number): boolean {
+  return candleCount > 0 && candleCount < EQUITY_LINE_BELOW;
+}
+
+/** The same bars as a line of closes, at the same times. */
+export function toLineData(candles: readonly CandlestickData<Time>[]): LineData<Time>[] {
+  return candles.map(({ time, close }) => ({ time, value: close }));
 }
 
 function dayLabel(ymd: string): string {

@@ -22,6 +22,9 @@ import {
   isFlatCandle,
   askedSpan,
   candlesInSpan,
+  EQUITY_LINE_BELOW,
+  drawsAsLine,
+  toLineData,
 } from './equity-candles.model';
 
 function candle(overrides: Partial<EquityCandle> = {}): EquityCandle {
@@ -49,6 +52,21 @@ describe('flat candles are dropped', () => {
   it('handles empty and all-flat input', () => {
     expect(changedCandles([])).toEqual([]);
     expect(changedCandles([flat('2026-10-15'), flat('2026-10-16')])).toEqual([]);
+  });
+});
+
+describe('few candles draw as a line (v277 §3.3)', () => {
+  it('is a line from 1 to 11 candles, candles from 12, and neither for none', () => {
+    expect(EQUITY_LINE_BELOW).toBe(12);
+    expect([0, 1, 11, 12, 200].map(drawsAsLine)).toEqual([false, true, true, false, false]);
+  });
+
+  it('keeps every bar\'s time and close, the repeated fall-back hour included', () => {
+    const bars = toSeriesData(
+      [candle({ t: '2026-10-25T02:00:00+02:00', c: 1 }), candle({ t: '2026-10-25T02:00:00+01:00', c: 2, approx: true })], '1H', COLORS);
+    expect(toLineData(bars)).toEqual([{ time: bars[0].time, value: 1 }, { time: bars[1].time, value: 2 }]);
+    expect(bars[1].time).toBe((bars[0].time as number) + 1);
+    expect(toLineData([])).toEqual([]);
   });
 });
 

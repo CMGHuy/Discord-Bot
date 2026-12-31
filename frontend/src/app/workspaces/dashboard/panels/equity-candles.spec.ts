@@ -5,7 +5,7 @@ import { Provider, provideZonelessChangeDetection, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TickMarkType } from 'lightweight-charts';
-import type { IChartApi, ISeriesApi, Time } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, SeriesType, Time } from 'lightweight-charts';
 
 import { ViewportService } from '../../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../../ui/testing/component-css';
@@ -1055,6 +1055,121 @@ describe('sb-equity-candles toggles in sb-field (v246 §A2)', () => {
     const row = SOURCE.slice(SOURCE.indexOf('<div class="controls">'), SOURCE.indexOf('@if (readout().length)'));
     expect(row.match(/<sb-segmented\b/g)).toHaveLength(2);
     expect(row.match(/<sb-field\b/g)).toHaveLength(2);
+  });
+});
+
+describe('sb-equity-candles draws few candles as a line (v277 §3.3)', () => {
+  type Inner = { chart: IChartApi; series: ISeriesApi<SeriesType> };
+  const inner = (fixture: { componentInstance: EquityCandles }) => fixture.componentInstance as unknown as Inner;
+  const kind = (fixture: { componentInstance: EquityCandles }) => inner(fixture).series.seriesType();
+  const cap = (fixture: { componentInstance: EquityCandles }) => inner(fixture).chart.options().timeScale.maxBarSpacing;
+  const load = (r: ReturnType<typeof render>, candles: EquityCandle[], over: Partial<EquityCandlesResponse> = {}) => {
+    r.stub.data.set(response(candles, over));
+    r.fixture.detectChanges();
+  };
+  let widthSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 600);
+  });
+  afterEach(() => {
+    widthSpy.mockRestore();
+    delete document.documentElement.dataset['theme'];
+  });
+
+  it('draws 11 loaded candles as a line of closes over the whole plot, and 12 as capped candles', () => {
+    const { fixture } = render(response(dailyCandles(11)));
+    expect(kind(fixture)).toBe('Line');
+    expect(inner(fixture).series.data().map((row) => (row as { value: number }).value)).toEqual(Array(11).fill(110));
+    expect(inner(fixture).series.options()).toMatchObject({ color: token('--accent'), priceLineVisible: false });
+    expect(cap(fixture)).toBe(0);
+    TestBed.resetTestingModule();
+    const full = render(response(dailyCandles(12))).fixture;
+    expect(kind(full)).toBe('Candlestick');
+    expect(cap(full)).toBe(CANDLE_MAX_BAR_SPACING);
+  });
+
+  it('holds on every interval, and counts drawn candles: a flat one is none', () => {
+    const r = render(response(hourlyCandles(5), { tf: '1H' }));
+    expect(kind(r.fixture)).toBe('Line');
+    load(r, dailyCandles(40));
+    expect(kind(r.fixture)).toBe('Candlestick');
+    const flat = candle('2026-10-30', { o: 100, h: 100, l: 100, c: 100, change: 0, change_pct: 0 });
+    load(r, [...dailyCandles(11), flat], { tf: '1W' });
+    expect(kind(r.fixture)).toBe('Line');
+  });
+
+  it('marks a single candle as a point', () => {
+    const r = render(response(dailyCandles(1)));
+    expect(inner(r.fixture).series.options()).toMatchObject({ pointMarkersVisible: true });
+    load(r, dailyCandles(2));
+    expect(inner(r.fixture).series.options()).toMatchObject({ pointMarkersVisible: false });
+  });
+
+  it('never swaps while the window moves, however few candles it shows', () => {
+    const { fixture } = render(response(dailyCandles(40)));
+    const before = inner(fixture).series;
+    userGesture(fixture);
+    at(fixture, 30, 33);
+    expect(inner(fixture).series).toBe(before);
+    expect(kind(fixture)).toBe('Candlestick');
+  });
+
+  it('keeps the shape when a load lands mid-pan, and swaps on the next one', () => {
+    const r = render(response(dailyCandles(11)));
+    linked(r.fixture).gesture = true;
+    load(r, dailyCandles(40));
+    expect(kind(r.fixture)).toBe('Line');
+    expect(inner(r.fixture).series.data()).toHaveLength(40);
+    linked(r.fixture).gesture = false;
+    load(r, dailyCandles(41));
+    expect(kind(r.fixture)).toBe('Candlestick');
+  });
+
+  it('keeps the seam, the baseline and the readout across a swap, and leaves one series', () => {
+    const r = render(response(MIXED));
+    expect(kind(r.fixture)).toBe('Line');
+    expect(r.fixture.componentInstance['seam']?.current()?.time).toBe('2026-10-20');
+    const attached = vi.spyOn(inner(r.fixture).chart, 'removeSeries');
+    load(r, [...dailyCandles(20).map((c) => ({ ...c, approx: true })), candle('2026-10-20')]);
+    expect(attached).toHaveBeenCalledTimes(1);
+    expect(kind(r.fixture)).toBe('Candlestick');
+    expect(r.fixture.componentInstance['seam']?.current()?.time).toBe('2026-10-20');
+    r.fixture.componentInstance['onCrosshair']({ logical: 20 });
+    r.fixture.detectChanges();
+    expect(readout(r.el)[0]).toBe('Oct 20, 2026');
+    r.fixture.componentInstance['onCrosshair']({});
+    at(r.fixture, 0, 20);
+    expect(r.fixture.componentInstance['baseline']?.current()?.value).toBe(100);
+  });
+
+  it('lands the preset again after a swap on the same interval', () => {
+    const r = render(response(dailyCandles(11)));
+    r.fixture.componentRef.setInput('target', { window: SEP_3_TO_6, seq: 1 });
+    r.fixture.detectChanges();
+    const move = vi.spyOn(linkScale(r.fixture), 'setVisibleLogicalRange');
+    load(r, dailyCandles(12));
+    expect(kind(r.fixture)).toBe('Candlestick');
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(r.fixture.componentInstance['inWindow']().map((c) => c.t)).toEqual(['2026-09-03', '2026-09-04', '2026-09-05']);
+  });
+
+  it('follows the theme and the phone rule as a line', async () => {
+    const isPhone = signal(true);
+    const { fixture } = render(response(dailyCandles(5)), null, [{ provide: ViewportService, useValue: {
+      isPhone, isNarrow: signal(true), viewport: signal('xs'), listboxSelect: signal(false) } }]);
+    expect(inner(fixture).series.options()).toMatchObject({ lastValueVisible: false });
+    const style = document.createElement('style');
+    style.textContent = ':root[data-theme="navy"]{--accent:#123456}';
+    document.head.appendChild(style);
+    try {
+      TestBed.inject(ThemeService).set('navy');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(inner(fixture).series.options()).toMatchObject({ color: '#123456' });
+      expect(cap(fixture)).toBe(0);
+    } finally {
+      style.remove();
+    }
   });
 });
 
