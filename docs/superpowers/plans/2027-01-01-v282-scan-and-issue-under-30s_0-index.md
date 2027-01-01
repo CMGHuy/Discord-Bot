@@ -202,6 +202,10 @@ From the part writers (accepted by the controller):
   v281's acceptance day when its four conditions hold. Every push to `main` deploys, docs included: no session
   pushes until a measured session is over. V282-23 must shorten a clause in `AGENTS.md` before it adds one (limit
   32,768 bytes).
+- **Part 7:** V282-27 adds the 10 tickers about 30 s before a scan starts, because the refresher can otherwise load
+  them all between two scans and the bar stays on `WAIT`. In V282-26 one partner question covers switching on and
+  switching off again if a v273 rule fails. On 2026-12-31 the one alert gives an estimate of 22.8 s from analysis to
+  the simple alert, against v273's 15 s rule: the question to the partner says so.
 
 Order with other plans:
 
