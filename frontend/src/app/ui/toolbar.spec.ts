@@ -511,6 +511,44 @@ describe('sb-toolbar More filters popover from 1024px (v277 §2.3)', () => {
     expect(button().hidden).toBe(true);
   });
 
+  it('keeps the popover inside a short window: it is capped to the viewport and scrolls', () => {
+    click();
+    expect(popover().style.overflowY).toBe('auto');
+    expect(popover().style.maxHeight).toMatch(/px$/);
+  });
+
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  const ticker = () => el().querySelector('[slot="ticker"]') as HTMLButtonElement;
+  const leave = (from: Element, to: Element | null) =>
+    fire(from, new FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
+
+  it('moves focus into the popover on open, so Tab does not walk past it to the row', async () => {
+    click();
+    await settle();
+    expect(document.activeElement).toBe(ticker());
+  });
+
+  it.each(['popover', 'button'])('closes when focus leaves it from the %s, without pulling focus back', async (from) => {
+    click();
+    await settle();
+    const outside = el().querySelector('.outside') as HTMLButtonElement;
+    outside.focus();
+    leave(from === 'popover' ? ticker() : button(), outside);
+    expect([isOpen(), button().getAttribute('aria-expanded'), document.activeElement]).toEqual([false, 'false', outside]);
+  });
+
+  it('stays open while focus moves within it, back to More filters, or nowhere', async () => {
+    click();
+    await settle();
+    leave(ticker(), button());
+    leave(button(), ticker());
+    leave(ticker(), null);
+    expect(isOpen()).toBe(true);
+  });
+
   it('lays the popover out without restating the overlay surface', () => {
     const body = toolbarRule('.toolbar-popover-body');
     expect(body).toContain('flex-wrap: wrap');

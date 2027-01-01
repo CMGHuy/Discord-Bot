@@ -43,7 +43,7 @@ describe('placeBelow (v277 §2.2)', () => {
   imports: [PopoverPanel],
   template: `
     <button #trigger type="button" class="trigger">Open</button>
-    <div class="panel" [sbPopoverPanel]="trigger" [open]="open()" (dismissed)="note($event)">
+    <div class="panel" [sbPopoverPanel]="trigger" [open]="open()" [fit]="fit()" (dismissed)="note($event)">
       <button type="button" class="inside">Inside</button>
     </div>
     <p class="elsewhere">Elsewhere</p>
@@ -51,6 +51,7 @@ describe('placeBelow (v277 §2.2)', () => {
 })
 class Host {
   readonly open = signal(false);
+  readonly fit = signal(false);
   readonly reasons: PopoverDismiss[] = [];
   note(reason: PopoverDismiss): void {
     this.reasons.push(reason);
@@ -105,6 +106,18 @@ describe('PopoverPanel (v277 §2.2)', () => {
     expect(panel().hasAttribute(POPOVER_OPEN_ATTR)).toBe(true);
     setOpen(false);
     expect(panel().hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+  });
+
+  it('caps a fit panel to the viewport and lets it scroll, so a short window still reaches its foot', () => {
+    Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 600 });
+    fixture.componentInstance.fit.set(true);
+    setOpen(true);
+    expect([panel().style.maxHeight, panel().style.overflowY]).toEqual(['584px', 'auto']);
+  });
+
+  it('leaves the height of a panel that did not ask to its own stylesheet', () => {
+    setOpen(true);
+    expect([panel().style.maxHeight, panel().style.overflowY]).toEqual(['', '']);
   });
 
   it('places the panel from the anchor rect on open, and again on resize and on scroll', () => {

@@ -208,6 +208,13 @@ describe('StatusButton: the menu opens as a popover from 1024px, a drawer below 
     expect(document.activeElement).toBe(trigger(fixture));
   });
 
+  it('keeps the menu inside a short window: it is capped to the viewport and scrolls', () => {
+    const fixture = mount('lg');
+    press(fixture);
+    expect(popover(fixture).style.overflowY).toBe('auto');
+    expect(popover(fixture).style.maxHeight).toMatch(/px$/);
+  });
+
   it('closes on a press outside it, and toggles shut from the button', () => {
     const fixture = mount('md');
     press(fixture);

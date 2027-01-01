@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -65,6 +67,8 @@ export interface ToolbarControl {
 
 let nextToolbarId = 0;
 
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]';
+
 /**
  * Which controls sit in the row and which go behind More filters (v277 §2.3).
  * The row is the longest declaration-order prefix whose floors are met: the
@@ -98,8 +102,9 @@ export function splitControls(
       [attr.aria-expanded]="open()"
       [attr.aria-controls]="wide() ? popoverId : sheetId"
       [attr.aria-label]="buttonLabel()"
-      (click)="open.set(!open())"
+      (click)="toggle()"
       (keydown.escape)="onButtonEscape($event)"
+      (focusout)="onFocusOut($event)"
     >{{ buttonText() }}</button>
 
     <!-- v277 §2.3: the summary ends the row whenever any filter is on, inline or hidden. -->
@@ -112,13 +117,16 @@ export function splitControls(
 
     <!-- Never inside an @if: a control reparented into a destroyed block is destroyed with it. -->
     <div
+      #popover
       class="toolbar-popover"
       role="group"
       aria-label="More filters"
       [id]="popoverId"
       [sbPopoverPanel]="moreButton"
       [open]="open() && wide()"
+      [fit]="true"
       (dismissed)="onDismissed($event)"
+      (focusout)="onFocusOut($event)"
     >
       <div class="toolbar-popover-body" #popoverHost></div>
     </div>
@@ -161,6 +169,8 @@ export class Toolbar {
   protected readonly sheetId = `sb-toolbar-sheet-${this.id}`;
   private readonly moreButton = viewChild.required<ElementRef<HTMLButtonElement>>('moreButton');
   private readonly popoverHost = viewChild.required<ElementRef<HTMLElement>>('popoverHost');
+  private readonly popover = viewChild.required<ElementRef<HTMLElement>>('popover');
+  private readonly injector = inject(Injector);
 
   private readonly inlineHost = viewChild.required<ElementRef<HTMLElement>>('inlineHost');
   private readonly sheetHost = viewChild.required<ElementRef<HTMLElement>>('sheetHost');
@@ -225,6 +235,26 @@ export class Toolbar {
   protected remove(id: string): void {
     this.removed.emit(id);
     this.moreButton().nativeElement.focus();
+  }
+
+  /** Opening the popover takes focus into it, as sb-date-range's does: Tab from More filters
+   *  would otherwise reach Clear all first. The sheet below 1024px is in the page and in order. */
+  protected toggle(): void {
+    this.open.set(!this.open());
+    if (!this.open() || !this.wide()) return;
+    // The panel is shown during this render; a hidden element cannot take focus before it.
+    afterNextRender(
+      () => this.popoverHost().nativeElement.querySelector<HTMLElement>(FOCUSABLE)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** Tab out of More filters or its popover leaves nothing floating over the page. */
+  protected onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (!next || !this.wide()) return;
+    if (this.popover().nativeElement.contains(next) || this.moreButton().nativeElement.contains(next)) return;
+    this.open.set(false);
   }
 
   /** The popover asks; the toolbar closes it, refocusing More filters after Escape (V277-22). */

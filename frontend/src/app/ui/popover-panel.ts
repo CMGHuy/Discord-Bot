@@ -83,6 +83,9 @@ export function placeBelow(
 export class PopoverPanel {
   readonly anchor = input.required<HTMLElement>({ alias: 'sbPopoverPanel' });
   readonly open = input(false);
+  /** Cap the panel to the viewport and scroll it. Off by default: a panel with its own
+   *  max-height (the listbox) keeps it. */
+  readonly fit = input(false);
   readonly dismissed = output<PopoverDismiss>();
 
   /** Read once: an engine does not gain or lose the Popover API mid-session. */
@@ -98,6 +101,11 @@ export class PopoverPanel {
   private readonly reposition = (): void => {
     const rect = this.anchor().getBoundingClientRect();
     const root = document.documentElement;
+    // Written before measuring, so the panel is placed at the height it will have.
+    if (this.fit()) {
+      const maxHeight = `${Math.max(0, root.clientHeight - 2 * MARGIN)}px`;
+      Object.assign(this.host.style, { maxHeight, overflowY: 'auto' });
+    }
     const place = placeBelow(
       rect,
       { width: this.host.offsetWidth, height: this.host.offsetHeight },

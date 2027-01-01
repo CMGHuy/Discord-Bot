@@ -62,7 +62,7 @@ const WIDE: ReadonlySet<string> = new Set(['md', 'lg', 'xl']);
     </button>
     <!-- Always rendered: the directive needs its host; the menu exists only while open. -->
     <div class="status-popover" role="dialog" aria-label="Status"
-         [sbPopoverPanel]="trigger" [open]="open() && wide()" (dismissed)="onDismissed($event)">
+         [sbPopoverPanel]="trigger" [open]="open() && wide()" [fit]="true" (dismissed)="onDismissed($event)">
       @if (open() && wide()) {
         <sb-status-menu [entries]="entries()" [killswitch]="killswitch()" (activityRequested)="requestActivity()" />
       }
