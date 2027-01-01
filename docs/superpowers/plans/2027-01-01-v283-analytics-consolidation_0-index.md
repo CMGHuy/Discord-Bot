@@ -207,6 +207,10 @@ Found while the parts were written (binding for later parts):
 - **Luck:** `luck.py` also exports `side_of(value, luck)` with a 1e-9 tolerance; the tickers and the simulated share use the same rule.
 - **Tickers:** `evidence` follows `n`, not `n_r`; `total_pnl` is null when no amount is known; `worst5_r` is null for a single ticker.
 - **Release screenshots** (V283-23, 38, 45): capture with `--widths 390,640,768,1023,1024,1440` and a fresh `--record-har`; a replay aborts API calls the old recording does not know.
+- **`hold_on`** leaves out trades closed in full at the first target, so its N can be below today's tiles (controller, 2027-01-01). V283-35 says "whose remainder has closed" and does not expect the tile's N.
+- **`gap_target`** (opened at or past the first target, closed there) counts as reached, under `tp1_full`; the old funnel and `tp1_rate` may differ by a few trades.
+- **Overview sentence:** `last_months.r` is null with `n` 0 after three quiet months; the page then says no trade closed in them.
+- **`GridRow`** exists in both `models.ts` and `analytics.store.ts` until V283-36: import the new one as `ResultRow` where both are needed.
 
 ## Shared contracts
 
@@ -286,7 +290,7 @@ Functions: `exit_steps(closed)`, `unclear_exit_counts(closed) -> {"no_reason", "
  "hold_on": {"n": 405, "actual_r": 1.84, "all_out_r": 1.79, "avg_diff": 0.05, "range": {}}}
 ```
 
-Ending ids in order: `tp2`, `trail`, `floor`, `time`, `manual`, `no_tp2`, `tp1_full`, `open`; `n` 0 is left out. `filled = open_before + not_reached + reached`; `reached = sum(endings.n) + unmapped + unreadable`. `hold_on` covers measured runners (`PartialTrade.measured`); its range is `mean_range` of `delta_r` by `PartialTrade.fill_date` (new field, Berlin date of the fill, default None); null with no measured runner.
+Ending ids in order: `tp2`, `trail`, `floor`, `time`, `manual`, `no_tp2`, `tp1_full`, `open`; `n` 0 is left out. `filled = open_before + not_reached + reached`; `reached = sum(endings.n) + unmapped + unreadable`. `hold_on` covers measured runners that kept a part (`PartialTrade.measured` and `1.0 - fraction > 1e-6`); its range is `mean_range` of `delta_r` by `PartialTrade.fill_date` (new field, Berlin date of the fill, default None); null with no such runner.
 
 **S8 `GET /analytics/overview`** (`core/analytics/overview_body.py::overview_body(scope, *, all_raw=None, today=None) -> dict`)
 
