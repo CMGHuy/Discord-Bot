@@ -102,6 +102,35 @@ if [ -z "$DB_IMAGE" ]; then
 fi
 export SWING_BOT_DB_IMAGE="$DB_IMAGE"
 
+# v276: the alert dispatcher (services/alert-dispatcher). CI passes its image; a manual
+# deploy falls back to the pin in .env. Its services sit behind the compose profile
+# `dispatcher` and start only where COMPOSE_PROFILES names it (rollout step 1, mirror-prod),
+# read here with the precedence compose uses: the environment first, then .env.
+# Checked before anything is stopped: without ALERT_SIGNING_SECRET the dispatcher reports
+# DOWN, and the health wait would fail only after bot, admin and refresher had restarted.
+DISPATCHER_IMAGE="${ALERT_DISPATCHER_IMAGE:-$(env_value ALERT_DISPATCHER_IMAGE)}"
+PROFILES="${COMPOSE_PROFILES:-$(env_value COMPOSE_PROFILES)}"
+DISPATCHER_ON=0
+case ",${PROFILES// /}," in
+  *,dispatcher,*) DISPATCHER_ON=1 ;;
+esac
+if [ "$DISPATCHER_ON" = 1 ]; then
+  if [ -z "$DISPATCHER_IMAGE" ]; then
+    echo "No alert-dispatcher image, and COMPOSE_PROFILES includes dispatcher. CI passes" >&2
+    echo "ALERT_DISPATCHER_IMAGE; for a manual deploy, take the last ad- tag CI resolved." >&2
+    exit 1
+  fi
+  if [ -z "$(env_value ALERT_SIGNING_SECRET)" ]; then
+    echo "COMPOSE_PROFILES includes dispatcher but ALERT_SIGNING_SECRET is empty: the" >&2
+    echo "dispatcher would report DOWN and fail the health wait. Set the secret in the" >&2
+    echo "same change that enables the profile, then deploy again. Nothing was stopped." >&2
+    exit 1
+  fi
+fi
+if [ -n "$DISPATCHER_IMAGE" ]; then
+  export ALERT_DISPATCHER_IMAGE="$DISPATCHER_IMAGE"
+fi
+
 # v116: host directories that are bind-mount sources or snapshot targets. They
 # must exist BEFORE env_set.py snapshots and before `docker compose up`:
 # Docker would otherwise create them root-owned, and then env snapshots (deploy
@@ -176,6 +205,18 @@ docker pull "$IMAGE"
 echo "==> Pulling $DB_IMAGE"
 docker pull "$DB_IMAGE"
 
+# v276: strict only where the dispatcher runs. With the profile off the pull just pre-warms
+# the image for rollout step 1, and a registry hiccup must not block the bot's deploy.
+if [ -n "$DISPATCHER_IMAGE" ]; then
+  echo "==> Pulling $DISPATCHER_IMAGE"
+  if [ "$DISPATCHER_ON" = 1 ]; then
+    docker pull "$DISPATCHER_IMAGE"
+    docker compose pull kafka
+  else
+    docker pull "$DISPATCHER_IMAGE" || echo "WARNING: could not pull $DISPATCHER_IMAGE (dispatcher profile off) -- continuing" >&2
+  fi
+fi
+
 # cloudflared is a stock, third-party image (cloudflare/cloudflared), not one
 # this pipeline builds or verifies -- it never runs the app image, so it's
 # deliberately absent from the digest check below. Its tag in
@@ -243,6 +284,14 @@ else
 fi
 docker compose up -d --no-build --wait $SERVICES
 
+# v276: the dispatcher stack, only where the profile is on. kafka-init is a one-shot that
+# alert-dispatcher depends on (service_completed_successfully): compose starts it, and it
+# stays out of the --wait list, which would read its exit as a failure.
+if [ "$DISPATCHER_ON" = 1 ]; then
+  echo "==> Starting the alert dispatcher (profile dispatcher)"
+  docker compose up -d --no-build --wait kafka alert-dispatcher
+fi
+
 # Schema migrations are NOT run by the bot at startup, so a deploy that ships a
 # new Alembic revision must apply it here. Skipping this left production on
 # v144_001 while the image shipped v152_001: alert_posts / plan_followers were
@@ -261,6 +310,9 @@ docker compose exec -T bot alembic upgrade head
 echo "==> Pinning the deployed images in .env"
 python3 scripts/ops/env_set.py SWING_BOT_IMAGE "$IMAGE"
 python3 scripts/ops/env_set.py SWING_BOT_DB_IMAGE "$DB_IMAGE"
+if [ -n "$DISPATCHER_IMAGE" ]; then
+  python3 scripts/ops/env_set.py ALERT_DISPATCHER_IMAGE "$DISPATCHER_IMAGE"
+fi
 
 # v116: the rollback index. Written the moment the containers switched, before
 # verification: a deploy whose verification then fails is still the one
@@ -338,6 +390,19 @@ for svc in $SERVICES; do
     echo "  OK   $svc -> ${GOT:0:19}"
   fi
 done
+
+# v276: the dispatcher runs its own image, so it is checked against its own WANT. kafka is
+# a stock image pinned in docker-compose.yml, like cloudflared, and has nothing to verify.
+if [ "$DISPATCHER_ON" = 1 ]; then
+  DISPATCHER_WANT=$(docker image inspect --format '{{.Id}}' "$DISPATCHER_IMAGE")
+  GOT=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q alert-dispatcher)")
+  if [ "$GOT" != "$DISPATCHER_WANT" ]; then
+    echo "  FAIL alert-dispatcher is running $GOT (wanted $DISPATCHER_WANT, $DISPATCHER_IMAGE)" >&2
+    MISMATCH="$MISMATCH alert-dispatcher"
+  else
+    echo "  OK   alert-dispatcher -> ${GOT:0:19}"
+  fi
+fi
 
 if [ -z "$MISMATCH" ]; then
   echo "==> All services () run the pulled image."
