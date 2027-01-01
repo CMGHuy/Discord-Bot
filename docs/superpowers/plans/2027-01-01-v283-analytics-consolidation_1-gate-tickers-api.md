@@ -822,3 +822,56 @@ git add swingbot/admin/api_v1/analytics.py swingbot/admin/api_v1/prebuilt_read.p
         tests/admin_snapshots tests/scripts/test_admin_endpoint_timing.py
 git commit -m "feat(v283): /analytics/tickers, prebuilt for the default scope"
 ```
+
+### Task V283-5b: The updates poll skips rows of views that no longer exist
+
+**Model:** sonnet — one line on a route every open page polls.
+
+**Files:**
+- Modify: `swingbot/admin/api_v1/market_updates.py` (`_changed_snapshot_keys`)
+- Modify: `tests/admin_snapshots/test_market_updates_snapshots.py`
+
+**Interfaces:**
+- Consumes: `admin_refresh.is_snapshot_key(key) -> bool` (exists).
+- Produces: a poll that is safe when a release removes a view (V283-37) or is rolled back after adding one.
+
+A stored row outlives its view. `_changed_snapshot_keys` passes every changed row's key to `snapshot_mark_key`, which
+raises for a key it does not know, so one leftover row fails the whole poll for a tab that last asked before that row's
+last write. It ships in release 1 so that it is live before release 2 removes the heat grid. Rolling release 1 itself
+back to the version before it is not covered: such a tab needs one reload.
+
+- [ ] **Step 1: Write the failing test** in `tests/admin_snapshots/test_market_updates_snapshots.py`, after `test_snapshot_store_failure_fails_open`
+
+```python
+def test_a_row_left_by_a_removed_view_never_breaks_the_poll(on_client, market, snapshot_store, changes):
+    """v283: a stored row outlives its view; a tab that slept through the deploy still asks from before its last write."""
+    for key in ("analytics.retired_view", "risk"):
+        row = snapshot_row(key, {}, age_s=30)
+        snapshot_store.rows[key] = row
+        snapshot_store.changed.append({k: row[k] for k in ("key", "computed_at", "stale_inputs", "updated_at")})
+    response = on_client.get("/api/v1/market/updates", query_string=SINCE)
+    assert response.status_code == 200
+    assert [item["key"] for item in response.get_json()["snapshots"]] == ["risk"]
+```
+
+- [ ] **Step 2: Run it to see it fail**
+
+Run: `python scripts/dev/testrun.py file tests/admin_snapshots/test_market_updates_snapshots.py`
+Expected: FAIL on the new test only, because of `not a snapshot key: 'analytics.retired_view'`.
+
+- [ ] **Step 3: Guard the stored rows**
+
+In `_changed_snapshot_keys`, take from `changed_since(since)` only rows whose key passes `admin_refresh.is_snapshot_key`.
+The docstring says that a row can outlive its view. The marks need nothing: `snapshot_key_of` already returns None.
+
+- [ ] **Step 4: Run the tests**
+
+Run the command of Step 2, then `python scripts/dev/testrun.py file tests/admin_market/test_market_updates.py`.
+Expected: `0 failed` in both.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add swingbot/admin/api_v1/market_updates.py tests/admin_snapshots/test_market_updates_snapshots.py
+git commit -m "fix(admin): the updates poll skips rows of views that no longer exist"
+```

@@ -94,7 +94,7 @@ One implementer runs at a time (partner's standing rule), so the waves are an or
 | 2 | V283-2, V283-9 | new pure modules; V283-9 also edits `view_bodies.exit_quality_body` |
 | 3 | V283-3, V283-6, V283-10, V283-11 | 3, 6, 11 consume `mean_range` or the test book of V283-2; 10 edits the same `exit_views.py` as 9 |
 | 4 | V283-4, V283-7, V283-8 | 4 needs 3; 7 edits 6's `edge_body.py`; 8 needs the book only, but shares `api_v1/analytics.py` with 7 (7, then 8) |
-| 5 | V283-5, V283-12 | both edit `api_v1/analytics.py` (5, then 12); 12 needs 4 and 8 |
+| 5 | V283-5, V283-5b, V283-12 | 5 and 12 edit `api_v1/analytics.py` (5, then 12); 12 needs 4 and 8; 5b is free |
 | 6 | V283-13, V283-14, V283-18 | client models / pure tab contract / chart kit: disjoint |
 | 7 | V283-15, then V283-16, then V283-17 | `analytics.store.ts`, `analytics.ts`, then the links that point at the result |
 | 8 | V283-19, V283-20 | both edit `gallery.ts` and `svg-colour.spec.ts` (19, then 20) |
@@ -159,7 +159,7 @@ V283-23, V283-38 and V283-45 check this table line by line against the screensho
 
 | Part | File | Tasks | Scope |
 |---|---|---|---|
-| 1 | `2027-01-01-v283-analytics-consolidation_1-gate-tickers-api.md` | V283-1 to V283-5 | start gate, likely range, luck band, Tickers body and route |
+| 1 | `2027-01-01-v283-analytics-consolidation_1-gate-tickers-api.md` | V283-1 to V283-5b | start gate, likely range, luck band, Tickers body and route, poll guard |
 | 2 | `2027-01-01-v283-analytics-consolidation_2-edge-exit-api.md` | V283-6 to V283-9 | Edge grid and groups, trend, exit steps and hold bins |
 | 3 | `2027-01-01-v283-analytics-consolidation_3-runner-overview-api.md` | V283-10 to V283-13 | move kept, losers ahead, runner flow, Overview body, client models |
 | 4 | `2027-01-01-v283-analytics-consolidation_4-tabs.md` | V283-14 to V283-17 | tab contract, store, shell, old links |
@@ -222,6 +222,10 @@ Found while the parts were written (binding for later parts):
 - **V283-29** adds opt-in inputs (`wash`, `focusable`, default off) to `ui/line-chart.ts` and `ui/small-multiples.ts`; V283-43 reuses them with `rollingSubline` and `latestLine` from `tabs/rolling-text.ts`.
 - **Full breakdown** (V283-27): the measure switch picks the first figure column after Trades; "Followed vs paper" keeps its fixed v152 order.
 - **Tooltip text in tests:** value and label are adjacent spans with no space; join the text nodes (the `tip()` / `clean` helpers of V283-19 and V283-25), never match `textContent` directly.
+- **Stored rows outlive their view.** `/market/updates` raised for an unknown key, so V283-5b adds the guard in release 1, before V283-37 removes `analytics.heat_grid` in release 2. The leftover row stays in `admin_snapshots`, unread.
+- **V283-36** renames the store's Tuning type `GridRow` to `TuningGridRow`, ending the name clash.
+- **Kept on purpose after release 2:** calibration `deciles`, `?dims=`, and `mae` / `scatter` in exit-quality. The spec does not name them.
+- **Endpoint-timing count** is 25 after V283-37; V283-39 raises it to 26.
 
 ## Shared contracts
 
@@ -371,6 +375,7 @@ Paths: `CA` = `swingbot/core/analytics`, `AP` = `swingbot/admin/api_v1`, `UI` = 
 | V283-3 | Luck band by trade count | 1 | sonnet | C `CA/luck.py`, C `tests/analytics/test_luck.py` | S2 |
 | V283-4 | Tickers body | 1 | sonnet | C `CA/ticker_body.py`, C `tests/analytics/test_ticker_body.py` | S3 |
 | V283-5 | `/analytics/tickers` route, prebuilt default view | 1 | sonnet | M `AP/analytics.py`, M `AP/prebuilt_read.py`, M `CA/prebuilt_views.py`, M `CA/admin_snapshots.py`, M `swingbot/core/marketdata/shared/admin_refresh.py`, M the v204 results doc, M `tests/admin/access_expectations.py`, M `tests/admin/test_api_v1_analytics.py`, M `tests/admin_perf/analytics_endpoints.py` (+ golden), M `scripts/ops/admin_endpoint_timing.py`, M the four S9 pin tests | S9 for tickers; the registration recipe V283-24 and V283-39 repeat |
+| V283-5b | The updates poll skips rows of views that no longer exist | 1 | sonnet | M `AP/market_updates.py` (`_changed_snapshot_keys`), M `tests/admin_snapshots/test_market_updates_snapshots.py` | the guard V283-37 relies on |
 | V283-6 | Edge grid: twelve strategies by four horizon bands | 2 | sonnet | C `CA/edge_body.py`, C `tests/analytics/test_edge_grid.py` | `HORIZON_BANDS`, `result_grid(scoped) -> dict` (S4 `grid`) |
 | V283-7 | Edge groups with likely ranges; `/analytics/edge` on request | 2 | sonnet | M `CA/edge_body.py`, M `AP/analytics.py`, M `tests/admin/access_expectations.py`, M `tests/admin/test_api_v1_analytics.py`, C `tests/analytics/test_edge_groups.py` | S4 `edge_body`, `range_groups(scoped) -> dict` |
 | V283-8 | Trend body: 100-trade series, six running totals; `/analytics/trend` on request | 2 | sonnet | C `CA/trend_body.py`, M `AP/analytics.py`, M `tests/admin/access_expectations.py`, M `tests/admin/test_api_v1_analytics.py`, C `tests/analytics/test_trend_body.py` | S5, `rolling_by_day` |
@@ -420,6 +425,7 @@ V283-2 | part: 1 | code: +swingbot/core/analytics/ranges.py, +tests/analytics/v2
 V283-3 | part: 1 | code: +swingbot/core/analytics/luck.py, +tests/analytics/test_luck.py | spec: 6. Statistics and wording; 3. Tickers | needs: V283-2
 V283-4 | part: 1 | code: +swingbot/core/analytics/ticker_body.py, +tests/analytics/test_ticker_body.py, swingbot/core/analytics/view_bodies.py::_dimension_row, swingbot/core/analytics/view_bodies.py::scoped_closed, swingbot/core/analytics/scope.py::echo, swingbot/core/analytics/metrics.py::r_multiple, swingbot/core/analytics/metrics.py::win_rate | spec: 3. Tickers; 7. API and data | needs: V283-2, V283-3
 V283-5 | part: 1 | code: swingbot/admin/api_v1/analytics.py::analytics_exit_quality, swingbot/admin/api_v1/prebuilt_read.py::_request_view, swingbot/core/analytics/prebuilt_views.py::_book_views, swingbot/core/analytics/admin_snapshots.py, swingbot/core/marketdata/shared/admin_refresh.py::view_key, docs/superpowers/results/2026-10-29-v204-measure-first.md, tests/admin/access_expectations.py, tests/admin/test_api_v1_analytics.py, tests/admin_perf/analytics_endpoints.py, tests/admin_perf/test_prebuilt_read.py, tests/admin_perf/test_conditional_routes.py, tests/admin_snapshots/test_build_analytics.py, tests/admin_snapshots/test_prebuilt_views.py, scripts/ops/admin_endpoint_timing.py::analytics_endpoints | spec: 7. API and data | needs: V283-4
+V283-5b | part: 1 | code: swingbot/admin/api_v1/market_updates.py::_changed_snapshot_keys, tests/admin_snapshots/test_market_updates_snapshots.py | spec: 7. API and data | needs: -
 V283-6 | part: 2 | code: +swingbot/core/analytics/edge_body.py, +tests/analytics/test_edge_grid.py, swingbot/core/analytics/view_bodies.py::_heat_cell, swingbot/core/analytics/view_bodies.py::heat_grid_body, swingbot/core/market/strategy_types.py::live_horizons, swingbot/core/tracking/performance.py::primary_strategy_label, tests/analytics/test_view_bodies_dimension.py::_trade | spec: 4. Edge; 6. Statistics and wording | needs: V283-2
 V283-7 | part: 2 | code: swingbot/core/analytics/edge_body.py::edge_body, +tests/analytics/test_edge_groups.py, swingbot/core/analytics/calibration.py::_decile_label, swingbot/core/analytics/aggregate.py::_confluence_key, swingbot/core/analytics/aggregate.py::_dow_key, swingbot/admin/api_v1/analytics.py::analytics_exit_quality, tests/admin/access_expectations.py, tests/admin/test_api_v1_analytics.py | spec: 4. Edge; 6. Statistics and wording; 7. API and data | needs: V283-2, V283-6
 V283-8 | part: 2 | code: +swingbot/core/analytics/trend_body.py, +tests/analytics/test_trend_body.py, swingbot/core/analytics/metrics.py::rolling_expectancy_r, swingbot/core/analytics/metrics.py::rolling_win_rate, swingbot/admin/api_v1/analytics.py::analytics_exit_quality, tests/admin/access_expectations.py, tests/admin/test_api_v1_analytics.py | spec: 4. Edge; 7. API and data | needs: V283-2
