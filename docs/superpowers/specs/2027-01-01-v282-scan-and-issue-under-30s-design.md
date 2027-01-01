@@ -244,6 +244,12 @@ it is read the way V281-19 reads it.
 | Lowest `MemAvailable` | 1,047 MB (2026-12-31) | at least 1.0 GB, v281's own bar; the cache's growth is reported beside it |
 | Scan duration with 10 tickers added in session | 3,019.6 s with 23 | within 5 s of the session p50 |
 
+Too few busy scans after release A does not hold back release B, which changes no analysis code. The bar stays open
+and is read again in later sessions; a bar that is still waiting never counts as passed.
+
+The "before" p95 is nearest-rank. The goal report interpolates and reads 57.1 s for the same scans; the plan
+records the "before" column again with that report. The pass marks do not change.
+
 Fewer than 5 alerts in a session: the alert bar waits for the next one. A missed bar goes to the partner with
 the numbers.
 
