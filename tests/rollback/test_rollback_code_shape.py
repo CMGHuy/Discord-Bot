@@ -44,7 +44,7 @@ def test_it_copies_itself_out_of_the_tree_and_reexecs_before_anything_else(src):
 
 
 def test_the_planner_modules_come_from_the_tools_ref(src):
-    assert 'TOOLS="rollback_plan.py rollback_migrations.py rollback_checks.py rollback_window.py"' in src
+    assert 'TOOLS="rollback_plan.py rollback_migrations.py rollback_checks.py rollback_window.py drain_alert_handoffs.py lib_dispatcher.sh"' in src
     assert 'TOOLS_REF="${ROLLBACK_TOOLS_REF:-origin/main}"' in src
     assert 'git_d show "$TOOLS_REF:scripts/ops/$f" > "$WORK/$f"' in body(src, "fetch_tools")
 
@@ -82,7 +82,7 @@ def test_the_report_decides_the_refresher_and_keep_refresher_overrides(src):
 def test_the_rollback_steps_run_in_the_spec_order(src):
     b = body(src, "run_rollback")
     order = ["run_check", "host_checks", "print_plan", "Dry run: nothing changed.",
-             "trap 'on_error $LINENO' ERR", "pull_and_probe", "safety_backup", "prepare_hold",
+             "trap 'on_error $LINENO' ERR", "drain_dispatcher", "pull_and_probe", "safety_backup", "prepare_hold",
              "SWITCHING=1", "write_hold", 'git_d checkout -q --detach "$SHA"', "switch_image",
              "if ! smoke; then restore_previous; exit 1; fi", "SWITCHING=0", "record_line rollback"]
     pos = [b.index(x) for x in order]
@@ -196,6 +196,26 @@ def test_cron_is_checked_after_a_rollback_and_after_a_release(src):
     assert "crontab -l -u deploy" in cron and "grep -o 'scripts/" in cron
 
 
+def test_the_dispatcher_library_comes_from_the_tools_ref(src):
+    m = body(src, "main")
+    assert m.index("fetch_tools") < m.index('. "$WORK/lib_dispatcher.sh"')
+
+
+def test_the_drain_refuses_before_the_switch_and_the_drill_skips_it(src):
+    d = body(src, "drain_dispatcher")
+    order = ['if [ "$DRILL" = 1 ]; then log "drill: dispatcher drain skipped"; return 0; fi',
+             'dispatcher_drain "$WORK/drain_alert_handoffs.py"', "|| refuse", "dispatcher_stop"]
+    pos = [d.index(x) for x in order]
+    assert pos == sorted(pos)
+    b = body(src, "run_rollback")
+    assert b.index("drain_dispatcher") < b.index("SWITCHING=1")   # a refusal never restores
+
+
+def test_the_header_names_the_two_keys_the_drain_sets(src):
+    head = src[:src.index("set -Eeuo pipefail")]
+    assert "ALERT_DELIVERY=python" in head and "PLAN_EVENTS_PUBLISH=off" in head
+
+
 # --- argument parsing under bash (nothing is touched before it passes) ------
 
 def _working_bash(*paths):
@@ -239,6 +259,22 @@ def test_a_failed_main_checkout_on_release_is_reported(src):
 
 def test_the_script_parses(bash):
     assert subprocess.run([bash, "-n", SCRIPT.as_posix()], capture_output=True).returncode == 0
+
+
+# drain rc, stop rc -> exit code; the script's own function under its own traps
+DRAIN_CASES = [(0, 0, 0), (3, 0, 2), (1, 0, 2), (7, 0, 2), (0, 1, 2)]
+
+
+@pytest.mark.parametrize("drain_rc,stop_rc,expected", DRAIN_CASES)
+def test_a_failing_drain_or_stop_refuses_without_the_err_trap(bash, src, drain_rc, stop_rc, expected):
+    script = "\n".join([
+        "set -Eeuo pipefail", "DRILL=0; WORK=/w",
+        'log() { echo "log $*"; }', 'refuse() { echo "refused $*"; exit 2; }',
+        f"dispatcher_drain() {{ return {drain_rc}; }}", f"dispatcher_stop() {{ return {stop_rc}; }}",
+        "trap 'echo ERRTRAP; exit 1' ERR",
+        body(src, "drain_dispatcher") + "\n}", "drain_dispatcher", ""])
+    proc = subprocess.run([bash, "-s"], input=script.encode(), capture_output=True, timeout=30)
+    assert proc.returncode == expected and b"ERRTRAP" not in proc.stdout
 
 
 BAD_ARGS = [

@@ -9,11 +9,13 @@
 #   rollback_code.sh --release --dry-run|--i-mean-it   # clear the hold, redeploy main
 #
 # Never touched: Postgres contents, the db container, .env beyond the
-# SWING_BOT_IMAGE pin, the market data cache. No schema migration runs;
+# SWING_BOT_IMAGE pin and (v276) the drain's ALERT_DELIVERY=python /
+# PLAN_EVENTS_PUBLISH=off, the market data cache. No schema migration runs;
 # SWING_BOT_DB_IMAGE stays. While rolled back, backups/deploy_hold.json holds
 # every deploy (CI hold job, deploy.sh) until --release.
 # Exit: 0 pass, 1 failed (previous code and image restored), 2 refused
 # (nothing changed), 3 no-op (target already running).
+# A drain refusal (2) has already set ALERT_DELIVERY=python and stopped nothing.
 # Runs ON the VM as root. Its first act copies itself into $WORK and re-execs,
 # and the planner modules are written into $WORK from $ROLLBACK_TOOLS_REF, so
 # checking out an older tree (which may lack all of them) rewrites nothing
@@ -23,7 +25,7 @@ set -Eeuo pipefail
 APP_DIR="${ROLLBACK_APP_DIR:-/opt/swing-bot}"
 TOOLS_REF="${ROLLBACK_TOOLS_REF:-origin/main}"
 DRILL="${ROLLBACK_DRILL:-0}"
-TOOLS="rollback_plan.py rollback_migrations.py rollback_checks.py rollback_window.py"
+TOOLS="rollback_plan.py rollback_migrations.py rollback_checks.py rollback_window.py drain_alert_handoffs.py lib_dispatcher.sh"
 HOLD=backups/deploy_hold.json
 LOG=logs/rollback.log
 SMOKE_SECONDS=180
@@ -127,6 +129,15 @@ pull_and_probe() {
 safety_backup() {
   if [ "$DRILL" = 1 ]; then log "drill: pgBackRest safety backup skipped"; return 0; fi
   docker compose exec -T -u postgres db pgbackrest --stanza=swingbot --type=diff backup </dev/null
+}
+
+drain_dispatcher() {   # v276 spec Rollback: before the image switch; the drill runs no bot
+  if [ "$DRILL" = 1 ]; then log "drill: dispatcher drain skipped"; return 0; fi
+  dispatcher_drain "$WORK/drain_alert_handoffs.py" \
+    || refuse "alert hand-offs did not drain (report above); ALERT_DELIVERY is python now -- re-run once they clear, or with DISPATCHER_DRAIN=skip after reading notify_queue"
+  dispatcher_stop \
+    || refuse "the dispatcher stack did not stop; ALERT_DELIVERY is python now and nothing was switched"
+  log "dispatcher stack stopped after the drain (ALERT_DELIVERY=python); start it again through mirror-prod"
 }
 
 prepare_hold() {
@@ -316,6 +327,7 @@ run_rollback() {
   if [ "$MODE" = --dry-run ]; then echo "Dry run: nothing changed."; exit 0; fi
   trap 'on_error $LINENO' ERR
   log "rollback to $SHA started (from $FROM_SHA; reason: $REASON)"
+  drain_dispatcher
   pull_and_probe
   safety_backup
   prepare_hold
@@ -348,6 +360,7 @@ main() {
   WORK="$ROLLBACK_WORK"
   trap 'rm -rf "$WORK"' EXIT
   fetch_tools
+  . "$WORK/lib_dispatcher.sh"
   case "$ACTION" in
     resolve) planner resolve "$TARGET" --repo "$APP_DIR" --ref "$TOOLS_REF" \
                --deploys "$APP_DIR/backups/deploys.jsonl" --current-image "$(env_get SWING_BOT_IMAGE)" || exit $? ;;

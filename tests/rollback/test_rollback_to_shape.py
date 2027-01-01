@@ -16,11 +16,14 @@ def test_the_steps_run_in_the_spec_order(src):
     markers = [
         "pitr_resolve.py",                                 # 1 + 3 refuse / resolve
         'if [ "$DRY_RUN" = 1 ]',                           # --dry-run stops here
+        "if ! dispatcher_drain scripts/ops/drain_alert_handoffs.py; then",   # v276: drain first
         "--type=diff backup",                              # 2 checkpoint of now
         "scripts/ops/restic_hourly.sh",
+        "\ndispatcher_stop || ",                           # v276: the dispatcher stack, then
         "docker compose stop bot admin refresher",                   # 4
         "restic restore",                                  # 5
         'cat "$env_file" > .env',                          # 6 (in place)
+        "\ndispatcher_pin_python",                         # v276: never java after a restore
         "env_set.py SWING_BOT_IMAGE",
         "--type=time",                                     # 7
         "scan_paused",                                     # 8 pause before start
@@ -28,6 +31,32 @@ def test_the_steps_run_in_the_spec_order(src):
     ]
     positions = [src.index(marker) for marker in markers]
     assert positions == sorted(positions)
+
+
+def test_the_dispatcher_library_is_sourced_from_the_tree_before_any_step(src):
+    source = ". scripts/ops/lib_dispatcher.sh"
+    assert source in src
+    assert src.index("cd /opt/swing-bot") < src.index(source) < src.index("pitr_resolve.py")
+
+
+def test_an_undrained_hand_off_stops_the_rollback_with_exit_3(src):
+    start = src.index("if ! dispatcher_drain")
+    block = src[start:src.index("\nfi\n", start)]
+    assert "exit 3" in block and "DISPATCHER_DRAIN=skip" in block
+    assert 'stopped: hand-offs not drained" >> "$LOG"' in block
+
+
+@pytest.mark.parametrize("call", ["dispatcher_stop", "dispatcher_pin_python"])
+def test_a_failing_dispatcher_step_stops_the_rollback_and_is_logged(src, call):
+    start = src.index(f"\n{call} || {{")
+    block = src[start:src.index("\n}\n", start)]
+    assert "STOP:" in block and "exit 1" in block and '>> "$LOG"' in block
+
+
+def test_the_broker_volume_survives_the_rollback(src):
+    code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+    assert "kafkadata" not in code   # named only in comments: nothing removes it
+    assert "down" not in code and "volume rm" not in code
 
 
 def test_the_restore_promotes_and_uses_delta(src):
