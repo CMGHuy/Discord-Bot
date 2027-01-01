@@ -30,6 +30,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class AlertListener {
 
+    /// The listener container's id in the endpoint registry.
+    public static final String LISTENER_ID = "alert-dispatcher";
+
     private static final Logger LOG = LoggerFactory.getLogger(AlertListener.class);
 
     private final Dispatcher dispatcher;
@@ -61,7 +64,7 @@ public class AlertListener {
 
     /// Nothing is posted for a record whose signature is refused. One that cannot be decoded gets no result
     /// either, for want of an event id: its lease runs out and the bot posts it.
-    @KafkaListener(id = "alert-dispatcher", topics = KafkaConfig.TOPIC_ALERTS, groupId = KafkaConfig.GROUP_ID,
+    @KafkaListener(id = LISTENER_ID, topics = KafkaConfig.TOPIC_ALERTS, groupId = KafkaConfig.GROUP_ID,
             containerFactory = "alertListenerContainerFactory", concurrency = "3")
     public void onAlert(ConsumerRecord<String, byte[]> record) throws Exception {
         Decoded decoded = decode(record.value());
@@ -84,7 +87,7 @@ public class AlertListener {
         LogContext.run(event, () -> {
             DeliveryResult result = dispatcher.dispatch(event);
             publish(event, result);
-            if (result instanceof DeliveryResult.Rejected(var error, var reason)) {
+            if (result instanceof DeliveryResult.Rejected(_, var error, var reason)) {
                 deadLetter(record, new RejectedByDiscordException(error, reason));
             }
             return null;

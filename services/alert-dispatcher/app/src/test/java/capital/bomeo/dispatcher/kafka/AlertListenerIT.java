@@ -326,7 +326,7 @@ class AlertListenerIT {
         assertThat(header(dead.getFirst(), "x-exception-message")).isEqualTo("discord_403 discord_4xx");
     }
 
-    /// The attachment only breaks when it is encoded for Discord, so each attempt posts the mirror and then throws.
+    /// The full post's chart breaks its digest, which is computed first: no attempt posts the mirror.
     @Test
     void aRecordWhoseProcessingThrowsIsDeadLetteredAfterThreeAttempts() throws Exception {
         String key = "k-" + UUID.randomUUID();
@@ -340,7 +340,7 @@ class AlertListenerIT {
         assertThat(dead).hasSize(1);
         assertThat(dead.getFirst().value()).isEqualTo(value);
         assertThat(header(dead.getFirst(), "x-exception-class")).isEqualTo(IllegalArgumentException.class.getName());
-        assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).hasSize(3);        // one mirror per attempt
+        assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).isEmpty();
         await(() -> committedOffset(sent) == sent.offset() + 1);
     }
 

@@ -153,21 +153,29 @@ class HealthIndicatorsTest {
 
     @Test
     void kafkaIsDownWhenTheBrokerOrTheStreamsAppFails() {
-        Health up = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.REBALANCING).health();
+        Health up = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.REBALANCING, () -> true).health();
         assertEquals(Status.UP, up.getStatus());
         assertEquals("REBALANCING", up.getDetails().get("streams"));
         Health noBroker = new KafkaHealthIndicator(() -> { throw new TimeoutException("2 s"); },
-                () -> KafkaStreams.State.RUNNING).health();
+                () -> KafkaStreams.State.RUNNING, () -> true).health();
         assertEquals(Status.DOWN, noBroker.getStatus());
         assertEquals("broker_unreachable", noBroker.getDetails().get("reason"));
         assertEquals("TimeoutException", noBroker.getDetails().get("error"));
-        Health streamsFailed = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.ERROR).health();
+        Health streamsFailed = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.ERROR, () -> true).health();
         assertEquals(Status.DOWN, streamsFailed.getStatus());
         assertEquals("streams_error", streamsFailed.getDetails().get("reason"));
-        Health streamsFailing = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.PENDING_ERROR).health();
+        Health streamsFailing = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.PENDING_ERROR, () -> true).health();
         assertEquals(Status.DOWN, streamsFailing.getStatus());
         assertEquals("streams_error", streamsFailing.getDetails().get("reason"));
-        assertEquals("NOT_STARTED", new KafkaHealthIndicator(() -> "c", () -> null).health().getDetails().get("streams"));
+        assertEquals("NOT_STARTED", new KafkaHealthIndicator(() -> "c", () -> null, () -> true).health().getDetails().get("streams"));
+    }
+
+    @Test
+    void kafkaIsDownWhenTheAlertListenerHasStopped() {
+        Health stopped = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.RUNNING, () -> false).health();
+        assertEquals(Status.DOWN, stopped.getStatus());
+        assertEquals("listener_stopped", stopped.getDetails().get("reason"));
+        assertEquals("RUNNING", stopped.getDetails().get("streams"));
     }
 
     @Test

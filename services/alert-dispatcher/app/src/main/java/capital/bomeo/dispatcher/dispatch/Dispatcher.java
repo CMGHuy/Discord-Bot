@@ -95,8 +95,11 @@ public class Dispatcher {
         } catch (IllegalStateException e) {
             return new DeliveryResult.Rejected(e.getMessage(), TOKEN_MISSING);
         }
-        for (Post post : event.posts()) {
-            switch (sendOne(event, post, token)) {
+        // All of them before the first request: a throw here aborts the record, which is then consumed again,
+        // and would repeat whatever Discord had accepted.
+        List<String> digests = event.posts().stream().map(PostDigest::of).toList();
+        for (int i = 0; i < digests.size(); i++) {
+            switch (sendOne(event, event.posts().get(i), digests.get(i), token)) {
                 case Landed(var message) -> landed.add(message);
                 case Failed(var failure) -> {
                     return result(landed, failure);
@@ -107,9 +110,9 @@ public class Dispatcher {
     }
 
     /// Lands one post, retrying with its own nonce for as long as the next request starts before the deadline.
-    private Step sendOne(AlertEvent event, Post post, String token) {
+    private Step sendOne(AlertEvent event, Post post, String digest, String token) {
         if (post.alreadyPosted()) {
-            return new Landed(posted(post, post.alreadyPostedMessageId()));
+            return new Landed(posted(post, post.alreadyPostedMessageId(), digest));
         }
         if (!startsInTime(event, Duration.ZERO)) {
             return new Failed(new Deadline());
@@ -122,7 +125,7 @@ public class Dispatcher {
                 return new Failed(refusedToken(e, post, attempt));
             }
             if (response instanceof DiscordResponse.Ok(var id)) {
-                return new Landed(posted(post, id));
+                return new Landed(posted(post, id, digest));
             }
             LOG.warn("post role={} attempt={} response={}", post.role().wire(), attempt, response);
             if (response instanceof DiscordResponse.ClientError) {
@@ -145,8 +148,8 @@ public class Dispatcher {
         return new Refused(TOKEN_MALFORMED, TOKEN_MALFORMED);
     }
 
-    private PostedMessage posted(Post post, String messageId) {
-        return new PostedMessage(post.role(), post.channelId(), messageId, clock.instant(), PostDigest.of(post));
+    private PostedMessage posted(Post post, String messageId, String digest) {
+        return new PostedMessage(post.role(), post.channelId(), messageId, clock.instant(), digest);
     }
 
     private boolean startsInTime(AlertEvent event, Duration wait) {
@@ -197,7 +200,7 @@ public class Dispatcher {
 
     private static DeliveryResult result(List<PostedMessage> landed, Failure failure) {
         return switch (failure) {
-            case Refused(var error, var reason) -> new DeliveryResult.Rejected(error, reason);
+            case Refused(var error, var reason) -> new DeliveryResult.Rejected(landed, error, reason);
             case Deadline _ -> landed.isEmpty()
                     ? new DeliveryResult.Expired()
                     : new DeliveryResult.Partial(landed, DeliveryResult.REASON_DEADLINE);

@@ -60,7 +60,7 @@ public final class ResultCodec {
             case Partial(List<PostedMessage> _, String error) -> putFailure(doc, error, null, null);
             case Retryable(String error, Duration after) -> putFailure(doc, error, after, null);
             case Expired _ -> putFailure(doc, null, null, DeliveryResult.REASON_DEADLINE);
-            case Rejected(String error, String reason) -> putFailure(doc, error, null, reason);
+            case Rejected(List<PostedMessage> _, String error, String reason) -> putFailure(doc, error, null, reason);
         }
     }
 

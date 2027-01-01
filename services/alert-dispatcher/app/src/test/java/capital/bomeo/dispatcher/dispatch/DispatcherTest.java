@@ -193,10 +193,38 @@ class DispatcherTest {
 
     @Test
     void aClientErrorIsRejectedAndStops() throws Exception {
-        discord.then(new Ok("501")).then(new ClientError(400, "{\"code\":50035}"));
+        discord.then(new ClientError(400, "{\"code\":50035}"));
         assertThat(dispatch(twoPosts(Duration.ofSeconds(20)))).isEqualTo(new Rejected("discord_400", "discord_4xx"));
+        assertThat(discord.calls).hasSize(1);
+        assertThat(waits).isEmpty();
+    }
+
+    /// The bot posts the rest itself, and must know the mirror is already out.
+    @Test
+    void aClientErrorAfterALandedMirrorCarriesTheMirror() throws Exception {
+        AlertEvent event = twoPosts(Duration.ofSeconds(20));
+        discord.then(new Ok("501")).then(new ClientError(400, "{\"code\":50035}"));
+        DeliveryResult result = dispatch(event);
+        assertThat(result.kind()).isEqualTo("rejected");
+        assertThat(result.posts()).containsExactly(landed(event.posts().getFirst(), "501", NOW));
         assertThat(discord.calls).hasSize(2);
         assertThat(waits).isEmpty();
+    }
+
+    /// A digest that cannot be computed must fail before Discord accepts anything: the record is consumed again.
+    @Test
+    void aPostWithoutADigestFailsBeforeAnyRequest() throws Exception {
+        String json = JSON.writeValueAsString(JSON.readTree(Files.readAllBytes(
+                Path.of(System.getProperty("contracts.dir"), "fixtures", "alert-event", "alert-single.json"))));
+        int lastEmbeds = json.lastIndexOf("\"embeds\":[{") + "\"embeds\":[{".length();
+        byte[] edited = (json.substring(0, lastEmbeds) + "\"x\":1e400," + json.substring(lastEmbeds))
+                .replaceAll("\"deadline\":\"[^\"]*\"", "\"deadline\":\"" + NOW.plusSeconds(20) + "\"")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        AlertEvent event = EnvelopeCodec.decode(edited);
+        discord.then(new Ok("501")).then(new Ok("502"));
+        assertThatThrownBy(() -> dispatch(event)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("non-finite");
+        assertThat(discord.calls).isEmpty();
     }
 
     @Test

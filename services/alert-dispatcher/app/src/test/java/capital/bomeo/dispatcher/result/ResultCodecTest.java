@@ -93,6 +93,18 @@ class ResultCodecTest {
     }
 
     @Test
+    void aRejectionAfterALandedMirrorCarriesItsPost() {
+        AlertEvent event = single();
+        byte[] actual = ResultCodec.encode(event, new Rejected(landed(event, 1), "discord_400",
+                DeliveryResult.REASON_DISCORD_4XX), event.handedOffAt().plusSeconds(3));
+        JsonNode doc = EnvelopeCodec.MAPPER.readTree(actual);
+        assertEquals("rejected", doc.get("kind").stringValue());
+        assertEquals("mirror", doc.get("posts").get(0).get("role").stringValue());
+        assertEquals("discord_400", doc.get("error").stringValue());
+        assertEquals(List.of(), EnvelopeCodec.errors(EnvelopeCodec.DELIVERY_RESULT, doc));
+    }
+
+    @Test
     void kindsAndPostsComeFromTheSealedType() {
         AlertEvent event = single();
         assertEquals("partial", result("partial", event).kind());

@@ -29,7 +29,7 @@ public sealed interface DeliveryResult {
         };
     }
 
-    /// The messages that landed; empty unless delivered or partial.
+    /// The messages that landed; empty when nothing did.
     default List<PostedMessage> posts() {
         return List.of();
     }
@@ -63,7 +63,17 @@ public sealed interface DeliveryResult {
     record Expired() implements DeliveryResult {
     }
 
-    /// v276: retrying cannot help. Both parts are nullable.
-    record Rejected(String error, String reason) implements DeliveryResult {
+    /// v276: retrying cannot help, though posts may have landed first. `error` and `reason` are nullable.
+    record Rejected(List<PostedMessage> posts, String error, String reason) implements DeliveryResult {
+
+        /// Takes an unmodifiable copy of the posts.
+        public Rejected {
+            posts = List.copyOf(posts);
+        }
+
+        /// A rejection before anything landed.
+        public Rejected(String error, String reason) {
+            this(List.of(), error, reason);
+        }
     }
 }

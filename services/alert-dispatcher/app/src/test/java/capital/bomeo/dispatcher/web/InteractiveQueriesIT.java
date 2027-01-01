@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import capital.bomeo.dispatcher.ops.KafkaHealthIndicator;
 import capital.bomeo.dispatcher.support.KafkaWireMockBase;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +19,8 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.health.contributor.Status;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.config.StreamsBuilderFactoryBean;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,6 +41,12 @@ class InteractiveQueriesIT extends KafkaWireMockBase {
 
     @Autowired
     StreamsBuilderFactoryBean streams;
+
+    @Autowired
+    KafkaListenerEndpointRegistry registry;
+
+    @Autowired
+    KafkaHealthIndicator kafkaHealth;
 
     MockMvc mvc;
 
@@ -94,6 +103,19 @@ class InteractiveQueriesIT extends KafkaWireMockBase {
 
     static JsonNode body(MockHttpServletResponse response) throws Exception {
         return JSON.readTree(response.getContentAsString());
+    }
+
+    @Test
+    void healthFollowsTheAlertListenerContainer() {
+        var listener = registry.getListenerContainer("alert-dispatcher");
+        assertEquals(Status.UP, kafkaHealth.health().getStatus());
+        try {
+            listener.stop();
+            assertEquals("listener_stopped", kafkaHealth.health().getDetails().get("reason"));
+        } finally {
+            listener.start();
+        }
+        assertEquals(Status.UP, kafkaHealth.health().getStatus());
     }
 
     @Test
