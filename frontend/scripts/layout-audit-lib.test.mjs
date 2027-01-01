@@ -11,7 +11,7 @@ import {
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings, markRoutedPage, routedPageGone, staleRouteFindings,
   AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
-  removeTempProfile,
+  removeTempProfile, dropServiceWorkers,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, TOASTS_OFF_CSS,
   BAR_TITLE_SELECTOR, STATUS_POPOVER_MIN_WIDTH, STATUS_SELECTORS, TITLE_CHECK_WIDTHS, TITLE_MIN_PX, statusPanelSelector, statusVerdict, titleVerdict,
   ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
@@ -1249,5 +1249,19 @@ describe('removeTempProfile (v275)', () => {
 
   test('any other failure still throws', () => {
     assert.throws(() => removeTempProfile('tmp-dir', locked('EINVAL'), () => {}), /EINVAL/);
+  });
+});
+
+describe('dropServiceWorkers (v277 follow-up)', () => {
+  test('removes the stored workers only: the session cookie stays', () => {
+    const calls = [];
+    dropServiceWorkers('profile-dir', (...args) => calls.push(args));
+    assert.deepEqual(calls, [[join('profile-dir', 'Default', 'Service Worker'),
+      { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }]]);
+  });
+
+  test('a worker that cannot be removed ends the run: it would answer instead of the fixtures', () => {
+    const locked = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); };
+    assert.throws(() => dropServiceWorkers('profile-dir', locked), /EBUSY/);
   });
 });

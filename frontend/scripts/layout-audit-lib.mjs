@@ -5,6 +5,7 @@
  * `node --test frontend/scripts/layout-audit-lib.test.mjs` covers all of it.
  * Spec: docs/superpowers/specs/2026-10-19-v179-mobile-layout-consistency-design.md §3.5, §6a.6.
  */
+import { join } from 'node:path';
 
 /** v275: what opens the Credit page's edit form -- Edit on a filled profile,
  *  Add your details on an empty one. */
@@ -839,4 +840,12 @@ export function removeTempProfile(dir, remove, warn = console.error) {
     if (!STILL_LOCKED.includes(error.code)) throw error;
     warn(`  temp profile left behind (${error.code}): ${dir}`);
   }
+}
+
+/** Delete the service workers a profile stored, before its browser starts. `serviceWorkers: 'block'`
+ *  only stops new registrations: one left by a `browse.mjs` visit (same profile) still answers the
+ *  app's requests, so `page.route` never sees them and the fixtures never apply. Cookies stay.
+ *  `remove` is fs.rmSync; a failure ends the run. */
+export function dropServiceWorkers(profile, remove) {
+  remove(join(profile, 'Default', 'Service Worker'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

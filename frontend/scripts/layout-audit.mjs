@@ -92,7 +92,7 @@ import {
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionCasesAt, motionMidFindings, markRoutedPage, routedPageGone, staleRouteFindings,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
-  auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
+  auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, viewerCredentials, removeTempProfile, dropServiceWorkers, visitedKeys,
 } from './layout-audit-lib.mjs';
 import { pageReady } from './browse-lib.mjs';
 
@@ -1003,6 +1003,7 @@ async function resolveIds(page, base) {
 
 async function withContext(width, opts, fn) {
   const profile = PROFILES[opts.session]();
+  dropServiceWorkers(profile, rmSync);
   const context = await chromium.launchPersistentContext(profile, {
     headless: true, viewport: { width, height: 900 }, deviceScaleFactor: 1,
     serviceWorkers: 'block', // the app's ngsw would serve the profile's cached build, not the one under test
