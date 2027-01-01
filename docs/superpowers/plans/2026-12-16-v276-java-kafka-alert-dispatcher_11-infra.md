@@ -26,9 +26,9 @@ Every task verifies with `python scripts/dev/testrun.py file <test>`. No task ru
 
 ### Task V276-39: Compose: `kafka`, `kafka-init`, `alert-dispatcher`, profile, `oom_score_adj`
 
-> Changed 2027-01-01 (partner): `db`'s `oom_score_adj: -500` and its test are out of this task. They are rollout step 1a in `DEPLOY_HETZNER.md`.
-
 **Model:** sonnet — compose services with every value pinned by the spec and the tests below.
+
+> Changed 2027-01-01 (partner): `db`'s `oom_score_adj: -500` and its test are out of this task. They are rollout step 1a in `DEPLOY_HETZNER.md`.
 
 First half of ledger row V276-39 (split at the 20 KB cap): the compose services. V276-39b adds `kafka_init_topics.sh`, which `kafka-init` mounts, and the live check of the broker image.
 
