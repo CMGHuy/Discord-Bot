@@ -109,7 +109,7 @@ same time in one worktree.
 | A5 | V282-5b, V282-10 | 5b uses V282-5; 10 is a new module | 5b yes, 10 no |
 | A6 | V282-8, V282-11 | 8 edits `scan_run.py` and `short_run.py` after 5b; 11 uses V282-10 | no |
 | A7 | V282-9, V282-12 | 9 uses 5b and 8; 12 uses 10 | 9 yes, 12 no |
-| A8 | V282-13 → V282-14 | 13 edits `scan_run.py` and `short_run.py` after 8; 14 reads 13's row | no |
+| A8 | V282-13 → V282-14 | 13 edits `scan_run.py` and `short_run.py` after 8; 14 reads 13's row |13 yes (`test_crawl_delta_path.py`), 14 no |
 | A9 | V282-15 → V282-16 → V282-17 → V282-18 | docs, "before" column, release A, its reading | no |
 | B1 | V282-19 → V282-20 → V282-21 → V282-22 → V282-23 | each uses the one before | no |
 | B2 | V282-24 → V282-25 | release B, its reading | no |
@@ -188,6 +188,11 @@ From the part writers (accepted by the controller):
   `level_stats` method; no assertion changes. With the digest installed `settled_trades` returns only the 13
   `FIELDS`; its one production caller reads nothing else. A 2 s lock wait takes the direct read without dropping
   the digest, because another thread owns that refresh.
+- **Part 4:** no existing test in `test_crawl_delta_path.py` changes; V282-13 only adds cases, and that file needs the
+  database. A watchlist ticker that can never be fetched stays in `warming` for good: V282-17, V282-18 and V282-27
+  check which tickers `warming` lists before using `warming_over_p50_s`, and name such a ticker to the partner.
+  V282-22 calls `_fetch_phase` after the admission. The part file is one line under the 1500-line cap: any
+  addition splits it.
 
 Order with other plans:
 
