@@ -53,6 +53,17 @@ def test_a_failing_dispatcher_step_stops_the_rollback_and_is_logged(src, call):
     assert "STOP:" in block and "exit 1" in block and '>> "$LOG"' in block
 
 
+def test_a_failure_after_the_writers_stopped_names_the_skip(src):
+    start = src.index("\non_exit() {")
+    body = src[start:src.index("\n}\n", start)]
+    assert 'rm -rf "$WORK"' in body and "DISPATCHER_DRAIN=skip" in body
+    assert "trap on_exit EXIT" in src
+    order = ["if ! dispatcher_drain", "\nSTOPPED=1", "docker compose stop bot admin refresher"]
+    positions = [src.index(marker) for marker in order]
+    assert positions == sorted(positions)
+    assert "DISPATCHER_DRAIN=skip" in src[:src.index("set -euo pipefail")]
+
+
 def test_the_broker_volume_survives_the_rollback(src):
     code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
     assert "kafkadata" not in code   # named only in comments: nothing removes it

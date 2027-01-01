@@ -261,6 +261,12 @@ def test_the_script_parses(bash):
     assert subprocess.run([bash, "-n", SCRIPT.as_posix()], capture_output=True).returncode == 0
 
 
+def test_an_incomplete_restore_and_the_header_name_the_skip(src):
+    assert "DISPATCHER_DRAIN=skip" in src[:src.index("set -Eeuo pipefail")]
+    r = body(src, "restore_previous")
+    assert "DISPATCHER_DRAIN=skip" in r[r.index("RESTORE INCOMPLETE"):]
+
+
 # drain rc, stop rc -> exit code; the script's own function under its own traps
 DRAIN_CASES = [(0, 0, 0), (3, 0, 2), (1, 0, 2), (7, 0, 2), (0, 1, 2)]
 

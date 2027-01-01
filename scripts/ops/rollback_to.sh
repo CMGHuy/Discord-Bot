@@ -10,6 +10,8 @@
 # the dispatcher stack, which stays stopped with kafkadata kept.
 # Exit: 2 unrestorable target, 3 hand-offs not drained (nothing restored, .env
 # now on python), other non-zero: a step failed.
+# A run that failed after the writers stopped leaves the bot down, so it cannot drain
+# again: the drain had passed, re-run with DISPATCHER_DRAIN=skip.
 # Runs ON the VM as root. Spec: 2026-09-30-v116 section rollback_to.sh.
 set -euo pipefail
 cd /opt/swing-bot
@@ -23,7 +25,15 @@ DRY_RUN=0
 LOG=logs/rollback.log
 mkdir -p backups
 WORK="$(mktemp -d /opt/swing-bot/backups/rollback.XXXXXX)"   # same filesystem: mv is atomic
-trap 'rm -rf "$WORK"' EXIT
+STOPPED=0
+on_exit() {
+  local rc=$?
+  rm -rf "$WORK"
+  if [ "$rc" != 0 ] && [ "$STOPPED" = 1 ]; then
+    echo "The drain had already passed and the bot is stopped: re-run with DISPATCHER_DRAIN=skip." >&2
+  fi
+}
+trap on_exit EXIT
 
 RESTIC_PASSWORD="$(python3 scripts/ops/env_set.py --get RESTIC_PASSWORD)"
 export RESTIC_PASSWORD
@@ -79,6 +89,7 @@ dispatcher_stop || {
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) rollback to $TARGET stopped: dispatcher stack did not stop" >> "$LOG"
   exit 1
 }
+STOPPED=1
 docker compose stop bot admin refresher
 
 # 5. market_data, swapped in atomically.

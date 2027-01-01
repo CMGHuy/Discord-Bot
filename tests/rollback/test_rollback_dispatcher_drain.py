@@ -175,6 +175,8 @@ FAKES = r'''
 docker() {
   echo "docker $*" >> "$LOG"
   case "$*" in
+    "ps -a"*) [ -z "${FAKE_PS_RC:-}" ] || return "$FAKE_PS_RC"
+      printf '%s\n' swing-bot ${FAKE_CONTAINERS:-} ;;
     "compose ps -q --status running bot") echo "${FAKE_BOT_ID:-}" ;;
     "compose kill"*) return "${FAKE_HUP_RC:-0}" ;;
     *"config --services"*) [ -z "${FAKE_CONFIG_RC:-}" ] || return "$FAKE_CONFIG_RC"
@@ -272,6 +274,36 @@ def test_an_unreadable_compose_config_is_not_an_absent_dispatcher(shell):
 def test_stop_only_where_compose_defines_the_dispatcher(shell, defined, stopped):
     _, calls, _ = shell("dispatcher_stop", FAKE_HAS_DISPATCHER=defined)
     assert ("docker compose --profile dispatcher stop alert-dispatcher kafka" in calls) is stopped
+
+
+NEVER_ENABLED = ["", "python", "shadow"]   # shadow hands nothing off: the bot still posts
+
+
+@pytest.mark.parametrize("delivery", NEVER_ENABLED)
+def test_a_never_enabled_dispatcher_needs_no_bot_and_no_wait(shell, delivery):
+    rc, calls, err = shell("dispatcher_drain drain.py", FAKE_ENV_ALERT_DELIVERY=delivery,
+                           FAKE_CONTAINERS="swing-alert-dispatcher-old")
+    assert rc == "rc=0" and "never enabled" in err
+    assert [c for c in calls if c.startswith("docker")] == ["docker ps -a --format {{.Names}}"]
+    assert ("python3 scripts/ops/env_set.py ALERT_DELIVERY python" in calls) is bool(delivery)
+
+
+def test_a_dispatcher_container_means_drain_even_in_python_mode(shell):
+    """A first attempt pins python; the second must still see that Java ran."""
+    rc, _, err = shell("dispatcher_drain drain.py", FAKE_ENV_ALERT_DELIVERY="python",
+                       FAKE_CONTAINERS="swing-alert-dispatcher")
+    assert rc == "rc=3" and "the bot is not running" in err
+
+
+@pytest.mark.parametrize("delivery", ["java", "JAVA"])
+def test_java_delivery_drains_without_a_container(shell, delivery):
+    assert shell("dispatcher_drain drain.py", FAKE_ENV_ALERT_DELIVERY=delivery)[0] == "rc=3"
+
+
+def test_a_failed_container_listing_does_not_skip_the_drain(shell):
+    rc, _, err = shell("dispatcher_drain drain.py", FAKE_PS_RC="1",
+                       FAKE_ENV_ALERT_DELIVERY="python")
+    assert rc == "rc=3" and "never enabled" not in err
 
 
 def test_the_broker_volume_is_never_removed():

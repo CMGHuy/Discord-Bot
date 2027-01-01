@@ -206,6 +206,24 @@ Three ways back, for different damage:
 
 Use `/rollback` when a release misbehaves and the data is sound; use the other two when the data itself is damaged.
 
+### Alert dispatcher drain (v276)
+
+`rollback_to.sh` and `rollback_code.sh` first set `ALERT_DELIVERY=python` and wait until no
+undelivered row is handed off, then stop the dispatcher stack (`kafkadata` is kept). The wait
+is skipped when the dispatcher was never enabled (no `swing-alert-dispatcher` container and
+`ALERT_DELIVERY` not `java`). `DISPATCHER_DRAIN=skip` skips it after the partner has read what
+`manual_close_notify` still holds, or on a re-run when the drain had already passed and the
+bot is now down. Known limits: a hand-off whose write was refused as stale or failed leaves no
+trace; a `java` tick that takes over 35 s before publishing can land after the drain; and a
+removed dispatcher container (`docker compose down`) after `ALERT_DELIVERY` left `java` reads
+as never enabled.
+
+What the queue still holds, read-only (an older image may post a listed row a second time):
+
+```bash
+bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT event_id, doc->>'kind' AS kind, doc->'payload'->>'handed_off_at' AS handed_off_at, doc->'payload'->>'direct_once' AS direct_once, doc->'payload'->>'held_until' AS held_until FROM manual_close_notify WHERE delivered_at IS NULL AND (doc->'payload'->>'handed_off_at' IS NOT NULL OR doc->'payload'->>'direct_once' = 'true')\""
+```
+
 ### Drill 2026-11-12 (v220 V220-18)
 
 Scratch project `rbdrill` on the VM: checkout `/opt/swing-bot-rbdrill` at `main` d388bf5c9abe

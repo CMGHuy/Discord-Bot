@@ -8,6 +8,9 @@
 # An image older than v276 knows neither handed_off_at nor the nonces, so no row may still
 # be handed off when it starts. kafkadata is kept, never removed. DISPATCHER_DRAIN=skip skips
 # the wait: a dead bot cannot drain, and the partner then reads notify_queue themselves.
+# A dispatcher never enabled (no swing-alert-dispatcher container and ALERT_DELIVERY not java)
+# handed nothing off, so there is no wait and no bot is needed. shadow counts as that: the
+# bot still posts and only publishes a copy.
 set -euo pipefail
 
 DISPATCHER_DRAIN_TIMEOUT_S="${DISPATCHER_DRAIN_TIMEOUT_S:-60}"
@@ -25,9 +28,23 @@ dispatcher_pin_python() {
   _dispatcher_set_if_present PLAN_EVENTS_PUBLISH off
 }
 
+_dispatcher_never_enabled() {   # a check that fails is never "never enabled"
+  local delivery containers
+  delivery="$(python3 scripts/ops/env_set.py --get ALERT_DELIVERY)" || return 1
+  [ "${delivery,,}" != java ] || return 1
+  containers="$(docker ps -a --format '{{.Names}}')" || return 1
+  ! printf '%s\n' "$containers" | grep -x swing-alert-dispatcher >/dev/null
+}
+
 dispatcher_drain() {
-  local rc=0
+  local rc=0 never=0
+  # Read before the pin below overwrites ALERT_DELIVERY.
+  if [ "${DISPATCHER_DRAIN:-}" != skip ] && _dispatcher_never_enabled; then never=1; fi
   dispatcher_pin_python || return   # callers use ||, which turns set -e off in here
+  if [ "$never" = 1 ]; then
+    echo "dispatcher_drain: the dispatcher was never enabled; nothing to drain" >&2
+    return 0
+  fi
   if [ "${DISPATCHER_DRAIN:-}" = skip ]; then
     echo "dispatcher_drain: wait skipped (DISPATCHER_DRAIN=skip)" >&2
     return 0

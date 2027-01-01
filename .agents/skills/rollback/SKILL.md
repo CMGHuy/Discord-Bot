@@ -10,11 +10,10 @@ description: "Code-only rollback -- put the VM's checkout and bot image back to 
 
 `docs/deploy/DB_RESTORE.md` and the header of `scripts/ops/rollback_code.sh`.
 This skill is the checklist. It keeps every trade, plan, journal row and
-balance point: Postgres contents, the db container, `.env` values and the
-market data cache are never touched, and no schema migration runs. If the
-partner wants the data back too, this is the wrong path: stop and name
-`scripts/ops/restore_stable.sh` (a stable point) or `scripts/ops/rollback_to.sh`
-(a point in time).
+balance point: Postgres contents, the db container, `.env` values (bar the drain's
+two) and the market data cache are never touched, and no schema migration runs. If
+the partner wants the data back too, stop and name `scripts/ops/restore_stable.sh`
+(a stable point) or `scripts/ops/rollback_to.sh` (a point in time).
 
 ## Step 2 — Always run main's script
 
@@ -60,6 +59,10 @@ flags. It takes a pgBackRest diff backup, writes the hold, switches checkout
 and image (no Alembic), smoke-checks for up to three minutes, and on failure
 restores the previous code and image by itself (exit 1: report and stop).
 `/rollback <other target>` while held replaces the hold (Steps 3 to 5).
+Exit 2 "alert hand-offs did not drain" (v276): stop, show the rows and risks (`DB_RESTORE.md`
+§ Alert dispatcher drain) and ask. Only on the partner's explicit yes, having seen them,
+make the final command `DISPATCHER_DRAIN=skip bash backups/rollback_code.sh <args>` (also
+when a passed drain left the bot down): their decision, never your workaround.
 
 ## Release (`/rollback --release`)
 
@@ -72,7 +75,6 @@ relay `deploy/deploy.sh`'s own message.
 
 ## The gate
 
-Rolled back: `python scripts/dev/hold_status.py --refresh` then `--line`
-shows the hold and the VM's `docker compose ps` shows admin healthy.
-Released: no `HOLD` line. Nothing changed on the VM is missing from
-`git log` (`mirror-prod`).
+Rolled back: `python scripts/dev/hold_status.py --refresh` then `--line` shows the
+hold and the VM's `docker compose ps` shows admin healthy. Released: no `HOLD`
+line. Nothing changed on the VM is missing from `git log` (`mirror-prod`).

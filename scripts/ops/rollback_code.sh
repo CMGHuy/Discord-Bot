@@ -16,6 +16,8 @@
 # Exit: 0 pass, 1 failed (previous code and image restored), 2 refused
 # (nothing changed), 3 no-op (target already running).
 # A drain refusal (2) has already set ALERT_DELIVERY=python and stopped nothing.
+# If a run that passed the drain then failed and left the bot down, the next one cannot
+# drain: re-run with DISPATCHER_DRAIN=skip.
 # Runs ON the VM as root. Its first act copies itself into $WORK and re-execs,
 # and the planner modules are written into $WORK from $ROLLBACK_TOOLS_REF, so
 # checking out an older tree (which may lack all of them) rewrites nothing
@@ -239,7 +241,7 @@ restore_previous() {
   docker compose stop refresher >/dev/null 2>&1
   if [ -n "$FROM_REF" ]; then git_d checkout -q "$FROM_REF"; else git_d checkout -q --detach "$FROM_SHA"; fi
   switch_image "$FROM_IMAGE" "$FROM_REFRESHER" \
-    || log "RESTORE INCOMPLETE: start the services by hand (docker compose up -d --no-deps --no-build --wait <services>)"
+    || log "RESTORE INCOMPLETE: start the services by hand (docker compose up -d --no-deps --no-build --wait <services>). The drain had passed: if the bot stays down, re-run with DISPATCHER_DRAIN=skip"
   if [ -f "$WORK/prior_hold.json" ]; then cp "$WORK/prior_hold.json" "$HOLD"; else rm -f "$HOLD"; fi
   log "restored git $FROM_SHA, image $FROM_IMAGE; nothing written to deploys.jsonl"
 }
