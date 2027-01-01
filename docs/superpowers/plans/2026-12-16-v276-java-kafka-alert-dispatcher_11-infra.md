@@ -26,6 +26,8 @@ Every task verifies with `python scripts/dev/testrun.py file <test>`. No task ru
 
 ### Task V276-39: Compose: `kafka`, `kafka-init`, `alert-dispatcher`, profile, `oom_score_adj`
 
+> Changed 2027-01-01 (partner): `db`'s `oom_score_adj: -500` and its test are out of this task. They are rollout step 1a in `DEPLOY_HETZNER.md`.
+
 **Model:** sonnet — compose services with every value pinned by the spec and the tests below.
 
 First half of ledger row V276-39 (split at the 20 KB cap): the compose services. V276-39b adds `kafka_init_topics.sh`, which `kafka-init` mounts, and the live check of the broker image.
@@ -508,6 +510,7 @@ git commit -m "feat(v276): kafka-init topic script for the six dispatcher topics
 **Model:** sonnet — workflow YAML with every job, step and condition pinned by the tests below; it follows the `db-image` job's shape.
 
 **Files:**
+- Changed 2027-01-01 (partner): the bot's `deploy` job waits for `alert-dispatcher` but no longer requires its success, and passes the image only when it succeeded.
 - Modify: `.github/workflows/deploy.yml` (job `alert-dispatcher` after `db-image`; a `dispatcher` step in `compose-lint`; the `deploy` job's `needs`, `if`, `envs` and `env`)
 - Create: `.github/workflows/alert-dispatcher-monthly.yml`
 - Modify: `.github/workflows/registry-retention.yml` (third package name)

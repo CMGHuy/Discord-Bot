@@ -1310,6 +1310,11 @@ and `alert-dispatcher`. The release deploys with the profile **off**, so
 `deploy.sh` pulls `ALERT_DISPATCHER_IMAGE` but starts nothing new until step 1.
 `deploy.sh` exits 1 if the profile names `dispatcher` without the secret or the
 image, and also when the dispatcher fails to start, after it has pinned the app.
+CI's bot deploy waits for the `alert-dispatcher` job but does not require it. When
+that job fails or is skipped, `ALERT_DISPATCHER_IMAGE` arrives empty and
+`deploy.sh` keeps the pin in `.env`: with the profile on, the previous dispatcher
+image keeps running beside the new bot (fix the job and deploy again); with no pin
+yet, a profile-on deploy exits 1 before anything is stopped.
 
 | Setting | Values | Default | Production value | Set |
 |---|---|---|---|---|
@@ -1342,6 +1347,19 @@ generated locally and passed on the command line.
 3. Swap file, through `mirror-prod`:
    `bash scripts/ops/ssh-hetzner.sh "fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swappiness.conf && sysctl -p /etc/sysctl.d/99-swappiness.conf"`.
    Check with `swapon --show` and `cat /proc/sys/vm/swappiness` (`10`). Record the date here.
+
+**Step 1a — Postgres is the last thing the kernel kills** (before the dispatcher
+is turned on; partner, 2027-01-01). Add `oom_score_adj: -500` to the `db` service
+in `docker-compose.yml`, with a test in `tests/db/test_compose.py`, commit, and
+push to `main` outside 14:00-21:00 UTC on a trading day. Know before pushing:
+- The deploy **recreates `swing-db`** once: every store is unavailable while
+  Postgres restarts, and the bot may still be running at that moment.
+- From then on `/rollback` **refuses every release whose `db` block lacks the
+  line**, all pre-v276 releases included
+  (`scripts/ops/rollback_checks.py` check 5).
+
+After the deploy, `docker inspect --format '{{.HostConfig.OomScoreAdj}}' swing-db`
+must print `-500`.
 
 **Step 1 — services on, `python` delivery, events published:**
 `python3 scripts/ops/env_set.py ALERT_SIGNING_SECRET "$(python3 -c 'import secrets; print(secrets.token_hex(32))')"`

@@ -534,7 +534,9 @@ Replication factor 1 is accepted: the durable copy of every event is
 `notify_queue`; a lost broker volume loses no alert.
 
 `db` gets `oom_score_adj: -500`, so under memory pressure the kernel kills the
-new services before Postgres.
+new services before Postgres. It does not ship with the merge: it is a rollout
+step taken when the dispatcher is turned on (`DEPLOY_HETZNER.md`, step 1a),
+because it recreates `swing-db` and makes `/rollback` refuse pre-v276 releases.
 
 ### Capacity gate
 
@@ -557,7 +559,7 @@ than resize (billed; not proposed):
 3. **A 2 GB swap file** on the VM (`/swapfile`, `vm.swappiness=10`, in
    `/etc/fstab`), applied through `mirror-prod` with the steps recorded in
    `docs/deploy/DEPLOY_HETZNER.md`. Free, and it turns a spike into slowness
-   instead of an OOM kill. `db` keeps `oom_score_adj: -500`.
+   instead of an OOM kill. `db` gets `oom_score_adj: -500` (step 1a).
 4. **CPU is judged by impact, not idle headroom.** The new services are
    idle-cheap (a broker at this volume and a parked JVM use a few percent of a
    core); the existing scan is what could suffer. So the CPU gate is the
@@ -679,7 +681,8 @@ compose blocks deleted in a commit.
 - **CI:** one new job, `alert-dispatcher`, runs `mvn -B verify` (tests + PMD)
   and builds and pushes the image to GHCR next to the bot image;
   `deploy/deploy.sh` pulls it by digest like the others; a monthly scheduled
-  run rebuilds it.
+  run rebuilds it. The bot's `deploy` job runs after that job but does
+  not require it: a failed or skipped one leaves the dispatcher pin as it was.
 
 ## Rollout
 

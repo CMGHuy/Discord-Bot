@@ -43,7 +43,7 @@ EOF
 - Consumes: V276-40's CI job `alert-dispatcher` (image tag `ad-<12 hex>`) and V276-41's `deploy.sh`, which with the profile off pulls the dispatcher image best-effort, pins `ALERT_DISPATCHER_IMAGE` in `.env` and starts nothing new.
 - Produces: the released bot on production with `ALERT_DELIVERY=python`, no `kafka` or `alert-dispatcher` container, and the dispatcher image already on the VM. V276-48 starts from this state.
 
-**Timing:** push outside 14:00–21:00 UTC on a trading day. V276-39 changes the `db` service (`oom_score_adj`), so this deploy recreates the database container once.
+**Timing:** push outside 14:00–21:00 UTC on a trading day. The release leaves the `db` service as it was: `oom_score_adj: -500` moved to rollout step 1a (`DEPLOY_HETZNER.md`).
 
 - [ ] **Step 1: Confirm every code task is merged**
 
@@ -126,7 +126,7 @@ git rev-parse HEAD
 | `deployed` line | its `git_sha` equals the local `git rev-parse HEAD` |
 | services | `bot`, `admin`, `refresher`, `db` healthy, `cloudflared` up; **no** `kafka`, `kafka-init` or `alert-dispatcher` |
 | profiles | no `dispatcher` |
-| `db oom_score_adj` | `-500` |
+| `db oom_score_adj` | `0` (step 1a sets `-500`) |
 | dispatcher image | a tag `…:ad-<12 hex>`, then `present sha256:…` |
 | last line | `python off` |
 
