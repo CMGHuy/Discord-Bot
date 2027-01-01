@@ -217,6 +217,11 @@ Found while the parts were written (binding for later parts):
 - **`v283-before`** keeps the old `?tab=` routes in `ui_screenshot_plan.json`; release checks compare each new screen with the old tab it replaces.
 - **Scatter:** named dots are coloured by the sign of their average (colour means gain or loss everywhere); the tooltip says which side of the band they are on. `detail` may hold several lines.
 - **Chance count** is printed with one decimal, never rounded to a whole ticker.
+- **V283-28** deletes `ST/analytics-breakdowns.ts` (the ledger says modify): only the three removed bar lists used it. V283-36 then removes `ApiClient.analyticsByDimensions` and the `AnalyticsByDimensions` model if nothing else calls them.
+- **Keep the `strategies` request on both Edge views:** the filter bar's strategy list reads it. V283-36 and V283-37 may drop `cumulative` only.
+- **V283-29** adds opt-in inputs (`wash`, `focusable`, default off) to `ui/line-chart.ts` and `ui/small-multiples.ts`; V283-43 reuses them with `rollingSubline` and `latestLine` from `tabs/rolling-text.ts`.
+- **Full breakdown** (V283-27): the measure switch picks the first figure column after Trades; "Followed vs paper" keeps its fixed v152 order.
+- **Tooltip text in tests:** value and label are adjacent spans with no space; join the text nodes (the `tip()` / `clean` helpers of V283-19 and V283-25), never match `textContent` directly.
 
 ## Shared contracts
 
