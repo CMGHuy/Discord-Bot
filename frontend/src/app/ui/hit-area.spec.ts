@@ -108,9 +108,9 @@ describe('v179: controls that keep their look and take .sb-hit', () => {
     ['src/app/ui/heat-grid.ts', /<td class="sb-hit" \[class\.withheld\]="cell\?\.value==null"/],
     ['src/app/workspaces/versions/versions.ts', /class="timeline-block sb-hit"/],
     // SVG shapes draw no ::after: the waterfall's transparent row rect and the dot plot's r=22 circle are the hit area.
-    // The waterfall's is its row band: 48 units below 1024px, so it still draws 44px in a host under
-    // the chart's 240 floor; the compact 22 from 1024px.
-    ['src/app/ui/waterfall.ts', /const HIT = 48,[\s\S]*<rect class="hit"[^>]*\[attr\.height\]="rowH\(\)" tabindex="0"[\s\S]*isNarrow\(\) \? HIT : ROW/],
+    // The waterfall's is its row band: 48 units below 1024px or on a coarse pointer, so it still draws 44px in a
+    // host under the chart's 240 floor; the compact 22 from 1024px with a fine pointer.
+    ['src/app/ui/waterfall.ts', /const HIT = 48,[\s\S]*<rect class="hit"[^>]*\[attr\.height\]="rowH\(\)" tabindex="0"[\s\S]*isNarrow\(\) \|\| !this\.viewport\.finePointer\(\) \? HIT : ROW/],
     ['src/app/ui/dot-plot.ts', /<circle class="hit"[^>]*r="26" tabindex="0"/],
   ];
 

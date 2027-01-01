@@ -98,8 +98,8 @@ describe('Waterfall draws at its own width (v179 layout audit: 11px text stays 1
   });
 });
 
-const at = (viewport: Viewport) => TestBed.configureTestingModule({
-  providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: viewportStub(viewport) }],
+const at = (viewport: Viewport, finePointer = false) => TestBed.configureTestingModule({
+  providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: viewportStub(viewport, { finePointer }) }],
 });
 
 describe('Waterfall touch target under the width floor', () => {
@@ -128,9 +128,13 @@ describe('Waterfall touch target under the width floor', () => {
 });
 
 describe('Waterfall rows keep their own hit band', () => {
-  it.each([['xs', 48], ['sm', 48], ['md', 22], ['lg', 22], ['xl', 22]] as const)(
-    'at %s pitches rows %i units apart, each hit rect exactly its own row band', (viewport, pitch) => {
-      at(viewport);
+  it.each([
+    ['xs', false, 48], ['sm', false, 48], ['sm', true, 48],
+    ['md', false, 48], ['lg', false, 48], ['xl', false, 48],
+    ['md', true, 22], ['lg', true, 22], ['xl', true, 22],
+  ] as const)(
+    'at %s with a fine pointer %s pitches rows %i units apart, each hit rect exactly its own row band', (viewport, finePointer, pitch) => {
+      at(viewport, finePointer);
       const fixture = TestBed.createComponent(Waterfall);
       fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 4 }, { label: 'RSI', value: -6 }, { label: 'Other', value: 1 }]);
       fixture.componentRef.setInput('unit', 'Total R');
