@@ -228,6 +228,7 @@ Found while the parts were written (binding for later parts):
 - **Endpoint-timing count** is 25 after V283-37; V283-39 raises it to 26.
 - **Flow labels:** "All closed at first target" (`tp1_full`) and "Open, not there yet" (still open before the first target), shortened to fit. All bars share one scale, and the flow runs top to bottom in any box under 640px.
 - **The partials `funnel` key** has no client reader after V283-35 and stays on the server, like the other blocks kept on purpose.
+- **Plan writing paused, 2027-01-01:** the partner stopped the part 9 writer. V283-39 and V283-40 are complete on disk; V283-41 to V283-45 are not written. Resume with `mode=part 9` from V283-41, only when the partner says so.
 
 ## Shared contracts
 
