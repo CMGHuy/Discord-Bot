@@ -109,6 +109,8 @@ with it. Those recorded numbers, not the ones above, are the baseline.
 - The helper process starts at scan start, in the spawn context, so its imports run while Alpaca's daily
   window is fetched. **Requests keep today's order:** spot frames last in the crawl, then quote fallbacks and
   spot quotes. The spot ratio is therefore no older than today when analysis uses it.
+- It also serves the base crawl's other Yahoo requests (daily windows and cold batches on the yfinance basis),
+  which each start an interpreter today.
 - It is stopped before analysis begins, so its memory is not held during the heaviest phase.
 - It starts only when the watchlist holds a spot metal or the previous scan needed a Yahoo fallback. Otherwise
   the first fallback starts it.
@@ -137,7 +139,7 @@ with it. Those recorded numbers, not the ones above, are the baseline.
 - **At the ceiling the cache stops admitting new keys** instead of evicting, so the tickers that fit keep
   hitting. Stale versions of a held ticker's entries are still replaced. One warning per process names the
   ticker count covered.
-- `STRUCTURE_CACHE_MAX=0` still means no cache.
+- The ceiling also caps `STRUCTURE_CACHE_MAX`. `STRUCTURE_CACHE_MAX=0` still means no cache.
 
 ### 5. New tickers (`rth_guard.py`, `fetch.py`, `swingbot/refresher/`)
 
@@ -145,6 +147,8 @@ with it. Those recorded numbers, not the ones above, are the baseline.
   slice, from 20:00 on the calendar day before to midnight. Public functions keep their signatures and verdicts.
 - **New means no usable daily file:** neither the ticker's own basis nor the yfinance basis has one. The second
   half matters: a ticker Alpaca does not serve only ever gets the yfinance file, and must not stay "new".
+  A yfinance file counts only with its delta sidecar: the bot's `market_data_refresh` writes the same file
+  without one, before the Alpaca file exists.
 - **The refresher does the first load.** It has its own process, CPU share (0.5) and download lock, mounts the
   same files and uses the same write lease. Every 30 s it compares the watchlist with the files and loads
   missing tickers one at a time through `delta_update` at the background budget tier. There is no stored queue:
