@@ -228,7 +228,11 @@ Found while the parts were written (binding for later parts):
 - **Endpoint-timing count** is 25 after V283-37; V283-39 raises it to 26.
 - **Flow labels:** "All closed at first target" (`tp1_full`) and "Open, not there yet" (still open before the first target), shortened to fit. All bars share one scale, and the flow runs top to bottom in any box under 640px.
 - **The partials `funnel` key** has no client reader after V283-35 and stays on the server, like the other blocks kept on purpose.
-- **Plan writing paused, 2027-01-01:** the partner stopped the part 9 writer. V283-39 and V283-40 are complete on disk; V283-41 to V283-45 are not written. Resume with `mode=part 9` from V283-41, only when the partner says so.
+- **Overview labels:** "ExpR" and "Total R" read "Average per trade" and "Total result" there. "Open the calendar" moves beside the Compare link.
+- **All figures:** Wins, Losses and Avg holding are labelled "whole main book, filters ignored", because that is what `relocated` in `performance_body` holds.
+- **V283-42** also exports `OverviewFigure`, `FigureKey` and `AsOfLine` from `overview-lead.ts`; V283-43 uses them.
+- **V283-44** stops `BLOCKED:` if a report, a Discord command or a snapshot reads `calendar`, `rolling_wr` or `rolling_exp_r` of the performance body (none did on 2027-01-01).
+- **Plan complete, 2027-01-01:** 47 tasks, lint PASS. Next: wait for the v278 release 1 merge, then V283-1 in a worktree.
 
 ## Shared contracts
 
