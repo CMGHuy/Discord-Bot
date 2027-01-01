@@ -122,3 +122,22 @@ describe('Waterfall touch target under the width floor', () => {
     }
   });
 });
+
+describe('Waterfall rows keep their own hit band', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+
+  it('starts row i+1\'s hit rect no higher than row i\'s centre plus half a bar', () => {
+    const fixture = TestBed.createComponent(Waterfall);
+    fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 4 }, { label: 'RSI', value: -6 }, { label: 'Other', value: 1 }]);
+    fixture.componentRef.setInput('unit', 'Total R');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const num = (node: Element, name: string) => Number(node.getAttribute(name));
+    const bars = [...el.querySelectorAll('rect.bar')], hits = [...el.querySelectorAll('rect.hit')];
+    for (let i = 0; i + 1 < bars.length; i++) {
+      const half = num(bars[i], 'height') / 2;
+      expect(num(hits[i + 1], 'y')).toBeGreaterThanOrEqual(num(bars[i], 'y') + half + half);
+      expect(num(hits[i], 'y') + num(hits[i], 'height')).toBeLessThanOrEqual(num(hits[i + 1], 'y'));
+    }
+  });
+});
