@@ -59,9 +59,10 @@ What stands in the way today:
 
 ## Start gate
 
-**Implementation and the plan both wait for v278 release 1 to merge** (V278-19 to V278-22 rewrite the same
-files). v283 builds on its page frame, `sb-tab-bar` More menu, filter bar and 12-column grid, and on
-v277's tokens, type and motion. It changes none of them. The plan re-reads those files as merged.
+**Implementation waits for v278 release 1 to merge** (V278-19 to V278-22 rewrite the same files). The plan is
+written before that (partner, 2027-01-01) against v278's planned interfaces: it lists each one it relies on with a
+check command, and its first task re-checks them on merged code before anything is built. v283 builds on its page frame, `sb-tab-bar` More menu, filter bar and 12-column grid, and on
+v277's tokens, type and motion. It changes none of them.
 
 ## 1. Tabs, views and old links
 
@@ -309,7 +310,7 @@ Read-only additions under `/api/v1/analytics/`, taking the existing scope parame
 | Risk | Answer |
 |---|---|
 | A ticker ranking invites chasing past winners | Trade counts, evidence level, the luck band, the caveat and the no-advice line sit beside it |
-| v278 lands differently from its plan | The start gate: this plan is written against merged code |
+| v278 lands differently from its plan | The plan's v278 assumptions table, re-checked by its first task before anything is built |
 | Edge and Execution become long scrolls | Views split them, and each leads with one chart |
 | New computation slows the page or the VM | One trade load per request, prebuilt defaults, no per-trade payloads |
 
