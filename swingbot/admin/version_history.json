@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01 09:51:52 UTC",
+  "generated_at": "2027-01-01 20:08:25 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.66.1",
-    "bot": "2.26.4"
+    "bot": "2.27.0"
   },
   "releases": [
     {
@@ -3555,6 +3555,19 @@
       },
       "changed": [
         "ui"
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "last_seen": "2027-01-01",
+      "commit": "45ed4759",
+      "subject": "release(bot): 2.27.0 -- Java 25 + Kafka alert dispatcher behind ALERT_DELIVERY, off by default (v276)",
+      "versions": {
+        "ui": "1.66.1",
+        "bot": "2.27.0"
+      },
+      "changed": [
+        "bot"
       ]
     }
   ]
