@@ -235,7 +235,7 @@ def test_an_early_alert_logs_its_stage_timing(alert_env, seen, submits, caplog, 
     (line,) = [r.getMessage() for r in caplog.records if r.name == alert_timing.log.name]
     stages = [part.split("=")[0] for part in line.split(": ", 1)[1].split()]
     assert line.startswith("early timing AAPL: ")
-    assert stages == ["requoted", "gated", "planned", "logged", "queued", "total"]
+    assert stages == ["requoted", "gated", "fitted", "planned", "logged", "queued", "total"]
 
 
 # --- _analyse ---------------------------------------------------------------------

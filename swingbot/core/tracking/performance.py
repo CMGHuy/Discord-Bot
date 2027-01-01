@@ -19,6 +19,7 @@ import logging
 import math
 import secrets
 import string
+import time
 from contextlib import nullcontext
 from datetime import datetime, timezone, timedelta
 from threading import Lock
@@ -696,6 +697,12 @@ def _paper_sizing(entry, stop_loss, direction, gap_sizing, label) -> dict | None
         return _stop_only_sizing(entry, stop_loss)
 
 
+def _log_trade_timing(ticker: str, clock: list[float]) -> None:
+    """v273: where `log_trade`'s time went. Telemetry only."""
+    sizing, shadow, write = (after - before for before, after in zip(clock, clock[1:]))
+    log.info("log_trade timing %s: sizing=%.1fs shadow=%.1fs write=%.1fs", ticker, sizing, shadow, write)
+
+
 def _gap_sizing_field(gap_sizing: dict | None) -> dict:
     """{"gap_sizing": stamp} for a stamped short, else {} -- the key stays absent
     on longs and pre-v183 plans so their records are byte-identical."""
@@ -1035,16 +1042,20 @@ class TradeLog:
         # two sizing modes. `shares` is None (and no P&L is ever settled to
         # the account) if sizing can't be computed at all -- e.g. account
         # balance is 0/unset, or (risk_pct mode) stop distance is zero.
+        clock = [time.monotonic()]
         sizing = _paper_sizing(entry, stop_loss, direction, gap_sizing, ticker)
+        clock.append(time.monotonic())
         record["shares"] = sizing["shares"] if sizing else None
         record["position_value"] = sizing["position_value"] if sizing else None
         record["sizing_mode"] = sizing["mode"] if sizing else None
         record["realized_pnl_amount"] = None      # filled in on close by _settle_account_balance
         record["account_balance_after"] = None    # filled in on close by _settle_account_balance
         record["shadow_sizing"] = self._shadow_sizing(strategy)
+        clock.append(time.monotonic())
 
         with _LOCK:
             self._db_upsert(record)
+        _log_trade_timing(ticker, [*clock, time.monotonic()])
         return trade_id
 
     def append_leg_by_plan(self, plan_id: str, leg: dict, *, conn=None) -> None:

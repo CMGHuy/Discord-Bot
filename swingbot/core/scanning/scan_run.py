@@ -1264,6 +1264,7 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
     # here must leave no stored plan without a trade and an alert.
     logged_fields = _logged_plan_fields(plan_v2, item.plan, item.level_map, result.trend)
     trendline_fit = _fit_stored_trendline(item, df, h)
+    alert_timing.stamp(item, "fitted")
 
     if plan_v2 is not None:
         # Task-review fix: attach_plan_v2() builds the plan and the
