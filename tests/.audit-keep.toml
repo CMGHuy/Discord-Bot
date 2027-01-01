@@ -979,7 +979,6 @@
 "frontend/src/app/shell/tape/tape.spec.ts::Tape > shows no proxy hint when no tile is a proxy" = "param: same shape, different behaviour"
 "frontend/src/app/stores/intraday-trend.store.spec.ts::IntradayTrendStore > refetches when a scan event lands (the pass writes flips and holds)" = "param: same shape, different behaviour"
 "frontend/src/app/stores/regime.store.spec.ts::RegimeStore > refetches when a scan event lands (the pass writes the row)" = "param: same shape, different behaviour"
-"frontend/src/app/ui/chart/chart-toolbar.spec.ts::sb-chart-toolbar (v255 §4) > opens Layers rightwards when the button is the first control (fullscreen has no pills)" = "contract: same shape, different behaviour"
 "frontend/src/app/ui/freshness.spec.ts::Freshness (v85 D30) > is hidden below desktop width (phone and tablet)" = "contract: same shape, different behaviour"
 "frontend/src/app/workspaces/guide/pipeline-diagram.spec.ts::GuidePipelineDiagram > draws the hit rect with no fill and no stroke" = "contract: same shape, different behaviour"
 "frontend/src/app/workspaces/plans/plan-detail.spec.ts::PlanDetail on sb-page (v195 Phase 4, §5.2, §1.4) > sets its order figures on the 14px body step, in both densities" = "contract: same shape, different behaviour"
