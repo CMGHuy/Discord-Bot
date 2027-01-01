@@ -51,6 +51,7 @@ jobs:
           NAME="$(echo "$REPO_NAME" | tr '[:upper:]' '[:lower:]')"
           echo "bot=$NAME" >> "$GITHUB_OUTPUT"
           echo "db=$NAME-db" >> "$GITHUB_OUTPUT"
+          echo "dispatcher=$NAME-alert-dispatcher" >> "$GITHUB_OUTPUT"
 
       - name: Delete image versions older than 45 days
         # Pinned past v3.0.0 on purpose: that version's token-format check only
@@ -75,6 +76,7 @@ jobs:
           image-names: |
             ${{ steps.names.outputs.bot }}
             ${{ steps.names.outputs.db }}
+            ${{ steps.names.outputs.dispatcher }}
           cut-off: 45d
           keep-n-most-recent: 10
           # Never the moving tag, and never an untagged version that a
