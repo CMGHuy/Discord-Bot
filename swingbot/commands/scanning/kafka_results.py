@@ -47,6 +47,7 @@ HEARTBEAT_MAX_S = 30.0
 POLL_S = 1.0
 LAG_EVERY_S = 5.0
 APPLY_TIMEOUT_S = 60.0
+PREPARE_TIMEOUT_S = 20   # below APPLY_TIMEOUT_S, so a hung rebuild still leaves time to write
 RETRY_S = 1.0
 RESTART_BACKOFF_S = 30.0
 CONSUMER_CONFIG = {
@@ -97,7 +98,7 @@ async def _rebuild(bot, row, phase) -> Prepared | None:
     is recorded even when its posts can no longer be rebuilt. The row may read as a
     later phase by now (its full part was filled while the simple post was in flight)."""
     try:
-        prepared = await _prepare(bot, row, phase)
+        prepared = await asyncio.wait_for(_prepare(bot, row, phase), PREPARE_TIMEOUT_S)
     except asyncio.CancelledError:
         raise
     except Exception as exc:

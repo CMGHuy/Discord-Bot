@@ -293,6 +293,28 @@ def test_a_failed_rebuild_still_records_the_delivery(rebuilt, monkeypatch, caplo
     assert "posts not rebuilt" in caplog.text
 
 
+def test_a_hanging_rebuild_is_cut_off_and_still_records_the_delivery(rebuilt, monkeypatch, caplog):
+    """bot.fetch_channel can hang: without a bound the apply timeout would cancel the
+    record before its database write, and it would be retried for ever."""
+    async def hang(bot, event, phase):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(results, "_prepare", hang)
+    monkeypatch.setattr(results, "PREPARE_TIMEOUT_S", 0.05)
+    repo = Repo(_row())
+
+    async def run():
+        return await asyncio.wait_for(results.apply_result(None, repo, _result(), now=NOW), 5)
+
+    assert asyncio.run(run()) == "delivered"
+    assert repo.writes()[-1][0] == "record_delivered" and rebuilt.hooks == []
+    assert "posts not rebuilt" in caplog.text
+
+
+def test_the_rebuild_bound_leaves_room_for_the_write():
+    assert results.PREPARE_TIMEOUT_S == 20 < results.APPLY_TIMEOUT_S
+
+
 def test_a_rebuilt_role_that_did_not_land_runs_no_hook(rebuilt):
     result = _result(posts=[_posted("full", "502", ACK2, "222")])
     assert _apply(Repo(_row()), result) == "delivered"
