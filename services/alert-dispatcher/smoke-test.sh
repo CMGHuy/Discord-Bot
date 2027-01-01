@@ -17,7 +17,10 @@ readonly RSS_LIMIT_KB=$((280 * 1024))
 readonly KAFKA_IMAGE=apache/kafka:4.1.1
 readonly FLAGS=(-XX:+UseSerialGC -XX:MaxHeapSize=75497472 -XX:MaxMetaspaceSize=100663296
   -XX:ThreadStackSize=512 -XX:ReservedCodeCacheSize=33554432 -XX:+UseCompactObjectHeaders
-  -XX:CICompilerCount=2 -XX:TrimNativeHeapInterval=5000)
+  -XX:CICompilerCount=2 -XX:TrimNativeHeapInterval=5000 -XX:+ExitOnOutOfMemoryError)
+# On the command line only: jcmd VM.flags does not show these.
+readonly ARGS=(-XX:AOTCache=/app/app.aot -Djdk.nio.maxCachedBufferSize=65536
+  '-XX:CompileCommand=MemLimit,*.*,8M~stop' -XX:FlightRecorderOptions:memorysize=2m)
 run_id="ad-smoke-$$"
 net="$run_id-net" broker="$run_id-kafka" app="$run_id-app"
 fails=0
@@ -108,7 +111,10 @@ check_flags() {
     grep -qF -- "$flag" <<<"$flags" || fail "flag $flag missing from jcmd VM.flags"
   done
   cmdline="$(docker exec "$app" jcmd 1 VM.command_line)"
-  grep -qF -- '-XX:AOTCache=/app/app.aot' <<<"$cmdline" || fail "-XX:AOTCache missing from the command line"
+  for arg in "${ARGS[@]}"; do
+    grep -qF -- "$arg" <<<"$cmdline" || fail "$arg missing from the command line"
+  done
+  docker exec "$app" grep -qz '^MALLOC_ARENA_MAX=2$' /proc/1/environ || fail "MALLOC_ARENA_MAX=2 not set for the JVM"
 }
 
 check_jfr() {

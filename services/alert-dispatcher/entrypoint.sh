@@ -11,6 +11,8 @@ readonly TIMED='capital.bomeo.dispatcher.discord.DiscordClient::send;capital.bom
 # Shared by train and run: the AOT cache is used only when these match the training run.
 readonly HEAP_FLAGS=(-XX:+UseSerialGC -Xmx72m -XX:MaxMetaspaceSize=96m -Xss512k
   -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders)
+# A listener whose thread meets an OutOfMemoryError stops for good while the process lives on and looks
+# healthy, so the JVM exits instead and compose restarts the container (ExitOnOutOfMemoryError, in run).
 # What keeps native memory inside the 280 MiB bar under the burst (MemoryBudgetIT), as measured there:
 # - NIO otherwise keeps a direct buffer as big as the largest message for every thread: 19 MiB.
 # - The JIT's arenas reached 49 MiB. One C1 and one C2 thread, at most 8 MiB a method; a method
@@ -46,7 +48,8 @@ healthcheck() {
 case "${1:-run}" in
   run)
     mkdir -p "$(dirname "$JFR_FILE")"
-    MALLOC_ARENA_MAX=2 exec java "${HEAP_FLAGS[@]}" "${NATIVE_FLAGS[@]}" -XX:AOTCache="$AOT" -Xlog:aot \
+    MALLOC_ARENA_MAX=2 exec java "${HEAP_FLAGS[@]}" "${NATIVE_FLAGS[@]}" -XX:+ExitOnOutOfMemoryError \
+      -XX:AOTCache="$AOT" -Xlog:aot \
       -XX:StartFlightRecording="$(jfr_option)" -jar "$JAR"
     ;;
   train)
