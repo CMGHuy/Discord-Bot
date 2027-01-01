@@ -9,7 +9,8 @@
 ///
 /// Read-only except `replay-shadow`, which re-queues one record as a shadow copy and never posts
 /// to a live channel. Exit codes: 0 done, 1 `show` or `export` failed, 2 refused, 3 no record at
-/// that offset, 4 `replay-shadow` sent without an acknowledgement (outcome unknown), 64 usage.
+/// that offset, 4 `replay-shadow` sent without an acknowledgement (outcome unknown), 5
+/// `replay-shadow` send failed (the broker or client reported why), 64 usage.
 /// Settings and secrets come from the environment only, never from the command line.
 import module java.base;
 import module java.net.http;
@@ -121,11 +122,9 @@ int replayShadow(long offset, PrintStream out, PrintStream err) throws Exception
     } catch (IllegalArgumentException e) {
         return refuse(e.getMessage(), err);
     }
-    try {
-        produce(dead.key(), value, setting("ALERT_SIGNING_SECRET", ""));
-    } catch (IllegalStateException e) {
-        err.println("replay-shadow: " + e.getMessage());
-        return 4;
+    int sent = produce(dead.key(), value, setting("ALERT_SIGNING_SECRET", ""), err);
+    if (sent != 0) {
+        return sent;
     }
     out.println("replayed offset=" + offset + " event_id=" + eventId(value) + " as shadow to channel " + channel);
     return 0;
@@ -387,16 +386,39 @@ KafkaConsumer<String, byte[]> newConsumer() {
     return new KafkaConsumer<>(config, new StringDeserializer(), new ByteArrayDeserializer());
 }
 
-void produce(String key, byte[] value, String secret) throws Exception {
-    Map<String, Object> config = Map.of(
-            ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, setting("KAFKA_BOOTSTRAP", "kafka:9092"),
-            ProducerConfig.ACKS_CONFIG, "all",
-            ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true,
-            ProducerConfig.MAX_REQUEST_SIZE_CONFIG, 2_097_152,
-            ProducerConfig.BUFFER_MEMORY_CONFIG, 4_194_304L);
+/// Publishes the record; 0 when it was acknowledged, else the exit code for what went wrong.
+int produce(String key, byte[] value, String secret, PrintStream err) throws Exception {
+    Map<String, Object> config = producerConfig(setting("KAFKA_BOOTSTRAP", "kafka:9092"));
     List<Header> headers = List.of(new RecordHeader("x-sig", sign(value, secret).getBytes(StandardCharsets.UTF_8)));
     try (var producer = new KafkaProducer<>(config, new StringSerializer(), new ByteArraySerializer())) {
-        send(producer, new ProducerRecord<>(TOPIC_ALERTS, null, key, value, headers), SEND_LIMIT);
+        return deliver(producer, new ProducerRecord<>(TOPIC_ALERTS, null, key, value, headers), SEND_LIMIT, err);
+    }
+}
+
+/// `max.block.ms` bounds the wait for metadata inside `send`, which is otherwise a minute.
+Map<String, Object> producerConfig(String bootstrap) {
+    return Map.of(
+            ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrap,
+            ProducerConfig.ACKS_CONFIG, "all",
+            ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true,
+            ProducerConfig.MAX_BLOCK_MS_CONFIG, SEND_LIMIT.toMillis(),
+            ProducerConfig.MAX_REQUEST_SIZE_CONFIG, 2_097_152,
+            ProducerConfig.BUFFER_MEMORY_CONFIG, 4_194_304L);
+}
+
+int deliver(Producer<String, byte[]> producer, ProducerRecord<String, byte[]> record, Duration limit,
+        PrintStream err) throws Exception {
+    try {
+        send(producer, record, limit);
+        return 0;
+    } catch (IllegalStateException e) {
+        err.println("replay-shadow: " + e.getMessage());
+        return 4;
+    } catch (ExecutionException e) {
+        Throwable cause = e.getCause();
+        err.println("replay-shadow: send failed: " + cause.getClass().getSimpleName() + ": " + cause.getMessage()
+                + "; check " + record.topic() + " before rerunning");
+        return 5;
     }
 }
 

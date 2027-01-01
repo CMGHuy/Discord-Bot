@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -17,10 +19,14 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.stream.LongStream;
+import com.sun.net.httpserver.HttpServer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.record.TimestampType;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -44,11 +50,27 @@ class ReplayDlqTest {
     /// The tool is an implicitly declared class (JEP 512), which code cannot name, so the tests
     /// reach its members by reflection on a fresh instance per call.
     static Object call(String method, Object... args) throws Exception {
-        Class<?> cls = Class.forName("ReplayDlq");
-        Constructor<?> ctor = cls.getDeclaredConstructor();
+        return invoke(newTool(), method, args);
+    }
+
+    /// As `call`, on a tool whose environment is set, as `run` sets it.
+    @SuppressWarnings("unchecked")
+    static Object callWith(Map<String, String> env, String method, Object... args) throws Exception {
+        Object tool = newTool();
+        Field field = tool.getClass().getDeclaredField("env");
+        field.setAccessible(true);
+        ((StableValue<Map<String, String>>) field.get(tool)).setOrThrow(env);
+        return invoke(tool, method, args);
+    }
+
+    static Object newTool() throws Exception {
+        Constructor<?> ctor = Class.forName("ReplayDlq").getDeclaredConstructor();
         ctor.setAccessible(true);
-        Object tool = ctor.newInstance();
-        for (Method m : cls.getDeclaredMethods()) {
+        return ctor.newInstance();
+    }
+
+    static Object invoke(Object tool, String method, Object... args) throws Exception {
+        for (Method m : tool.getClass().getDeclaredMethods()) {
             if (m.getName().equals(method) && m.getParameterCount() == args.length) {
                 m.setAccessible(true);
                 try {
@@ -259,6 +281,85 @@ class ReplayDlqTest {
                 .hasMessageContaining("outcome unknown")
                 .hasMessageContaining("check alerts.v1 before rerunning");
         assertThat(closedWith).containsExactly(Duration.ZERO);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "null", value = {
+            "current | test-secret | old-secret | valid (current)",
+            "old     | test-secret | old-secret | valid (previous)",
+            "old     | test-secret | null       | invalid",
+            "junk    | test-secret | old-secret | invalid",
+            "null    | test-secret | old-secret | missing",
+            "current | null        | null       | unchecked (no secret)"})
+    void theSignatureStatusNamesTheSecretThatVerifies(String signedWith, String current, String previous, String status)
+            throws Exception {
+        byte[] value = "{\"a\":1}".getBytes(UTF_8);
+        var headers = new RecordHeaders();
+        if (signedWith != null) {
+            String signature = switch (signedWith) {
+                case "current" -> "e0bcb81953c2c87c0a61baf31157adce895584319c43ace11f061e1842c3a390";
+                case "old" -> "b71a26f0e391d825f7c3c37fff5cdf87b9f6ca23ff23d8c82a38d413d66a1fb8";
+                default -> "00";
+            };
+            headers.add("x-sig", signature.getBytes(UTF_8));
+        }
+        var env = new java.util.HashMap<String, String>();
+        if (current != null) env.put("ALERT_SIGNING_SECRET", current);
+        if (previous != null) env.put("ALERT_SIGNING_SECRET_PREVIOUS", previous);
+        var record = new ConsumerRecord<>("alerts.v1.dlq", 0, 0, 0L, TimestampType.CREATE_TIME, -1, -1,
+                "plan-key", value, headers, Optional.<Integer>empty());
+        assertThat(callWith(env, "signatureStatus", record)).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "200 | {\"status\":\"sent\"} | {\"status\":\"sent\"}",
+            "404 | nothing here       | not found",
+            "503 | busy               | unavailable (503)"})
+    void thePlanStateIsTheDispatchersAnswer(int status, String body, String expected) throws Exception {
+        var asked = new java.util.ArrayList<String>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            asked.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            byte[] reply = body.getBytes(UTF_8);
+            exchange.sendResponseHeaders(status, reply.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(reply);
+            }
+        });
+        server.start();
+        try {
+            var env = Map.of("DISPATCHER_URL", "http://127.0.0.1:" + server.getAddress().getPort());
+            assertThat(callWith(env, "planState", dead(0, alertSingle(), null, null))).isEqualTo(expected);
+            assertThat(asked).containsExactly("GET /plans/plan-key/state");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aFailedSendIsStatedAndExits5() throws Exception {
+        var failure = new org.apache.kafka.common.errors.TimeoutException("Topic alerts.v1 not present in metadata");
+        var producer = new MockProducer<String, byte[]>(false, null, new StringSerializer(), new ByteArraySerializer()) {
+            @Override
+            public synchronized Future<RecordMetadata> send(ProducerRecord<String, byte[]> record) {
+                return CompletableFuture.failedFuture(failure);
+            }
+        };
+        var err = new ByteArrayOutputStream();
+        var record = new ProducerRecord<>("alerts.v1", "plan-key", "{}".getBytes(UTF_8));
+        assertThat(call("deliver", producer, record, Duration.ofSeconds(1), new PrintStream(err, true, UTF_8)))
+                .isEqualTo(5);
+        assertThat(err.toString(UTF_8)).contains("replay-shadow: send failed: TimeoutException: "
+                + "Topic alerts.v1 not present in metadata; check alerts.v1 before rerunning");
+    }
+
+    /// The default 60 s wait for metadata would outlast the limit the tool states.
+    @Test
+    @SuppressWarnings("unchecked")
+    void theProducerWaitsForMetadataNoLongerThanTheSendLimit() throws Exception {
+        var config = (Map<String, Object>) call("producerConfig", "kafka:9092");
+        assertThat(config.get("max.block.ms")).isEqualTo(10_000L);
     }
 
     @Test
