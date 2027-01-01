@@ -107,8 +107,9 @@ describe('v179: controls that keep their look and take .sb-hit', () => {
     ['src/app/ui/share-bar.ts', /<span class="seg sb-hit"/],
     ['src/app/ui/heat-grid.ts', /<td class="sb-hit" \[class\.withheld\]="cell\?\.value==null"/],
     ['src/app/workspaces/versions/versions.ts', /class="timeline-block sb-hit"/],
-    // SVG shapes draw no ::after: the waterfall's transparent 44px row rect and the dot plot's r=22 circle are the hit area.
-    ['src/app/ui/waterfall.ts', /<rect class="hit"[^>]*height="44" tabindex="0"/],
+    // SVG shapes draw no ::after: the waterfall's transparent row rect and the dot plot's r=22 circle are the hit area.
+    // The waterfall's is 48 units so it still draws 44px in a host under the chart's 240 floor.
+    ['src/app/ui/waterfall.ts', /const HIT = 48,[\s\S]*<rect class="hit"[^>]*\[attr\.height\]="hit" tabindex="0"/],
     ['src/app/ui/dot-plot.ts', /<circle class="hit"[^>]*r="26" tabindex="0"/],
   ];
 

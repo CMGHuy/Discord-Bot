@@ -97,3 +97,28 @@ describe('Waterfall draws at its own width (v179 layout audit: 11px text stays 1
     expect(ruleBody(css, '.value')).toContain('font-size: var(--text-micro);');
   });
 });
+
+describe('Waterfall touch target under the width floor', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+
+  it.each([237, 224])('stays 44px tall in a %ipx host, where the drawing scales down from its 240 floor', async (hostWidth) => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!;
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true, get() { return (this as HTMLElement).classList.contains('host') ? hostWidth : 0; },
+    });
+    try {
+      const fixture = TestBed.createComponent(Waterfall);
+      fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 4 }]);
+      fixture.componentRef.setInput('unit', 'Total R');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const viewBoxWidth = Number(el.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[2]);
+      const drawn = Number(el.querySelector('rect.hit')!.getAttribute('height')) * Math.min(1, hostWidth / viewBoxWidth);
+      expect(drawn).toBeGreaterThanOrEqual(44);
+    } finally {
+      Object.defineProperty(Element.prototype, 'clientWidth', original);
+    }
+  });
+});
