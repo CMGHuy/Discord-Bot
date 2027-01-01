@@ -107,7 +107,7 @@ same time in one worktree.
 | A3 | V282-4, V282-6 | 4 uses V282-3; 6 is a new script | 4 yes, 6 no |
 | A4 | V282-5, V282-7 | 5 uses V282-4; 7 uses the number from V282-6 | 5 yes, 7 no |
 | A5 | V282-5b, V282-10 | 5b uses V282-5; 10 is a new module | 5b yes, 10 no |
-| A6 | V282-8, V282-11 | 8 edits `scan_run.py` and `short_run.py` after 5b; 11 uses V282-10 | no |
+| A6 | V282-8, V282-11 | 8 edits `scan_run.py` and `short_run.py` after 5b; 11 uses V282-10 | 8 yes, 11 no |
 | A7 | V282-9, V282-12 | 9 uses 5b and 8; 12 uses 10 | 9 yes, 12 no |
 | A8 | V282-13 → V282-14 | 13 edits `scan_run.py` and `short_run.py` after 8; 14 reads 13's row | 13 yes (`test_crawl_delta_path.py`), 14 no |
 | A9 | V282-15 → V282-16 → V282-17 → V282-18 | docs, "before" column, release A, its reading | no |
@@ -193,6 +193,10 @@ From the part writers (accepted by the controller):
   check which tickers `warming` lists before using `warming_over_p50_s`, and name such a ticker to the partner.
   V282-22 calls `_fetch_phase` after the admission. The part file is one line under the 1500-line cap: any
   addition splits it.
+- **Part 3:** the cache keeps one version per ticker and unit at every size, not only at the ceiling (Handoff 10), so
+  yesterday's entries never push out another ticker. Measured on 2027-01-01 with 115 tickers: 74.7 KB per entry,
+  47 MB for 200 tickers, ceiling 2100 entries. The ceiling counts entries, not bytes: a ticker with a full-history
+  yfinance file needs about 1.5 MB instead of 0.2 MB, so V282-18 and V282-27 report `rss_mb` with it.
 
 Order with other plans:
 
