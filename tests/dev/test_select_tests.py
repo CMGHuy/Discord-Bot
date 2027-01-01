@@ -462,6 +462,7 @@ def _with_readers(repo: pathlib.Path) -> pathlib.Path:
 
 @pytest.mark.parametrize("path, expected", [
     (".github/workflows/deploy.yml", ["tests/dev/test_testrun_ci_invocations.py"]),
+    ("services/alert-dispatcher/README.md", ["tests/db/test_compose.py"]),
     (".claude/settings.json", ["tests/hooks/"]),
     (".claude/skills/gate/SKILL.md",
      ["tests/hooks/", "tests/scout/test_generator_roles.py",

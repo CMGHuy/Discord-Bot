@@ -425,6 +425,9 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("contracts/", ("tests/infra/test_alert_contracts.py",
                     "tests/infra/test_plan_events.py",
                     "tests/scripts/test_gen_alert_fixtures.py")),
+    # v276: test_compose walks the dispatcher directory for broker pins, so its
+    # README is in reach of that walk and beats the inert .md rule.
+    ("services/alert-dispatcher/README.md", ("tests/db/test_compose.py",)),
 )
 
 # Known to affect no test. Distinct from "unplaceable", which widens: silence
