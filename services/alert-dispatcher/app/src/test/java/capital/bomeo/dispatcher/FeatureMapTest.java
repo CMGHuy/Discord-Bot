@@ -185,7 +185,7 @@ class FeatureMapTest {
     void jep483And514And515And519And518And520TheEntrypointSetsWhatTheSmokeTestChecks() throws IOException {
         String entrypoint = Files.readString(SVC.resolve("entrypoint.sh"));
         assertThat(entrypoint).contains("-XX:AOTCache=", "-XX:AOTCacheOutput=", "-XX:+UseCompactObjectHeaders",
-                "-XX:StartFlightRecording=", "maxsize=16m", "method-timing=", "-Xlog:aot",
+                "-XX:StartFlightRecording=", "maxsize=16m", "jdk.InitialEnvironmentVariable#enabled=false", "method-timing=", "-Xlog:aot",
                 "DiscordClient::send", "PlanStateProcessor::process");
         // Code only: the header comments name the same evidence.
         String smoke = Files.readString(SVC.resolve("smoke-test.sh")).lines()

@@ -175,7 +175,7 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-maven-plugin</artifactId>
             <configuration>
-              <jvmArguments>-XX:StartFlightRecording:filename=target/profile.jfr,jdk.CPUTimeSample#enabled=true,jdk.CPUTimeSample#throttle=10ms</jvmArguments>
+              <jvmArguments>-XX:StartFlightRecording:filename=target/profile.jfr,jdk.InitialEnvironmentVariable#enabled=false,jdk.CPUTimeSample#enabled=true,jdk.CPUTimeSample#throttle=10ms</jvmArguments>
             </configuration>
           </plugin>
         </plugins>

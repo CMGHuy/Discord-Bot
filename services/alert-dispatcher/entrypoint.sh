@@ -33,6 +33,9 @@ jfr_option() {
   if [[ -n "${DISPATCHER_JFR_EXTRA:-}" ]]; then
     opt+=",${DISPATCHER_JFR_EXTRA}"
   fi
+  # The recording lands on the host's log mount, and by default holds every environment variable in clear:
+  # the Discord tokens and the signing secrets. Last, so that DISPATCHER_JFR_EXTRA cannot undo it.
+  opt+=",jdk.InitialEnvironmentVariable#enabled=false"
   printf '%s' "$opt"
 }
 

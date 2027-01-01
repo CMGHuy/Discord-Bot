@@ -2,7 +2,7 @@
 # v276: alert-dispatcher image smoke test. Usage: bash services/alert-dispatcher/smoke-test.sh <image>
 # Starts a throwaway single-node broker and the image on a private network, then checks the
 # evidence the JVM itself emits: the AOT cache loaded (-Xlog:aot), the footprint flags in
-# jcmd VM.flags, jdk.MethodTiming events in the JFR ring, idle RSS within 280 MiB, and tools/ReplayDlq.java
+# jcmd VM.flags, jdk.MethodTiming events and no secret in the JFR ring, idle RSS within 280 MiB, and tools/ReplayDlq.java
 # answering with its usage from a container of its own. Then MemoryBudgetIT runs
 # the burst against the same image. Prints one FAIL line per miss and exits 1. SMOKE_IDLE_S
 # (default 60) sets the idle wait, SMOKE_SKIP_BURST=1 skips the burst, MVN overrides mvn-docker.sh.
@@ -21,6 +21,8 @@ readonly FLAGS=(-XX:+UseSerialGC -XX:MaxHeapSize=75497472 -XX:MaxMetaspaceSize=1
 # On the command line only: jcmd VM.flags does not show these.
 readonly ARGS=(-XX:AOTCache=/app/app.aot -Djdk.nio.maxCachedBufferSize=65536
   '-XX:CompileCommand=MemLimit,*.*,8M~stop' -XX:FlightRecorderOptions:memorysize=2m)
+# Fakes, which check_jfr looks for in the recording.
+readonly FAKE_SECRET=smoke-signing-secret-7f3a FAKE_TOKEN=smoke-discord-token-9c1e
 run_id="ad-smoke-$$"
 net="$run_id-net" broker="$run_id-kafka" app="$run_id-app"
 fails=0
@@ -55,7 +57,7 @@ start_broker() {
     if docker exec "$broker" /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; then
       topic alerts.v1 3 --config max.message.bytes=2097152
       topic delivery-results.v1 3
-      topic alerts.v1.dlq 1 --config max.message.bytes=2097152
+      topic alerts.v1.dlq 1 --config max.message.bytes=2359296   # as scripts/ops/kafka_init_topics.sh
       topic plan-events.v1 3
       topic plan-state.v1 3 --config cleanup.policy=compact
       topic delivery-stats.v1 1
@@ -68,8 +70,8 @@ start_broker() {
 
 start_app() {
   docker run -d --name "$app" --network "$net" --memory 320m --memory-swap 320m \
-    -e KAFKA_BOOTSTRAP=kafka:9092 -e ALERT_SIGNING_SECRET=smoke-secret \
-    -e DISCORD_TOKEN=smoke-token -e DISPATCHER_DISCORD_BASEURL=http://127.0.0.1:9 \
+    -e KAFKA_BOOTSTRAP=kafka:9092 -e ALERT_SIGNING_SECRET="$FAKE_SECRET" \
+    -e DISCORD_TOKEN="$FAKE_TOKEN" -e DISPATCHER_DISCORD_BASEURL=http://127.0.0.1:9 \
     "$image" >/dev/null
   for _ in $(seq 120); do
     grep -q 'Started DispatcherApplication' <<<"$(docker logs "$app" 2>&1)" && return 0
@@ -117,13 +119,28 @@ check_flags() {
   docker exec "$app" grep -qz '^MALLOC_ARENA_MAX=2$' /proc/1/environ || fail "MALLOC_ARENA_MAX=2 not set for the JVM"
 }
 
+# The ring is on the host's log mount, and JFR's default settings record the whole environment in clear.
+# Names the leaked variable, never its value.
+check_jfr_secrets() {  # check_jfr_secrets <jfr summary>
+  local name count
+  for name in FAKE_SECRET FAKE_TOKEN; do
+    if docker exec "$app" grep -qaF -- "${!name}" /tmp/smoke.jfr; then
+      fail "the JFR dump holds $name"
+    fi
+  done
+  count="$(awk '$1 == "jdk.InitialEnvironmentVariable" {print $2}' <<<"$1")"
+  [[ "$count" == 0 ]] || fail "the JFR dump holds ${count:-unknown} environment variables"
+}
+
 check_jfr() {
-  local count
+  local summary count
   docker exec "$app" jcmd 1 JFR.check | grep -E 'name=dispatcher.*maxsize=16(\.0)? ?MB' >/dev/null \
     || fail "JFR recording 'dispatcher' with maxsize 16 MB not running"
   docker exec "$app" jcmd 1 JFR.dump name=dispatcher filename=/tmp/smoke.jfr >/dev/null
-  count="$(docker exec "$app" jfr summary /tmp/smoke.jfr | awk '$1 == "jdk.MethodTiming" {print $2}')"
+  summary="$(docker exec "$app" jfr summary /tmp/smoke.jfr)"
+  count="$(awk '$1 == "jdk.MethodTiming" {print $2}' <<<"$summary")"
   ((${count:-0} > 0)) || fail "no jdk.MethodTiming events in the JFR dump"
+  check_jfr_secrets "$summary"
 }
 
 # The tool runs in its own short-lived container: the service's 320m cap has no room for a second
