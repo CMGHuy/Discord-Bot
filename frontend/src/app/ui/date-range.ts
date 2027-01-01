@@ -6,6 +6,7 @@ import {
 
 import { ViewportService } from './breakpoints';
 import { Button } from './button';
+import { CLOCK } from './clock';
 import { DATE_PRESETS, DatePreset, datePresetRange, matchingPreset, rangeSummary } from './date-presets';
 import { SB_FIELD } from './field';
 import { PopoverDismiss, PopoverPanel } from './popover-panel';
@@ -142,9 +143,11 @@ export class DateRange {
   /** The field's caption, else a generic name: names the panel and leads the trigger's name. */
   protected readonly rangeName = computed(() => this.field?.label() || 'Date range');
 
-  /** The preset the bounds equal on today's local date; read only while the list is on. */
+  private readonly clock = inject(CLOCK);
+  /** The preset the bounds equal on today's local date; read only while the list is on.
+   *  CLOCK keeps "today" moving, so a page left open past midnight does not keep saying it. */
   protected readonly activePreset = computed<DatePreset | null>(() =>
-    this.presets() ? matchingPreset(this.from(), this.to(), new Date()) : null,
+    this.presets() ? matchingPreset(this.from(), this.to(), new Date(this.clock())) : null,
   );
   protected readonly summary = computed(() => {
     const preset = this.activePreset();

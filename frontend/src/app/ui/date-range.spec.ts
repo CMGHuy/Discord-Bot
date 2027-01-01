@@ -8,6 +8,7 @@ import { DateRange } from './date-range';
 import { Field } from './field';
 import { componentCss, ruleBody } from './testing/component-css';
 import { viewportStub } from './testing/viewport-stub';
+import { CLOCK } from './clock';
 
 function setup(from: string | null = null, to: string | null = null) {
   const f = TestBed.createComponent(DateRange);
@@ -323,6 +324,19 @@ describe('DateRange panel (v277 §2.2, correction 3)', () => {
     expect(document.activeElement).toBe(trigger());
     expect(trigger().textContent!.trim()).toBe('This month');
     expect(presetButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
+  });
+
+  it('stops saying Today once the clock passes midnight over yesterday\'s bounds', () => {
+    const now = signal(new Date(2026, 11, 31, 23, 59).getTime());
+    TestBed.overrideProvider(CLOCK, { useValue: now });
+    mount();
+    fixture.componentInstance.from.set('2026-12-31');
+    fixture.componentInstance.to.set('2026-12-31');
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('Today');
+    now.set(new Date(2027, 0, 1, 0, 0, 30).getTime());
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('2026-12-31 – 2026-12-31');
   });
 
   it('keeps the preset list off by default and names itself outside a field', () => {
