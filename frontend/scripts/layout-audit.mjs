@@ -94,6 +94,7 @@ import {
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
   auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
 } from './layout-audit-lib.mjs';
+import { pageReady } from './browse-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROFILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'swingbot-playwright', 'profile');
@@ -666,7 +667,7 @@ async function unrouteFixtures(page) {
 async function gotoWithChart(page, probe, row, opts) {
   await routeFixtures(page, probe, row);
   await page.goto(`${opts.base}${resolveRoute(probe.route, opts.ids)}`, { waitUntil: 'load' });
-  await page.waitForFunction(ready, null, { timeout: 30_000 }).catch(() => console.error(`  still loading: ${probe.route}`));
+  await page.waitForFunction(pageReady, null, { timeout: 30_000 }).catch(() => console.error(`  still loading: ${probe.route}`));
   const canvas = probe.chart || probe.day ? 'sb-time-series canvas' : 'sb-trade-chart .plot canvas';
   await page.locator(canvas).first().waitFor({ timeout: CHART_WAIT_MS }).catch(() => null);
   await page.waitForTimeout(OPEN_SETTLE_MS);
@@ -921,13 +922,6 @@ async function auditProfileMenu(page, width, opts) {
   return [{ check: 'profile-menu', selector: PROFILE_MENU_SELECTORS[verdict.reason], text: '', detail: `profile menu ${verdict.reason} at ${width}px` }];
 }
 
-/** Same page-ready rule as browse.mjs: never 'networkidle' (the SPA holds an event stream open). */
-function ready() {
-  const main = document.querySelector('main') ?? document.body;
-  return main.innerText.trim().length > 200 && !/Loading/.test(document.body.innerText)
-    && document.querySelector('.skeleton') === null;
-}
-
 /** The signed-in role, or null when the browser has no session. A server
  *  whose session answer has no role counts as admin. */
 async function sessionRole(page, base) {
@@ -1116,7 +1110,7 @@ async function auditFrozen(page, entry, width, opts, limits) {
   const route = routeOf(entry);
   const key = auditKey(entry, opts.session);
   await page.goto(`${opts.base}${resolveRoute(route, opts.ids)}`, { waitUntil: 'load' });
-  await page.waitForFunction(ready, null, { timeout: 30_000 })
+  await page.waitForFunction(pageReady, null, { timeout: 30_000 })
     .catch(() => console.error(`still loading after 30s: ${key} @${width}`));
   await page.waitForTimeout(opts.settle);
   await pressFirst(page, clickOf(entry), key, width, opts);
@@ -1146,10 +1140,10 @@ async function auditMid(page, entry, width, opts, limits) {
   const prefix = appPrefix(new URL(page.url()).pathname, from);
   if (!(await page.evaluate(markRoutedPage))) throw new CannotRun(`${from} @${width}: nothing is rendered beside router-outlet`);
   await page.evaluate(navigateInApp, `${prefix}${resolveRoute(route, opts.ids)}`);
-  // ready() already holds on the page being left (the router acts later), so wait for that page to go first.
+  // pageReady already holds on the page being left (the router acts later), so wait for that page to go first.
   const swapped = await page.waitForFunction(routedPageGone, undefined, { timeout: 30_000 }).then(() => true, () => false);
   if (!swapped) return staleRouteFindings(from);
-  await page.waitForFunction(ready, null, { timeout: 30_000 })
+  await page.waitForFunction(pageReady, null, { timeout: 30_000 })
     .catch(() => console.error(`still loading after 30s: ${route} @${width}`));
   const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
   await page.screenshot({ path: join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}-mid.png`) });
@@ -1167,7 +1161,7 @@ function pauseCssAnimations(page, names, fraction) {
 
 async function gotoReady(page, url, label) {
   await page.goto(url, { waitUntil: 'load' });
-  await page.waitForFunction(ready, null, { timeout: 30_000 })
+  await page.waitForFunction(pageReady, null, { timeout: 30_000 })
     .catch(() => console.error(`still loading after 30s: ${label}`));
 }
 
