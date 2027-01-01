@@ -45,6 +45,9 @@
 /* v246 §A2: fullRow handles flex; the range also spans the sheet grid. */
 .range-field {
   grid-column: 1 / -1;
+  /* The date trigger's text baseline is not a native select's ("Opened" sat 2.4px above "Origin"),
+     so the field lines up by its box, like .export-wrap. */
+  align-self: flex-end;
 }
 .export {
   color: var(--accent);
@@ -132,6 +135,13 @@
   color: var(--text-muted);
   font-size: var(--text-chip);
   white-space: nowrap;
+}
+/* The leg name's 44px touch box made the ticker line 44px tall, so a cue stacked under it ("Near stop") pushed
+   the cell's ink 6px below the middle of its row. The box keeps its size and overlaps the line instead. */
+@include touch {
+  .leg {
+    margin-block: calc((1lh - var(--control-h)) / 2);
+  }
 }
 
 sb-row-link {

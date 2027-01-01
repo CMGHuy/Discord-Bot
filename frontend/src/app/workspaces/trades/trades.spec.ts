@@ -435,7 +435,12 @@ describe('Trades toolbar fields (v246 §A2)', () => {
     const dates = slot(render().nativeElement as HTMLElement, 'dates');
     expect(dates.classList).toContain('full-row');
     expect(dates.classList).toContain('range-field');
-    expect(ruleBody(SOURCE_CSS, '.range-field')).toBe('grid-column: 1/-1;');
+    // flex-end: the date trigger's text baseline is not a select's, so on the inline row its box lines up instead.
+    expect(ruleBody(SOURCE_CSS, '.range-field')).toBe('grid-column: 1/-1; align-self: flex-end;');
+  });
+
+  it('keeps the leg name 44px tall on touch without adding height to the ticker line', () => {
+    expect(SOURCE_CSS).toMatch(/max-width: 1023px\)\s*\{\s*\.leg\s*\{\s*margin-block: calc\(\(1lh - var\(--control-h\)\) \/ 2\);/);
   });
 
   it('wraps every select, text input, date range and segmented in the template in a field', () => {
