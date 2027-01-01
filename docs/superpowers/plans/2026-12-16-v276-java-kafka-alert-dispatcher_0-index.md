@@ -427,3 +427,8 @@ V276-49 | part: 13 | code: scripts/reports/capacity_gate.py, scripts/reports/pla
 V276-50 | part: 13 | code: scripts/reports/alert_dispatcher_parity.py, scripts/reports/capacity_gate.py | spec: Rollout | needs: V276-49
 V276-51 | part: 13 | code: scripts/reports/alert_dispatcher_parity.py, scripts/reports/capacity_gate.py | spec: Rollout | needs: V276-50
 ```
+- 2027-01-01, controller (implementation complete on the branch):
+  - V276-0..V276-46 done, reviewed, two final reviews plus one fix wave and re-review (all findings addressed). `main` merged in. Not pushed, not merged to `main`.
+  - **Next: V276-47 (release), then V276-48..51 on production -- partner's go needed.**
+  - Partner, 2027-01-01: `oom_score_adj` on `db` moved to rollout step 1a; the bot deploy no longer requires the dispatcher CI job.
+  - Open before rollout: a 330-alert burst at `cpus: 0.25` misses the 20 s hand-off deadline (expired rows post directly); RSS margin about 1.5% under 280 MiB; `pin-stable-image.yml` does not tag the dispatcher image; time `kafka-init` on the VM (93 s locally); Discord `enforce_nonce` window unverified; first shadow post with a chart over TLS untested; CI workflows never run.
