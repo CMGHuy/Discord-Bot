@@ -217,4 +217,29 @@ class FeatureMapTest {
             assertThat(minor).as("preview class files carry 0xFFFF").isZero();
         }
     }
+
+    static final List<Integer> JEPS = List.of(395, 409, 441, 440, 456, 431, 444, 506, 513, 510, 485, 511, 512,
+            458, 467, 483, 514, 515, 519, 518, 520, 509, 505, 502);
+
+    @Test
+    void theReadmeCarriesEveryRowAndEveryLinkResolves() throws IOException {
+        String readme = Files.readString(SVC.resolve("README.md"));
+        for (int jep : JEPS) {
+            assertThat(readme).as("JEP " + jep).containsPattern("\\b" + jep + "\\b");
+        }
+        assertThat(readme).contains("Foreign Function & Memory", "Class-File API", "Vector API", "Shenandoah", "507",
+                "docker compose --profile dispatcher up", "alerts.v1.dlq", "plan-state.v1", "delivery-stats.v1",
+                "etoro-demo-executor");
+        Matcher link = Pattern.compile("\\]\\(([^)#]+)(#[^)]*)?\\)").matcher(readme);
+        int links = 0;
+        while (link.find()) {
+            String target = link.group(1);
+            if (!target.startsWith("http")) {
+                assertThat(SVC.resolve(target)).as("README link " + target).exists();
+                links++;
+            }
+        }
+        assertThat(links).isGreaterThanOrEqualTo(20);
+        assertThat(readme).doesNotContainPattern("(?i)discord(app)?\\.com/api/webhooks|167\\.233\\.");
+    }
 }
