@@ -15,8 +15,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The spec's memory bar, idle and under the burst (MemoryBudgetIT pins the same number).
 readonly RSS_LIMIT_KB=$((280 * 1024))
 readonly KAFKA_IMAGE=apache/kafka:4.1.1
-readonly FLAGS=(-XX:+UseSerialGC -XX:MaxHeapSize=100663296 -XX:MaxMetaspaceSize=100663296
-  -XX:ThreadStackSize=512 -XX:ReservedCodeCacheSize=33554432 -XX:+UseCompactObjectHeaders)
+readonly FLAGS=(-XX:+UseSerialGC -XX:MaxHeapSize=75497472 -XX:MaxMetaspaceSize=100663296
+  -XX:ThreadStackSize=512 -XX:ReservedCodeCacheSize=33554432 -XX:+UseCompactObjectHeaders
+  -XX:CICompilerCount=2 -XX:TrimNativeHeapInterval=5000)
 run_id="ad-smoke-$$"
 net="$run_id-net" broker="$run_id-kafka" app="$run_id-app"
 fails=0

@@ -13,12 +13,15 @@ spring:
       group-id: alert-dispatcher
       auto-offset-reset: earliest
       enable-auto-commit: false
+      max-poll-records: 1                  # no second fetch is buffered while an alert is being posted
       isolation-level: read-committed
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
       properties:
-        fetch.max.bytes: 4194304
-        max.partition.fetch.bytes: 2621440
+        # Under one 2 MiB alert on purpose: a fetch always returns its first batch whole, so a larger
+        # alert still arrives, but alone.
+        fetch.max.bytes: 1048576
+        max.partition.fetch.bytes: 1048576
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer

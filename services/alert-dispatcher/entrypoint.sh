@@ -9,8 +9,17 @@ readonly AOT=/app/app.aot
 readonly JFR_FILE=/app/logs/alert-dispatcher.jfr
 readonly TIMED='capital.bomeo.dispatcher.discord.DiscordClient::send;capital.bomeo.dispatcher.streams.PlanStateProcessor::process;capital.bomeo.dispatcher.streams.DeliveryStats::add'
 # Shared by train and run: the AOT cache is used only when these match the training run.
-readonly HEAP_FLAGS=(-XX:+UseSerialGC -Xmx96m -XX:MaxMetaspaceSize=96m -Xss512k
+readonly HEAP_FLAGS=(-XX:+UseSerialGC -Xmx72m -XX:MaxMetaspaceSize=96m -Xss512k
   -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders)
+# What keeps native memory inside the 280 MiB bar under the burst (MemoryBudgetIT), as measured there:
+# - NIO otherwise keeps a direct buffer as big as the largest message for every thread: 19 MiB.
+# - The JIT's arenas reached 49 MiB. One C1 and one C2 thread, at most 8 MiB a method; a method
+#   that needs more stays at its lower tier.
+# - JFR buffers events in 2 MiB instead of 10 on their way to the ring on disk.
+# - glibc keeps freed memory per thread arena: two arenas (MALLOC_ARENA_MAX), trimmed every 5 s.
+readonly NATIVE_FLAGS=(-Djdk.nio.maxCachedBufferSize=65536 -XX:CICompilerCount=2
+  '-XX:CompileCommand=MemLimit,*.*,8M~stop' -XX:FlightRecorderOptions:memorysize=2m
+  -XX:TrimNativeHeapInterval=5000)
 
 if [[ -n "${JAVA_TOOL_OPTIONS:-}${JDK_JAVA_OPTIONS:-}" ]]; then
   echo "entrypoint: ignoring JAVA_TOOL_OPTIONS/JDK_JAVA_OPTIONS; JVM flags live in entrypoint.sh" >&2
@@ -37,7 +46,7 @@ healthcheck() {
 case "${1:-run}" in
   run)
     mkdir -p "$(dirname "$JFR_FILE")"
-    exec java "${HEAP_FLAGS[@]}" -XX:AOTCache="$AOT" -Xlog:aot \
+    MALLOC_ARENA_MAX=2 exec java "${HEAP_FLAGS[@]}" "${NATIVE_FLAGS[@]}" -XX:AOTCache="$AOT" -Xlog:aot \
       -XX:StartFlightRecording="$(jfr_option)" -jar "$JAR"
     ;;
   train)
