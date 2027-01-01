@@ -1,6 +1,8 @@
 .chip {
   display: inline-flex;
-  align-items: center;
+  /* baseline: the chip's row aligns on its words. Centred, a warn chip gave the row its
+     glyph's bottom edge instead and sat 3px above the tags beside it. */
+  align-items: baseline;
   padding: 1px var(--space-6);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -9,6 +11,9 @@
   font-size: var(--text-chip);
   font-weight: 500;
   white-space: nowrap;
+}
+.chip .glyph {
+  align-self: center;
 }
 .neutral {
   color: var(--text-secondary);

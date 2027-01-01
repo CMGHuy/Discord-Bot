@@ -102,4 +102,11 @@ describe('Chip is flat (v195 Phase 2)', () => {
     expect(chip).toContain('border-radius: var(--radius-sm);');
     expect(SOURCE_CSS).not.toContain('--chip-radius');
   });
+
+  /* A flex box takes its baseline from its first child unless one asks for baseline alignment:
+     a warn chip's first child is the glyph, so the chip sat 3px above the tags beside it. */
+  it('gives its row the words\' baseline, with the warning glyph centred beside them', () => {
+    expect(ruleBody(SOURCE_CSS, '.chip')).toContain('align-items: baseline;');
+    expect(ruleBody(SOURCE_CSS, '.chip .glyph')).toBe('align-self: center;');
+  });
 });
