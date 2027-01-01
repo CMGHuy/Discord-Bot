@@ -628,7 +628,9 @@ async function probeLayers(page, toolbar, keep) {
   await button.tap({ timeout: 2000 }).catch(() => null);
   const menu = toolbar.locator('[role=menu]');
   await menu.waitFor({ state: 'visible', timeout: 2000 }).catch(() => null);
-  const b = await menu.boundingBox({ timeout: 500 }).catch(() => null);
+  // The popover pops in from scale(0.96): measured mid-animation, a 44px item reads 42px.
+  await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)), null, { timeout: 2000 }).catch(() => null);
+  const b =await menu.boundingBox({ timeout: 500 }).catch(() => null);
   const facts = await openFactsOf(page, 'fullscreen');
   await keep();
   if (b) await button.tap({ timeout: 2000 }).catch(() => null);
