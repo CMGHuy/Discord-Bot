@@ -407,9 +407,9 @@ tag you ask for regardless of what's cached locally.
 
 **From v276, the rollback scripts drain alert hand-offs first.** Before any
 image or code rollback, `rollback_to.sh` and `rollback_code.sh` switch delivery
-back to `python`, stop publishing plan events, and wait (at most 60 s) until no
-row is handed off to the dispatcher. An image older than v276 knows neither the
-hand-off keys nor the nonces. Detail: [v276 alert dispatcher rollout](#v276-alert-dispatcher-rollout).
+back to `python`, stop publishing plan events, and wait (up to 60 s, plus a 35 s
+settle window) until no row is handed off to the dispatcher. An image older than
+v276 knows neither the hand-off keys nor the nonces. Detail: [v276 alert dispatcher rollout](#v276-alert-dispatcher-rollout).
 
 ### Undoing the v264 host guardrails
 
@@ -1320,17 +1320,24 @@ image, and also when the dispatcher fails to start, after it has pinned the app.
 | `ALERT_DELIVERY` | `python`/`shadow`/`java` | `python` | — | — (steps 2, 3) |
 | `ALERT_HANDOFF_DEADLINE_S` / `ALERT_HELD_MAX_S` | 5-120 / 60-3600 | `20` / `300` | default | never set in `.env` |
 
-All keys hot-reload through `docker compose kill -s HUP bot` except
-`ALERT_SHADOW_DISCORD_TOKEN`, which the dispatcher reads at start
-(`docker compose up -d alert-dispatcher`). `shadow`/`java` with no
+The bot hot-reloads its keys through `docker compose kill -s HUP bot`. The
+dispatcher reads `ALERT_SIGNING_SECRET`, `ALERT_SIGNING_SECRET_PREVIOUS` and
+`ALERT_SHADOW_DISCORD_TOKEN` only when its container starts: after changing one,
+run `docker compose up -d alert-dispatcher`. `COMPOSE_PROFILES` takes effect only
+on a `docker compose` command (SIGHUP does nothing for it). `shadow`/`java` with no
 `ALERT_SIGNING_SECRET` are refused (logged ERROR, treated as `python`), and so
 is `PLAN_EVENTS_PUBLISH=on` without a valid `PLAN_EVENTS_SINCE`. Every change
 goes through `mirror-prod`; after each step, fill its row above and commit.
+The bare `env_set.py` and `docker compose` commands below run in a shell on the
+VM, in `/opt/swing-bot`. Never put them inside the `ssh-hetzner.sh` wrapper's
+double quotes: a `$(...)` there expands on this machine, so the secret would be
+generated locally and passed on the command line.
 
 **Step 0 — capacity pass A, admin memory, swap** (read-only, then one host change):
 1. Pass A, from this machine, over a full NY session (14:30-21:00 UTC):
    `python scripts/ops/capacity_sample.py --pass A --out logs/v276-capacity-A-<date>.jsonl --until 21:00`
-   (started at 14:25 UTC; a restart resumes into the same file).
+   (started at 14:25 UTC; a restart resumes into the same file). In US summer
+   time (EDT) the session is 13:30-20:00 UTC: start at 13:25, `--until 20:00`.
 2. Admin memory fix live? `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T admin printenv MALLOC_ARENA_MAX"` must print `2`. If it does not, that fix ships as its own change first.
 3. Swap file, through `mirror-prod`:
    `bash scripts/ops/ssh-hetzner.sh "fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swappiness.conf && sysctl -p /etc/sysctl.d/99-swappiness.conf"`.
@@ -1358,8 +1365,9 @@ test application), `docker compose up -d alert-dispatcher`, then
 `ALERT_DELIVERY=shadow` plus SIGHUP. Pass C on the first shadow session. Verdict:
 `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/alert_dispatcher_parity.py --since <switch time, UTC ISO> --json /app/logs/v276-parity.json"`.
 `FAIL: ... (extend the shadow run)` means more sessions, not a miss. The parity
-report must run within 7 days of `--since`, so the five sessions have to fit
-inside 7 days of the switch.
+report must run within 7 days of `--since`. `--since` may be moved forward to
+any time within the last 7 days (less 5 minutes), as long as the window from it
+holds five sessions and one burst.
 
 **Step 3 — `java`**, switched outside 09:00-10:30 ET on a trading day. Pass D
 on the first session. Ten NY sessions with zero abandoned rows caused by the
@@ -1374,23 +1382,40 @@ rule at most once per 15 minutes).
 `ALERT_SIGNING_SECRET_PREVIOUS` to the old secret and `ALERT_SIGNING_SECRET` to
 the new one, then `docker compose up -d alert-dispatcher` (it now accepts both);
 (2) `docker compose kill -s HUP bot` (the bot signs with the new one); (3) after
-one deploy, clear `ALERT_SIGNING_SECRET_PREVIOUS` and restart the dispatcher.
+one deploy, clear `ALERT_SIGNING_SECRET_PREVIOUS` and run
+`docker compose up -d alert-dispatcher`.
 Doing (2) before (1) rejects every alert into direct posting: safe, but noisy.
 
 **Rollback.** Mode only: `ALERT_DELIVERY=python` plus SIGHUP. Rows already
 handed off are not posted before their lease ends (deadline + 15 s), and then
 post with the same nonces, so Discord returns the existing message instead of a
-second one. Step 1 or an image rollback: `scripts/ops/rollback_to.sh` and
+second one.
+
+**Undoing step 1** (same image, data kept) is done by hand, never with
+`rollback_to.sh` (it restores the database) or `rollback_code.sh` (it switches
+code). On the VM, in `/opt/swing-bot`, with the bot running:
+
+    python3 scripts/ops/env_set.py ALERT_DELIVERY python
+    python3 scripts/ops/env_set.py PLAN_EVENTS_PUBLISH off
+    docker compose kill -s HUP bot
+    docker compose exec -T bot python - --timeout 60 < scripts/ops/drain_alert_handoffs.py
+    docker compose --profile dispatcher stop alert-dispatcher kafka
+    python3 scripts/ops/env_set.py COMPOSE_PROFILES tunnel
+
+The drain waits up to 60 s, plus a 35 s settle window. If it exits non-zero
+(3: the rows still out are printed), stop there and do not stop the dispatcher.
+
+**Image or data rollback:** `scripts/ops/rollback_to.sh` and
 `scripts/ops/rollback_code.sh` drain first (`ALERT_DELIVERY=python`,
 `PLAN_EVENTS_PUBLISH=off`, SIGHUP, then
-`scripts/ops/drain_alert_handoffs.py` waits up to 60 s for no undelivered
-handed-off row; exit 3 prints the rows still out and stops for the partner).
+`scripts/ops/drain_alert_handoffs.py` waits up to 60 s, plus a 35 s settle
+window, for no undelivered handed-off row; exit 3 prints the rows still out and stops for the partner).
 The wait is skipped when the dispatcher was never enabled. `DISPATCHER_DRAIN=skip`
 skips it too, and only after the partner has read `notify_queue` (DB_RESTORE.md
 § Alert dispatcher drain (v276)).
 They then stop `alert-dispatcher` and `kafka` with `bot admin refresher`.
 `kafkadata` is kept. Then remove `dispatcher` from `COMPOSE_PROFILES`. Removing
-the service for good is the same drain, then the compose blocks deleted in a
+the service for good is the manual sequence above, then the compose blocks deleted in a
 commit.
 
 ## Not scheduled yet: the option-chain archive

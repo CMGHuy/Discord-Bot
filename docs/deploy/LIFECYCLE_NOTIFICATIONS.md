@@ -110,4 +110,4 @@ embed without a chart.
 **v276 hand-offs.** An image older than v276 knows neither `handed_off_at` nor
 the nonces. Never roll back past v276 while a row is handed off: the rollback
 scripts drain first (`ALERT_DELIVERY=python`, `PLAN_EVENTS_PUBLISH=off`, wait
-at most 60 s) and stop for the partner if a row is still out.
+up to 60 s plus a 35 s settle window) and stop for the partner if a row is still out.
