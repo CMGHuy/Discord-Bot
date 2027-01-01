@@ -70,6 +70,24 @@ def test_the_dispatcher_is_verified_against_its_own_want(src):
     assert src.index("for svc in $SERVICES; do") < start   # the bot's WANT loop is unchanged
 
 
+def test_a_dispatcher_failure_is_reported_only_after_the_app_deploy_is_recorded_and_verified(src):
+    assert UP + " || DISPATCHER_UP_FAILED=1\n" in src
+    assert src.index("DISPATCHER_UP_FAILED=0") < src.index(UP)
+    end = src.index('if [ "$DISPATCHER_UP_FAILED" = 1 ]')
+    assert src.index("==> Recording this deploy") < end
+    assert src.index('if [ -z "$MISMATCH" ]; then') < end < src.index("==> Done.")
+    assert "exit 1" in src[end:src.index("==> Done.")]
+
+
+def test_no_other_dispatcher_command_can_abort_after_the_switch(src):
+    assert ('env_set.py ALERT_DISPATCHER_IMAGE "$DISPATCHER_IMAGE" || DISPATCHER_PIN_FAILED=1\n') in src
+    assert 'if [ "$DISPATCHER_PIN_FAILED" = 1 ]' in src[src.index('if [ -z "$MISMATCH" ]; then'):]
+    assert 'if [ "$DISPATCHER_ON" = 1 ] && [ "$DISPATCHER_UP_FAILED" = 0 ]; then' in src
+    start = src.index("DISPATCHER_WANT=$(")
+    block = src[start:src.index('if [ -z "$MISMATCH" ]; then')]
+    assert '|| DISPATCHER_WANT="unknown"' in block and '|| GOT="none"' in block
+
+
 def test_the_script_parses(tmp_path):
     bash = _working_bash(SCRIPT, tmp_path)
     if bash is None:

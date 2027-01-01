@@ -287,9 +287,14 @@ docker compose up -d --no-build --wait $SERVICES
 # v276: the dispatcher stack, only where the profile is on. kafka-init is a one-shot that
 # alert-dispatcher depends on (service_completed_successfully): compose starts it, and it
 # stays out of the --wait list, which would read its exit as a failure.
+# A failure here is only noted: bot, admin and refresher have already switched, so their
+# pins, the deploys.jsonl record and their verification must still run. The script exits 1
+# at the end.
+DISPATCHER_UP_FAILED=0
+DISPATCHER_PIN_FAILED=0
 if [ "$DISPATCHER_ON" = 1 ]; then
   echo "==> Starting the alert dispatcher (profile dispatcher)"
-  docker compose up -d --no-build --wait kafka alert-dispatcher
+  docker compose up -d --no-build --wait kafka alert-dispatcher || DISPATCHER_UP_FAILED=1
 fi
 
 # Schema migrations are NOT run by the bot at startup, so a deploy that ships a
@@ -311,7 +316,7 @@ echo "==> Pinning the deployed images in .env"
 python3 scripts/ops/env_set.py SWING_BOT_IMAGE "$IMAGE"
 python3 scripts/ops/env_set.py SWING_BOT_DB_IMAGE "$DB_IMAGE"
 if [ -n "$DISPATCHER_IMAGE" ]; then
-  python3 scripts/ops/env_set.py ALERT_DISPATCHER_IMAGE "$DISPATCHER_IMAGE"
+  python3 scripts/ops/env_set.py ALERT_DISPATCHER_IMAGE "$DISPATCHER_IMAGE" || DISPATCHER_PIN_FAILED=1
 fi
 
 # v116: the rollback index. Written the moment the containers switched, before
@@ -393,9 +398,10 @@ done
 
 # v276: the dispatcher runs its own image, so it is checked against its own WANT. kafka is
 # a stock image pinned in docker-compose.yml, like cloudflared, and has nothing to verify.
-if [ "$DISPATCHER_ON" = 1 ]; then
-  DISPATCHER_WANT=$(docker image inspect --format '{{.Id}}' "$DISPATCHER_IMAGE")
-  GOT=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q alert-dispatcher)")
+# Skipped when its start already failed (reported below).
+if [ "$DISPATCHER_ON" = 1 ] && [ "$DISPATCHER_UP_FAILED" = 0 ]; then
+  DISPATCHER_WANT=$(docker image inspect --format '{{.Id}}' "$DISPATCHER_IMAGE") || DISPATCHER_WANT="unknown"
+  GOT=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q alert-dispatcher)") || GOT="none"
   if [ "$GOT" != "$DISPATCHER_WANT" ]; then
     echo "  FAIL alert-dispatcher is running $GOT (wanted $DISPATCHER_WANT, $DISPATCHER_IMAGE)" >&2
     MISMATCH="$MISMATCH alert-dispatcher"
@@ -413,6 +419,17 @@ else
   echo "" >&2
   echo "Usually a container Compose decided not to recreate. Force it:" >&2
   echo "  docker compose up -d --no-build --force-recreate --wait" >&2
+  exit 1
+fi
+
+if [ "$DISPATCHER_UP_FAILED" = 1 ]; then
+  echo "DEPLOY FAILED -- the alert dispatcher did not start healthy. The other services are" >&2
+  echo "deployed, pinned and recorded. Investigate:" >&2
+  echo "  docker compose logs --tail=100 kafka kafka-init alert-dispatcher" >&2
+  exit 1
+fi
+if [ "$DISPATCHER_PIN_FAILED" = 1 ]; then
+  echo "DEPLOY FAILED -- could not pin ALERT_DISPATCHER_IMAGE=$DISPATCHER_IMAGE in .env." >&2
   exit 1
 fi
 
