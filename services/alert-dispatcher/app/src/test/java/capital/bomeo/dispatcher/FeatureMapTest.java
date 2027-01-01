@@ -15,6 +15,7 @@ import capital.bomeo.dispatcher.streams.PlanEvent;
 import capital.bomeo.dispatcher.streams.PlanState;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
@@ -92,7 +94,9 @@ class FeatureMapTest {
         for (String type : List.of("PlanCreated", "PlanEnded", "PlanCancelled", "TradeClosed", "MarketStatusChanged")) {
             assertThat(state).containsPattern("case\\s+(PlanEvent\\.)?" + type + "\\b");
         }
-        assertThat(state).doesNotContainPattern("\\bdefault\\s*(->|:)");
+        for (String src : List.of(state, codec, source("dispatch/Dispatcher.java"))) {
+            assertThat(src).doesNotContainPattern("\\bdefault\\s*(->|:)");
+        }
     }
 
     @Test
@@ -183,7 +187,12 @@ class FeatureMapTest {
         assertThat(entrypoint).contains("-XX:AOTCache=", "-XX:AOTCacheOutput=", "-XX:+UseCompactObjectHeaders",
                 "-XX:StartFlightRecording=", "maxsize=16m", "method-timing=", "-Xlog:aot",
                 "DiscordClient::send", "PlanStateProcessor::process");
-        String smoke = Files.readString(SVC.resolve("smoke-test.sh"));
+        // Code only: the header comments name the same evidence.
+        String smoke = Files.readString(SVC.resolve("smoke-test.sh")).lines()
+                .filter(l -> !l.strip().startsWith("#")).collect(Collectors.joining("\n"));
+        for (String check : List.of("check_aot", "check_flags", "check_jfr")) {
+            assertThat(smoke).as(check + " is called").containsPattern("(?m)^" + check + "$");
+        }
         assertThat(smoke).contains("VM.flags", "-XX:+UseCompactObjectHeaders", "jdk.MethodTiming", "[aot", "VmRSS");
         assertThat(Files.readString(SVC.resolve("Dockerfile"))).contains("entrypoint.sh train");
     }
@@ -209,12 +218,16 @@ class FeatureMapTest {
         assertThat(allMainSources()).doesNotContain("StructuredTaskScope", "StableValue");
         assertThat(Files.readString(APP.resolve("pom.xml"))).doesNotContain("--enable-preview");
         assertThat(Files.readString(SVC.resolve("tools/ReplayDlq.java"))).contains("StructuredTaskScope", "StableValue");
-        try (InputStream in = DispatcherApplication.class.getResourceAsStream("DispatcherApplication.class")) {
-            byte[] head = in.readNBytes(8);
-            int minor = ((head[4] & 0xFF) << 8) | (head[5] & 0xFF);
-            int major = ((head[6] & 0xFF) << 8) | (head[7] & 0xFF);
-            assertThat(major).as("class-file major version").isEqualTo(69);   // Java 25
-            assertThat(minor).as("preview class files carry 0xFFFF").isZero();
+        List<Path> classes;
+        try (Stream<Path> files = Files.walk(APP.resolve("target/classes"))) {
+            classes = files.filter(p -> p.toString().endsWith(".class")).toList();
+        }
+        assertThat(classes).hasSizeGreaterThanOrEqualTo(mainSources().size());
+        for (Path file : classes) {
+            ByteBuffer head = ByteBuffer.wrap(Files.readAllBytes(file));
+            int minor = Short.toUnsignedInt(head.getShort(4));
+            assertThat(Short.toUnsignedInt(head.getShort(6))).as(file + ": major (Java 25)").isEqualTo(69);
+            assertThat(minor).as(file + ": preview class files carry 0xFFFF").isZero();
         }
     }
 
