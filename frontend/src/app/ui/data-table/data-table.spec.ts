@@ -1851,7 +1851,7 @@ describe('no row motion (v277 §2.6)', () => {
 });
 
 describe('the inert compact line (v277 §2.4)', () => {
-  it('draws no ticker-cell hint button, which could not be tapped there', () => {
-    expect(DATA_TABLE_CSS).toMatch(/\.compact-row[^{]*\.ticker-cell > sb-hint[^{]*\{[^}]*display:\s*none/);
+  it('draws no hint button in any cell, since none could be tapped there', () => {
+    expect(DATA_TABLE_CSS).toMatch(/\.compact-row\s+::ng-deep\s+sb-hint\s*\{[^}]*display:\s*none/);
   });
 });

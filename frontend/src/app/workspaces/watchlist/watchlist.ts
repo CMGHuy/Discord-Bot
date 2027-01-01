@@ -157,7 +157,8 @@ export const WATCHLIST_COLUMNS: ColumnDef<Ticker>[] = [
   { key: 'tape', header: 'Tape', width: '1%', sortable: true, inlineFrom: 'sm' },
   { key: 'symbol', header: 'Symbol', value: (row) => row.symbol, sortable: true, compact: { line: 1, order: 1 } },
   { key: 'company_name', header: 'Company', value: (row) => text(row.company_name), sortable: true, inlineFrom: 'md', compact: { line: 2, order: 1 } },
-  { key: 'price', header: 'Price', numeric: true, inlineFrom: 'xs', compact: { line: 1, order: 2 } },
+  // drawer: true -- the inert phone row cannot open the source hint, so the drawer repeats the cell.
+  { key: 'price', header: 'Price', numeric: true, inlineFrom: 'xs', compact: { line: 1, order: 2, drawer: true } },
   { key: 'change_1d_pct', header: '1D%', value: (row) => pct(row.change_1d_pct), numeric: true, inlineFrom: 'xs', compact: { line: 1, order: 3 } },
   { key: 'change_1w_pct', header: '1W%', value: (row) => pct(row.change_1w_pct), numeric: true, inlineFrom: 'md' },
   { key: 'change_1m_pct', header: '1M%', value: (row) => pct(row.change_1m_pct), numeric: true, inlineFrom: 'md' },

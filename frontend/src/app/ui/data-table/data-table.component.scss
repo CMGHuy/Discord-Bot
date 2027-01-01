@@ -336,8 +336,9 @@ thead th:not(.expander-cell) {
 .compact-row {
   border-bottom: 1px solid var(--border);
 }
-/* v277 §2.4: the line is inert, so a ticker cell's hint button there is a dead control; the row drawer says it. */
-.compact-row ::ng-deep .ticker-cell > sb-hint {
+/* v277 §2.4: the line is inert, so a hint button there is a dead control. A column whose hint must stay
+   readable on a phone repeats in the row drawer (compact.drawer). */
+.compact-row ::ng-deep sb-hint {
   display: none;
 }
 

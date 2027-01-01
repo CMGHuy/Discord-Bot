@@ -757,8 +757,15 @@ describe('Watchlist on a phone (v179 §3.1)', () => {
     openRowDrawer(table());
     fixture.detectChanges();
     const shown = (fixture.componentInstance as unknown as { visible: string[] }).visible;
-    expect([...compactKeys(table()), ...drawerKeys(table())].sort()).toEqual([...shown].sort());
+    // Price is on both: the drawer repeats it so its source hint can be opened.
+    expect([...new Set([...compactKeys(table()), ...drawerKeys(table())])].sort()).toEqual([...shown].sort());
     expect(table().querySelector('sb-drawer.row-drawer h2')!.textContent!.trim()).toBe('NVDA');
+  });
+
+  it('repeats the price in the drawer, where a fallback hint can be tapped (the row is inert)', () => {
+    openRowDrawer(table());
+    fixture.detectChanges();
+    expect(drawerKeys(table())).toContain('price');
   });
 
   it('opens the drawer instead of navigating, and links to the ticker page from it', () => {
