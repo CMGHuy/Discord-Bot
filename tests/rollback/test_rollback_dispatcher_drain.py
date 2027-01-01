@@ -1,6 +1,7 @@
 """v276 spec Rollback: drain hand-offs before the dispatcher stops. The Python half runs
 against a fake queue; the shell half runs under bash with docker and python3 replaced by
 shell functions that log their arguments."""
+import builtins
 import importlib.util
 import io
 import os
@@ -55,16 +56,47 @@ def _drain(repo, clock, timeout=60):
     return rc, out.getvalue()
 
 
-def test_nothing_handed_off_drains_at_once():
+def test_one_zero_is_not_enough_the_settle_window_outlasts_the_relay():
     clock = Clock()
-    assert _drain(FakeRepo([0]), clock)[0] == 0 and clock.sleeps == []
+    assert _drain(FakeRepo([0]), clock)[0] == 0
+    assert drain_mod.SETTLE_S >= 35 and clock.t >= drain_mod.SETTLE_S
 
 
 def test_it_polls_until_the_last_hand_off_clears():
     clock = Clock()
     rc, out = _drain(FakeRepo([2, 1, 0]), clock)
-    assert rc == 0 and clock.sleeps == [2, 2]
+    assert rc == 0 and set(clock.sleeps) == {2}
+    assert clock.t >= 4 + drain_mod.SETTLE_S
     assert "no undelivered row is handed off" in out
+
+
+def test_a_late_publish_resets_the_settle_window():
+    clock = Clock()
+    assert _drain(FakeRepo([0, 1, 0]), clock)[0] == 0
+    assert clock.t >= 4 + drain_mod.SETTLE_S
+
+
+def test_rows_clearing_at_the_bound_still_get_the_whole_settle_window():
+    clock = Clock()
+    assert _drain(FakeRepo([1] * 30 + [0]), clock)[0] == 0
+    assert clock.t >= 60 + drain_mod.SETTLE_S
+
+
+def test_hand_offs_that_keep_coming_back_exit_3():
+    clock = Clock()
+    rc, out = _drain(FakeRepo([0, 1] * 60 + [0]), clock)
+    assert rc == 3 and "TIMED OUT" in out
+    assert clock.t <= 60 + drain_mod.SETTLE_S + 2
+
+
+def test_an_undelivered_direct_once_row_holds_the_drain():
+    """Published, but the hand_off write failed: no handed_off_at, only the mark."""
+    rows = [{"event_id": "ev-3", "kind": "alert", "lease_until": None, "payload": {"direct_once": True}}]
+    clock = Clock()
+    rc, out = _drain(FakeRepo([0], rows), clock, timeout=10)
+    assert rc == 3
+    assert "TIMED OUT with 1 row(s) still handed off" in out
+    assert "ev-3 kind=alert" in out and "direct_once=True" in out
 
 
 def test_a_row_still_handed_off_at_the_bound_is_reported_and_exits_3():
@@ -97,6 +129,32 @@ def test_main_passes_the_bound_and_the_interval(monkeypatch):
     assert drain_mod.main.__defaults__ == (None,)
 
 
+QUEUE_MODULE = "swingbot.core.db.repositories.notify_queue"
+
+
+def _fail_queue_import(monkeypatch, error):
+    real = builtins.__import__
+
+    def fake(name, *args, **kwargs):
+        if name == QUEUE_MODULE:
+            raise error
+        return real(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", fake)
+
+
+def test_a_missing_queue_module_means_an_old_image(monkeypatch):
+    _fail_queue_import(monkeypatch, ModuleNotFoundError("gone", name=QUEUE_MODULE))
+    assert drain_mod._repo() is None
+
+
+@pytest.mark.parametrize("error", [ModuleNotFoundError("no driver", name="psycopg"),
+                                   ImportError("cannot import name", name=QUEUE_MODULE)])
+def test_any_other_import_error_is_not_an_old_image(monkeypatch, error):
+    _fail_queue_import(monkeypatch, error)
+    with pytest.raises(type(error)):   # uncaught in the piped script: non-zero exit
+        drain_mod.main([])
+
+
 def test_this_tree_has_the_v276_repository():
     assert hasattr(drain_mod._repo(), "handoff_status")
 
@@ -118,7 +176,9 @@ docker() {
   echo "docker $*" >> "$LOG"
   case "$*" in
     "compose ps -q --status running bot") echo "${FAKE_BOT_ID:-}" ;;
-    *"config --services"*) if [ "${FAKE_HAS_DISPATCHER:-0}" = 1 ]; then printf 'kafka\nalert-dispatcher\n'; fi ;;
+    "compose kill"*) return "${FAKE_HUP_RC:-0}" ;;
+    *"config --services"*) [ -z "${FAKE_CONFIG_RC:-}" ] || return "$FAKE_CONFIG_RC"
+      if [ "${FAKE_HAS_DISPATCHER:-0}" = 1 ]; then printf 'kafka\nalert-dispatcher\n'; fi ;;
     "compose exec"*) cat > /dev/null; return "${FAKE_DRAIN_RC:-0}" ;;
   esac
 }
@@ -194,6 +254,18 @@ def test_a_failed_env_pin_stops_the_drain(shell, failure, drain_env):
                          **{failure: "1"}, **V276_ENV)
     assert rc == "rc=1"
     assert not [c for c in calls if c.startswith("docker")]
+
+
+def test_a_failed_sighup_stops_the_drain(shell):
+    rc, calls, _ = shell("dispatcher_drain drain.py", FAKE_HUP_RC="1", **V276_ENV)
+    assert rc == "rc=1"
+    assert not [c for c in calls if "exec" in c]
+
+
+def test_an_unreadable_compose_config_is_not_an_absent_dispatcher(shell):
+    rc, calls, _ = shell("dispatcher_stop", FAKE_CONFIG_RC="15")
+    assert rc == "rc=15"
+    assert not [c for c in calls if " stop " in c]
 
 
 @pytest.mark.parametrize("defined,stopped", [("1", True), ("0", False)])

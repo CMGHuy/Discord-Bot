@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # v276 spec Rollback: drain hand-offs, then stop the dispatcher stack. Sourced from the app
 # directory by scripts/ops/rollback_to.sh and scripts/ops/rollback_code.sh:
-#   dispatcher_drain <drain_alert_handoffs.py path>  0 drained, 3 still handed off / no bot
+#   dispatcher_drain <drain_alert_handoffs.py path>  0 drained, 3 still handed off / no bot,
+#                                                    other non-zero: a step failed
 #   dispatcher_pin_python                            re-pin the two keys after a restored .env
 #   dispatcher_stop                                  stop alert-dispatcher and kafka
 # An image older than v276 knows neither handed_off_at nor the nonces, so no row may still
@@ -36,14 +37,17 @@ dispatcher_drain() {
     echo "  for undelivered rows whose payload has handed_off_at, then re-run with DISPATCHER_DRAIN=skip." >&2
     return 3
   fi
-  docker compose kill -s HUP bot >/dev/null
+  docker compose kill -s HUP bot >/dev/null || return
   docker compose exec -T bot python - --timeout "$DISPATCHER_DRAIN_TIMEOUT_S" < "$1" || rc=$?
   return "$rc"
 }
 
 dispatcher_stop() {
   # grep without -q: under pipefail an early exit would fail the writer (SIGPIPE).
-  if docker compose --profile dispatcher config --services 2>/dev/null | grep -x alert-dispatcher >/dev/null; then
+  local services
+  # An unreadable config is a failure, never "no dispatcher here".
+  services="$(docker compose --profile dispatcher config --services)" || return
+  if printf '%s\n' "$services" | grep -x alert-dispatcher >/dev/null; then
     docker compose --profile dispatcher stop alert-dispatcher kafka
   fi
 }
