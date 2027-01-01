@@ -201,3 +201,9 @@ def test_the_shadow_log_appends_one_line_per_call(tmp_path):
 def test_an_unwritable_shadow_log_never_raises(tmp_path, caplog):
     env.append_shadow_log({"type": "shadow_sent"}, str(tmp_path))   # a directory
     assert "not written" in caplog.text
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_a_number_json_does_not_have_is_refused(value):
+    with pytest.raises(ValueError):
+        env.encode({"price": value})

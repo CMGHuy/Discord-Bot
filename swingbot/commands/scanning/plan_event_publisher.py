@@ -67,13 +67,13 @@ async def _publish_row(row: dict, repo, publisher, now: datetime) -> bool:
     event_id = row["event_id"]
     try:
         doc = await _event_for(row)
+        value = kafka_envelope.encode(doc)
     except (ValueError, jsonschema.ValidationError) as exc:
         log.warning("plan_event skipped event=%s reason=%s", event_id, exc)
         await asyncio.to_thread(repo.mark_event_published, event_id, now=now)
         return False
-    await publisher.publish(kafka_envelope.TOPIC_PLAN_EVENTS, _record_key(doc),
-                            kafka_envelope.encode(doc), {"event_id": event_id},
-                            timeout_s=PUBLISH_TIMEOUT_S)
+    await publisher.publish(kafka_envelope.TOPIC_PLAN_EVENTS, _record_key(doc), value,
+                            {"event_id": event_id}, timeout_s=PUBLISH_TIMEOUT_S)
     await asyncio.to_thread(repo.mark_event_published, event_id, now=now)
     return True
 

@@ -151,6 +151,21 @@ def test_a_row_that_cannot_become_a_fact_is_marked_and_skipped(make, plan, on, m
                for r in caplog.records)
 
 
+def test_a_fact_with_a_nan_is_skipped_and_never_blocks_the_queue(on, monkeypatch, caplog):
+    bad, later = ROWS["plan_transition"](), ROWS["market_shock"]()
+    build = pub.plan_events.to_plan_event
+
+    def to_plan_event(row, plan):
+        doc = build(row, plan)
+        return {**doc, "nan": float("nan")} if row is bad else doc
+
+    monkeypatch.setattr(pub.plan_events, "to_plan_event", to_plan_event)
+    repo, publisher = Repo(bad, later), Publisher()
+    assert _tick(repo, publisher) == 1
+    assert [event_id for event_id, _ in repo.marked] == [bad["event_id"], later["event_id"]]
+    assert f"plan_event skipped event={bad['event_id']}" in caplog.text
+
+
 def test_a_publish_error_stops_the_pass_and_marks_nothing_after_it(on):
     rows = [ROWS["plan_transition"](), ROWS["trade_closed"](), ROWS["market_shock"]()]
     repo, publisher = Repo(*rows), Publisher(fail_on=rows[1]["event_id"])

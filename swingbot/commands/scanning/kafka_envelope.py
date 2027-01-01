@@ -106,8 +106,10 @@ def shadow_copy(envelope: dict, channel_id: str) -> dict:
 
 
 def encode(doc: dict) -> bytes:
-    """The wire bytes: canonical JSON, UTF-8."""
-    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    """The wire bytes: canonical JSON, UTF-8. ValueError on NaN or an infinity,
+    which JSON does not have and the reader would reject."""
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                      allow_nan=False).encode("utf-8")
 
 
 def is_oversize(value: bytes) -> bool:

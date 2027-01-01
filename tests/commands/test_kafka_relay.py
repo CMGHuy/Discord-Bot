@@ -334,6 +334,22 @@ def test_an_envelope_that_cannot_be_built_goes_direct(wired, monkeypatch, caplog
     assert "cause=envelope_failed: unsupported_send_kwarg:tts" in caplog.text
 
 
+def test_a_nan_in_an_embed_goes_direct(wired, caplog):
+    embed = SimpleNamespace(to_dict=lambda: {"title": "AAPL", "price": float("nan")})
+
+    def prepared(event):
+        built = _prepared(event)
+        built.posts[0].kwargs["embed"] = embed
+        return built
+
+    wired(prepared)
+    repo, pub, breaker = Repo(), Pub(), _breaker()
+    assert _relay(repo, _event(), pub=pub, breaker=breaker) == relay.DIRECT
+    assert pub.sent == [] and not breaker.is_open()
+    assert ("mark", "e-1", {DIRECT_ONCE: True}) in repo.trace
+    assert "cause=envelope_failed: Out of range float" in caplog.text
+
+
 def test_a_lost_direct_mark_still_goes_direct(wired, caplog):
     wired(_prepared)
     repo, breaker, event = Repo(mark=RuntimeError("db down")), _breaker(), _event()
