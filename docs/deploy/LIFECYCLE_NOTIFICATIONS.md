@@ -59,6 +59,33 @@ re-held row counts as pending in the health panel, so an oldest-pending age
 up to `ALERT_FULL_HOLD_S` is normal while this switch is on. A row without
 `full_pending` (any v263 row) takes the v263 path unchanged.
 
+## Delivery modes (v276)
+
+`ALERT_DELIVERY` decides who posts a claimed row. With `python`, the default,
+nothing above changes. With `shadow`, the bot posts as before, and a copy of
+each posted row also goes through Kafka to the Java dispatcher, which posts it
+to a test channel for comparison. With `java`, the bot still claims the row and
+runs every gate and renderer, then hands the rendered posts to the dispatcher
+instead of calling Discord:
+
+- A handed-off row's lease is its deadline plus 15 s (35 s by default) instead
+  of 120 s. The dispatcher never starts a post after the deadline.
+- Every post carries a per-role Discord nonce, so a re-post by either side
+  returns the existing message instead of a second one.
+- The dispatcher's result is applied to the row by a consumer inside the bot.
+  While that consumer is unhealthy, handed-off rows are held, not reclaimed,
+  for at most `ALERT_HELD_MAX_S` (300 s). After that they post directly, and
+  an `alert` row carries the banner
+  `⚠ Delayed {minutes} min — re-check the entry before placing the order`.
+- A broker outage costs one 2 s timeout and then 60 s of direct posting.
+- Health counts handed-off rows as pending. The tick's log line adds
+  `handed_off=`, `deferred=` and `mode=`. The ops channel pings for a held row
+  and warns for a row due for more than 3 minutes.
+
+Retries, backoff and attempt limits are unchanged: a hand-off is not an attempt,
+and a failed result is one. Rollout, switches and the signing-secret rotation:
+DEPLOY_HETZNER.md § v276 alert dispatcher rollout.
+
 ## Rollback
 
 Prefer a forward repair. If rollback is required, stop the new consumer and pause admin close/cancel writes first; take and verify a database backup and record the pending queue. Application and schema rollback must be planned together. The downgrade copies promoted delivery fields into doc and preserves every queue row and immutable snapshot; a later re-upgrade preserves canonical identity.
@@ -79,3 +106,8 @@ monitor rollout); rows already queued are still delivered by this release.
 render process rollout gives the read-only count). A v263-era image that
 meets such a row posts its stored simple embed and the plan's fallback full
 embed without a chart.
+
+**v276 hand-offs.** An image older than v276 knows neither `handed_off_at` nor
+the nonces. Never roll back past v276 while a row is handed off: the rollback
+scripts drain first (`ALERT_DELIVERY=python`, `PLAN_EVENTS_PUBLISH=off`, wait
+at most 60 s) and stop for the partner if a row is still out.
