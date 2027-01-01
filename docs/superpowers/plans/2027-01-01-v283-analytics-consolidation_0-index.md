@@ -194,6 +194,15 @@ Author's calls, **check in review**:
 9. **`/analytics/heat-grid` is removed** in release 2 once the new grid replaces its only reader; about ten test files use its key as their example view and switch to `analytics.edge`. `sb-heat-grid` and `sb-dot-plot` go with it if the gallery is their last caller.
 10. **Tier** is the pooled `strategy` row of the badge registry (`active_rows(preferred="yfinance")`), or none. `get_badge` is not used: it answers WEAK for a strategy that has no row, and would label it.
 
+Found while the parts were written (binding for later parts):
+
+- **Every new route** also joins `ANALYTICS_GETS` in `tests/admin_perf/test_read_scope_routes.py` and `PREBUILT_ROUTE_KEYS` in `tests/admin_perf/test_conditional_routes.py` in the task that adds the route (V283-5, 7, 8, 12): those lists must match the routes exactly.
+- **V283-8** imports `ranked_strategies` and `total_r` from `edge_body.py` (V283-6).
+- **Floors.** A grid cell's 20-trade floor counts trades with a computable R; a group's average uses the same trades as its range.
+- **Empty book:** `net_r` is 0.0 and shares are 0.0, so a page tests for empty `steps` or `n` 0, never for null.
+- **Trend days** are UTC `closed_at[:10]`, matching the date filter.
+- **Re-recording a golden:** `record_golden.write_golden` never overwrites; delete the file first, and only the files the task names.
+
 ## Shared contracts
 
 Every R is rounded to 4 decimals, money to 2, shares to 1. `null` means not known or withheld, never zero.
