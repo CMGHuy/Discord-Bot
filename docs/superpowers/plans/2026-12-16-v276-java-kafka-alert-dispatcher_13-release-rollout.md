@@ -316,7 +316,7 @@ stat -c '%U:%G %a' .env
 EOF
 ```
 
-Expected: `env_set: ALERT_SIGNING_SECRET updated in place …` and the same for `COMPOSE_PROFILES`, with no value shown; `kafka-init: 6 topics ready on kafka:9092`; `kafka` and `alert-dispatcher` both `(healthy)`; `/swing-kafka 300 536870912` and `/swing-alert-dispatcher 300 301989888`; `.env` still owned by `deploy:deploy`. If `up --wait` fails, read `docker compose logs --tail 50 alert-dispatcher kafka` and run the rollback below. The bot is unaffected: it posts by itself in `python` mode.
+Expected: `env_set: ALERT_SIGNING_SECRET updated in place …` and the same for `COMPOSE_PROFILES`, with no value shown; `kafka-init: 6 topics ready on kafka:9092`; `kafka` and `alert-dispatcher` both `(healthy)`; `/swing-kafka 300 536870912` and `/swing-alert-dispatcher 300 335544320`; `.env` still owned by `deploy:deploy`. If `up --wait` fails, read `docker compose logs --tail 50 alert-dispatcher kafka` and run the rollback below. The bot is unaffected: it posts by itself in `python` mode.
 
 - [ ] **Step 2: Publish plan events**
 
@@ -367,7 +367,7 @@ EOF
 bash scripts/ops/ssh-hetzner.sh "tail -n 1 /opt/swing-bot/backups/deploys.jsonl"
 ```
 
-**Go only on `verdict: PASS`, exit 0:** min `MemAvailable` ≥ 300 MB; swap ≤ 200 MB; `si` mean < 50 pages/s; scan p95 ≤ pass A's × 1.10; no container restarted; no OOM kill. Both new containers must appear in the samples, and no deploy may have run during the session. Record the two memory maxima beside the spec's targets (broker cap 512 MB; dispatcher ≤ 240 MB). They are not bars of the gate.
+**Go only on `verdict: PASS`, exit 0:** min `MemAvailable` ≥ 300 MB; swap ≤ 200 MB; `si` mean < 50 pages/s; scan p95 ≤ pass A's × 1.10; no container restarted; no OOM kill. Both new containers must appear in the samples, and no deploy may have run during the session. Record the two memory maxima beside the spec's targets (broker cap 512 MB; dispatcher ≤ 280 MiB). They are not bars of the gate.
 
 Exit 3: repeat Step 4 on the next full session. Exit 1: run the rollback below, record row B with its reasons, and give the partner both rows.
 

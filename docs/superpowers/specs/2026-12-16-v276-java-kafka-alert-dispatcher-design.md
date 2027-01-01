@@ -414,7 +414,7 @@ service switches over primitives in a way that reads better with it.
 Not used, and the README says so rather than forcing them: Foreign Function &
 Memory API (no native library to call), Class-File API (no bytecode to
 generate), Vector API (incubator; nothing to vectorise), Generational
-Shenandoah (SerialGC is the right collector for a 96 MB heap).
+Shenandoah (SerialGC is the right collector for a 72 MB heap).
 
 **Adapters:**
 
@@ -458,11 +458,13 @@ Shenandoah (SerialGC is the right collector for a 96 MB heap).
     **503 with `Retry-After`**, never 500; ops-watch ignores a 503 for 2
     minutes after a dispatcher start. A restart rebuilds the in-memory stores
     from their changelogs (seconds at this size).
-  - Client budgets fit the 96 MB heap: `num.stream.threads=1`,
+  - Client budgets fit the 72 MB heap: `num.stream.threads=1`,
     `statestore.cache.max.bytes=2MiB`; every producer (dispatcher result,
     DLQ, Streams) `buffer.memory=4MiB`; consumers `fetch.max.bytes=4MiB`,
-    `max.partition.fetch.bytes=2.5MiB` (one 2 MiB alert fits). A test boots
-    the full context with `-Xmx96m` and runs the burst test without
+    `max.partition.fetch.bytes=2.5MiB` (one 2 MiB alert fits); since
+    V276-36b the `alerts.v1` consumer uses 1 MiB for both and
+    `max.poll.records=1` (a larger alert still arrives, alone). A test boots
+    the full context with `-Xmx72m` and runs the burst test without
     `OutOfMemoryError`.
   - These projections are display and ops data only; Postgres stays the truth.
 - `tools/ReplayDlq.java`: a single-file CLI shipped in the image. The image
@@ -507,12 +509,14 @@ reports at ≥ 15, the same bar as the Python gate's "< 15") fails `mvn verify`;
 one test fixture method at 15 proves the setting.
 
 **Footprint (tuned HotSpot, partner's choice over a native image, 2026-12-16):**
-`-XX:+UseSerialGC -Xmx96m -XX:MaxMetaspaceSize=96m -Xss512k
+`-XX:+UseSerialGC -Xmx72m -XX:MaxMetaspaceSize=96m -Xss512k
 -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders
--XX:AOTCache=app.aot -XX:StartFlightRecording=…maxsize=16m` (JFR's native
+-XX:AOTCache=app.aot -XX:StartFlightRecording=…maxsize=16m
+-XX:+ExitOnOutOfMemoryError`, plus the native-memory flags measured in
+V276-36b (`entrypoint.sh` `NATIVE_FLAGS`, `MALLOC_ARENA_MAX=2`) (JFR's native
 buffers count against the cap and are inside the 280 MiB RSS bar), Spring Boot
 with lazy initialisation off but unused auto-configurations excluded.
-Measured idle RSS about 250 MiB; compose `mem_limit: 320m`, `cpus: "0.25"`,
+Measured idle RSS about 227 MiB (V276-36b); compose `mem_limit: 320m`, `cpus: "0.25"`,
 `oom_score_adj: 300`. The plan's first Java task measures RSS idle and under
 the Testcontainers burst test and fails if it exceeds 280 MiB (partner, 2026-12-22: raised from 240 MB / cap 288m after idle measured 248–262 MiB).
 

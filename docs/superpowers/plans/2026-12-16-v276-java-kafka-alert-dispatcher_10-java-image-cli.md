@@ -3,7 +3,7 @@
 **Spec:** [2026-12-16-v276-java-kafka-alert-dispatcher-design.md](../specs/2026-12-16-v276-java-kafka-alert-dispatcher-design.md)
 **Index:** [2026-12-16-v276-java-kafka-alert-dispatcher_0-index.md](2026-12-16-v276-java-kafka-alert-dispatcher_0-index.md) — Global Constraints, Review Focus, Parallelisation, the task ledger and `## Handoff` live there and bind every task below.
 
-Tasks V276-36..V276-37b (V276-38 and V276-38b are in part file `_10b-java-feature-map.md`, for the 1500-line cap). V276-36 builds the image: an extracted layered jar, an AOT cache trained during the build, the JFR ring, an entrypoint that owns every JVM flag, and `smoke-test.sh`, which checks the evidence the JVM itself emits. V276-36b adds the burst test that holds the image to the 240 MB RSS bar under its compose caps. V276-37 is the `ReplayDlq` single-file CLI and the `tools-test` module that compiles it with `--enable-preview`, and V276-37b is its Testcontainers test for `replay-shadow`. V276-38 (in `_10b`) pins the Java 25 feature map with one test per row, and V276-38b writes the recruiter-facing README.
+Tasks V276-36..V276-37b (V276-38 and V276-38b are in part file `_10b-java-feature-map.md`, for the 1500-line cap). V276-36 builds the image: an extracted layered jar, an AOT cache trained during the build, the JFR ring, an entrypoint that owns every JVM flag, and `smoke-test.sh`, which checks the evidence the JVM itself emits. V276-36b adds the burst test that holds the image to the 280 MiB RSS bar under its compose caps. V276-37 is the `ReplayDlq` single-file CLI and the `tools-test` module that compiles it with `--enable-preview`, and V276-37b is its Testcontainers test for `replay-shadow`. V276-38 (in `_10b`) pins the Java 25 feature map with one test per row, and V276-38b writes the recruiter-facing README.
 
 Abbreviations (index): `SVC` = `services/alert-dispatcher`, `J` = `SVC/app/src/main/java/capital/bomeo/dispatcher`, `JT` = `SVC/app/src/test/java/capital/bomeo/dispatcher`.
 
@@ -14,7 +14,7 @@ Abbreviations (index): `SVC` = `services/alert-dispatcher`, `J` = `SVC/app/src/m
 - V276-30b: a DLQ record on `alerts.v1.dlq` (1 partition) keeps the source key (`plan_id`, or the `kind` for status rows), the value and every original header, including `x-sig`, plus `x-exception-class` and `x-exception-message` (at most 500 chars).
 - V276-21 fixtures: `contracts/fixtures/alert-event/alert-single.json` (a full envelope, phase `single`) and `contracts/fixtures/signed/alert-event.signed.json` `{"secret", "value_b64", "x-sig", "key_hex"}`.
 - V276-25/25b/28/29/29b/32..35 type names, as the ledger gives them: records `AlertEvent`, `Post`, `Attachment` (`J/envelope`), `PlanState`, `DeliveryStats` (`J/streams`); sealed `DiscordResponse` (`J/discord`), `DeliveryResult` (`J/result`), `PlanEvent` (`J/streams`, nested records); `LogContext.run(AlertEvent, Callable<T>)` and `LogContext.EVENT_ID`; `PlanStateProcessor::process`, `DeliveryStats::add`, `DiscordClient::send`; `StatsController` (`J/web`), which uses `Gatherers.windowSliding`; `/actuator/health` on port 8080.
-- Global Constraints: the JVM flags, the RSS bar of 240 MB, compose `mem_limit: 288m`, the six topics with their partition counts, the IT broker image `apache/kafka:4.1.1` (Handoff, part 8).
+- Global Constraints: the JVM flags, the RSS bar of 280 MiB, compose `mem_limit: 320m`, the six topics with their partition counts, the IT broker image `apache/kafka:4.1.1` (Handoff, part 8).
 
 **Decisions this part pins (check in review):**
 - **The runtime base is `eclipse-temurin:25-jdk-noble`, not the JRE.** The spec runs `ReplayDlq.java` through the source launcher, which needs `jdk.compiler`, and the smoke test needs `jcmd` and `jfr` inside the container. Neither ships in the JRE. The major version is pinned and the patch comes with the monthly rebuild, the same policy as V276-24's `maven:3.9.16-eclipse-temurin-25`. The AOT cache is trained inside the image, so it always matches its JDK. The extra disk does not count against RSS.
@@ -48,11 +48,11 @@ First half of ledger row V276-36 (split at the 20 KB cap): the image and its idl
   - Build: `docker build -f services/alert-dispatcher/Dockerfile -t swing-alert-dispatcher:local .` **from the repo root**. Stages `build`, `base`, `profiling` and `runtime`; `runtime` is last, so it is the default target.
   - Layout: `/app/alert-dispatcher.jar`, `/app/lib/*.jar`, `/app/app.aot`, `/app/tools/` (V276-37 puts `ReplayDlq.java` there), `/app/entrypoint.sh`, JFR ring `/app/logs/alert-dispatcher.jfr` (recording name `dispatcher`).
   - `entrypoint.sh run|train|healthcheck` (`ENTRYPOINT ["/app/entrypoint.sh"]`, `CMD ["run"]`). `healthcheck` exits 0 iff `GET http://127.0.0.1:8080/actuator/health` returns a body containing `"status":"UP"`.
-  - `smoke-test.sh <image>`: exits 1, printing one `FAIL:` line per miss, when idle RSS is above 240 MiB, no `-Xlog:aot` line shows the cache, an `[aot]` warning or error appears, a flag is missing from `jcmd VM.flags`, the JFR dump has no `jdk.MethodTiming` event, or the image's environment carries `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `DISPATCHER_JFR_EXTRA`. It honours `SMOKE_IDLE_S` (default 60) and `MVN` (V276-36b).
+  - `smoke-test.sh <image>`: exits 1, printing one `FAIL:` line per miss, when idle RSS is above 280 MiB, no `-Xlog:aot` line shows the cache, an `[aot]` warning or error appears, a flag is missing from `jcmd VM.flags`, the JFR dump has no `jdk.MethodTiming` event, or the image's environment carries `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `DISPATCHER_JFR_EXTRA`. It honours `SMOKE_IDLE_S` (default 60) and `MVN` (V276-36b).
   - Maven profile `profiling` (`app/pom.xml`) and Docker target `profiling`: the only places JEP 509's `jdk.CPUTimeSample` is switched on.
 
 **Decisions this task pins (spec § Java side, Footprint, feature-map runtime rows; Handoff 10 and 13):**
-- **One flag list.** `entrypoint.sh` holds `HEAP_FLAGS=(-XX:+UseSerialGC -Xmx96m -XX:MaxMetaspaceSize=96m -Xss512k -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders)`. `train` and `run` both use it, because an AOT cache is used only when GC and object-header settings match the training run. `run` adds `-XX:AOTCache=/app/app.aot -Xlog:aot -XX:StartFlightRecording=<jfr>`. `train` adds `-XX:AOTCacheOutput=/app/app.aot -Dspring.context.exit=onRefresh` (JEP 514's one-step training; Spring exits once the context has refreshed, before any listener or Streams thread starts). **Changed by V276-36b** to meet the burst bar: `-Xmx72m`, and `run` also passes `NATIVE_FLAGS`: `-Djdk.nio.maxCachedBufferSize=65536 -XX:CICompilerCount=2 -XX:CompileCommand=MemLimit,*.*,8M~stop -XX:FlightRecorderOptions:memorysize=2m -XX:TrimNativeHeapInterval=5000`, with `MALLOC_ARENA_MAX=2`. The code blocks below show the first version.
+- **One flag list.** `entrypoint.sh` holds `HEAP_FLAGS=(-XX:+UseSerialGC -Xmx72m -XX:MaxMetaspaceSize=96m -Xss512k -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders)`. `train` and `run` both use it, because an AOT cache is used only when GC and object-header settings match the training run. `run` adds `-XX:AOTCache=/app/app.aot -Xlog:aot -XX:StartFlightRecording=<jfr>`. `train` adds `-XX:AOTCacheOutput=/app/app.aot -Dspring.context.exit=onRefresh` (JEP 514's one-step training; Spring exits once the context has refreshed, before any listener or Streams thread starts). **Changed by V276-36b** to meet the burst bar: `-Xmx72m`, and `run` also passes `NATIVE_FLAGS`: `-Djdk.nio.maxCachedBufferSize=65536 -XX:CICompilerCount=2 -XX:CompileCommand=MemLimit,*.*,8M~stop -XX:FlightRecorderOptions:memorysize=2m -XX:TrimNativeHeapInterval=5000`, with `MALLOC_ARENA_MAX=2`, and `-XX:+ExitOnOutOfMemoryError`, so compose restarts a container whose listener ran out of heap. The code blocks below show `HEAP_FLAGS` only.
 - **JFR option:** `name=dispatcher,filename=/app/logs/alert-dispatcher.jfr,maxsize=16m,disk=true,dumponexit=true,method-timing=capital.bomeo.dispatcher.discord.DiscordClient::send;capital.bomeo.dispatcher.streams.PlanStateProcessor::process;capital.bomeo.dispatcher.streams.DeliveryStats::add`, then `,${DISPATCHER_JFR_EXTRA}` when that variable is set. Only the `profiling` stage sets it.
 - **`JAVA_TOOL_OPTIONS` and `JDK_JAVA_OPTIONS` are unset by the entrypoint**, with one stderr line when either was set, so no flag reaches `jcmd`, `jfr` or the CLI by inheritance.
 - **Training runs with throwaway values:** `ALERT_SIGNING_SECRET=aot-training DISCORD_TOKEN=aot-training KAFKA_BOOTSTRAP=127.0.0.1:9092`. A resolvable bootstrap address keeps the Kafka client configs valid, nothing listens there, and nothing is started before the exit.
@@ -67,7 +67,7 @@ First half of ledger row V276-36 (split at the 20 KB cap): the image and its idl
 # v276: alert-dispatcher image smoke test. Usage: bash services/alert-dispatcher/smoke-test.sh <image>
 # Starts a throwaway single-node broker and the image on a private network, then checks the
 # evidence the JVM itself emits: the AOT cache loaded (-Xlog:aot), the footprint flags in
-# jcmd VM.flags, jdk.MethodTiming events in the JFR ring, and idle RSS within 240 MiB.
+# jcmd VM.flags, jdk.MethodTiming events in the JFR ring, and idle RSS within 280 MiB.
 # Prints one FAIL line per miss and exits 1. SMOKE_IDLE_S (default 60) sets the idle wait.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash would rewrite /proc/... and /app/... arguments
@@ -75,9 +75,9 @@ export MSYS_NO_PATHCONV=1   # Git Bash would rewrite /proc/... and /app/... argu
 
 image="${1:?usage: smoke-test.sh <image>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly RSS_LIMIT_KB=$((240 * 1024))
+readonly RSS_LIMIT_KB=$((280 * 1024))
 readonly KAFKA_IMAGE=apache/kafka:4.1.1
-readonly FLAGS=(-XX:+UseSerialGC -XX:MaxHeapSize=100663296 -XX:MaxMetaspaceSize=100663296
+readonly FLAGS=(-XX:+UseSerialGC -XX:MaxHeapSize=75497472 -XX:MaxMetaspaceSize=100663296
   -XX:ThreadStackSize=512 -XX:ReservedCodeCacheSize=33554432 -XX:+UseCompactObjectHeaders)
 run_id="ad-smoke-$$"
 net="$run_id-net" broker="$run_id-kafka" app="$run_id-app"
@@ -125,7 +125,7 @@ start_broker() {
 }
 
 start_app() {
-  docker run -d --name "$app" --network "$net" --memory 288m --memory-swap 288m \
+  docker run -d --name "$app" --network "$net" --memory 320m --memory-swap 320m \
     -e KAFKA_BOOTSTRAP=kafka:9092 -e ALERT_SIGNING_SECRET=smoke-secret \
     -e DISCORD_TOKEN=smoke-token -e DISPATCHER_DISCORD_BASEURL=http://127.0.0.1:9 \
     "$image" >/dev/null
@@ -227,7 +227,7 @@ readonly AOT=/app/app.aot
 readonly JFR_FILE=/app/logs/alert-dispatcher.jfr
 readonly TIMED='capital.bomeo.dispatcher.discord.DiscordClient::send;capital.bomeo.dispatcher.streams.PlanStateProcessor::process;capital.bomeo.dispatcher.streams.DeliveryStats::add'
 # Shared by train and run: the AOT cache is used only when these match the training run.
-readonly HEAP_FLAGS=(-XX:+UseSerialGC -Xmx96m -XX:MaxMetaspaceSize=96m -Xss512k
+readonly HEAP_FLAGS=(-XX:+UseSerialGC -Xmx72m -XX:MaxMetaspaceSize=96m -Xss512k
   -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders)
 
 if [[ -n "${JAVA_TOOL_OPTIONS:-}${JDK_JAVA_OPTIONS:-}" ]]; then
@@ -384,7 +384,7 @@ Run: `docker build -f services/alert-dispatcher/Dockerfile -t swing-alert-dispat
 Expected: exit 0. The training step logs Spring's start and exits, and `test -s /app/app.aot` passes. The `load build context` line transfers a few MB, not the repo.
 
 Run: `bash services/alert-dispatcher/smoke-test.sh swing-alert-dispatcher:local`
-Expected: `smoke: idle RSS <n> kB (limit 245760 kB)`, `smoke: no ReplayDlq.java yet`, `smoke: PASS (swing-alert-dispatcher:local)`, exit 0.
+Expected: `smoke: idle RSS <n> kB (limit 286720 kB)`, `smoke: no ReplayDlq.java yet`, `smoke: PASS (swing-alert-dispatcher:local)`, exit 0.
 
 If the AOT check fails, run the image with `docker run --rm --entrypoint java swing-alert-dispatcher:local -XX:AOTCache=/app/app.aot -Xlog:aot -version` and read the JVM's exact `[aot]` line. Then tighten the grep to that line's wording. Never loosen it to match nothing.
 
@@ -415,7 +415,7 @@ git commit -m "feat(v276): alert-dispatcher image with AOT cache, JFR ring and J
 
 **Model:** sonnet — one Testcontainers test against the built image, with every number pinned; the profile wiring is mechanical.
 
-Second half of ledger row V276-36 (split at the 20 KB cap). The spec bars the image at 240 MB RSS idle **and** under the burst, with `-Xmx96m` and no `OutOfMemoryError`. The test runs the real image, with its real entrypoint flags, inside the compose memory cap (288m, no swap), and measures the process's own `VmRSS`.
+Second half of ledger row V276-36 (split at the 20 KB cap). The spec bars the image at 280 MiB RSS idle **and** under the burst, with `-Xmx72m` and no `OutOfMemoryError`. The test runs the real image, with its real entrypoint flags, inside the compose memory cap (320m, no swap), and measures the process's own `VmRSS`.
 
 **Files:**
 - Create: `services/alert-dispatcher/app/src/test/java/capital/bomeo/dispatcher/MemoryBudgetIT.java`
@@ -427,10 +427,10 @@ Second half of ledger row V276-36 (split at the 20 KB cap). The spec bars the im
 - Produces: `mvn -pl app -Pimage-it verify -Ddispatcher.image=<image>` runs `MemoryBudgetIT` alone (no surefire tests, no PMD). A plain `mvn verify` never runs it, because it needs a built image. `smoke-test.sh` runs it unless `SMOKE_SKIP_BURST=1`, through `$MVN` when that is set (CI: `MVN=mvn`) and `mvn-docker.sh` otherwise.
 
 **Decisions this task pins:**
-- **The burst:** 300 small envelopes and 30 near-2 MiB ones (a 1,400,000-byte PNG, about 1.87 MB of base64, under the 1.9 MiB oversize line), all published at once to `alerts.v1` with distinct `plan_id` keys. Every one must come back `delivered`. RSS is sampled every 500 ms from `/proc/1/status` (`java` is PID 1, because the entrypoint `exec`s it), and the maximum must be at most 240 MiB (245,760 kB).
+- **The burst:** 300 small envelopes and 30 near-2 MiB ones (a 1,400,000-byte PNG, about 1.87 MB of base64, under the 1.9 MiB oversize line), all published at once to `alerts.v1` with distinct `plan_id` keys. Every one must come back `delivered`. RSS is sampled every 500 ms from `/proc/1/status` (`java` is PID 1, because the entrypoint `exec`s it), and the maximum must be at most 280 MiB (286,720 kB).
 - **Discord is a WireMock container** (`wiremock/wiremock:3.13.1`, alias `discord`), so the dispatcher reaches it by network alias. Stubs: `POST /channels/<digits>/messages` returns `{"id":"1300000000000000001"}`, and `GET /users/@me` returns `{"id":"1","username":"burst"}`, so V276-35's health is `UP`. Check that the WireMock tag exists on Docker Hub before pinning it, as V276-24 did for its pins, and use the newest 3.13.x when 3.13.1 is gone.
 - **The broker** is Testcontainers' `apache/kafka:4.1.1` with `withListener("kafka:19092")` for in-network clients. The test creates the six topics with the Global Constraints partition counts, and `max.message.bytes=2097152` on `alerts.v1` and `alerts.v1.dlq`.
-- **Caps as in compose:** memory 288 MiB with memory-swap equal to it (no swap), so an overshoot is an OOM kill, which the test also asserts against.
+- **Caps as in compose:** memory 320 MiB with memory-swap equal to it (no swap), so an overshoot is an OOM kill, which the test also asserts against.
 - **Missing image property is a failure, not a skip:** `@BeforeAll` fails with `set -Ddispatcher.image (smoke-test.sh passes it)`.
 
 - [ ] **Step 1: Write the failing test**
@@ -497,8 +497,8 @@ import tools.jackson.databind.node.ObjectNode;
 @TestMethodOrder(OrderAnnotation.class)
 class MemoryBudgetIT {
 
-    static final long RSS_LIMIT_KB = 240L * 1024;
-    static final long CAP_BYTES = 288L * 1024 * 1024;
+    static final long RSS_LIMIT_KB = 280L * 1024;
+    static final long CAP_BYTES = 320L * 1024 * 1024;
     static final String SECRET = "burst-secret";
     static final int SMALL = 300;
     static final int LARGE = 30;

@@ -326,7 +326,7 @@ procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----
 @@stats
 swing-bot|99.53%|712.3MiB / 3.725GiB
 swing-db|12.10%|1.2GiB / 3.725GiB
-alert-dispatcher|0.40%|512KiB / 288MiB
+alert-dispatcher|0.40%|512KiB / 320MiB
 @@state
 /swing-bot|0|false
 /swing-db|0|false

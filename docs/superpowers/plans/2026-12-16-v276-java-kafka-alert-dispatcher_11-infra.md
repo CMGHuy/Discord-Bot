@@ -14,7 +14,7 @@ Tasks V276-39..V276-42 (V276-42b is in part file `_11b-rollback.md`, for the 150
 
 **Decisions this part pins (check in review):**
 - **The dispatcher gets an explicit `environment:` list, not `env_file: .env`.** The Java service holds no database connection (Global Constraints), so it never receives `DATABASE_URL`, `POSTGRES_PASSWORD` or the admin credentials. `KAFKA_BOOTSTRAP` is fixed to `kafka:9092` inside the compose network, so a developer's `.env` value `localhost:29092` for the host-side bot never reaches the container.
-- **Limit-only memory.** `kafka` (512m) and `alert-dispatcher` (288m) carry `mem_limit` with no `mem_reservation`, because the spec gives none. `tests/db/test_compose.py` gains a `CAP_ONLY` table beside `MEMORY`.
+- **Limit-only memory.** `kafka` (512m) and `alert-dispatcher` (320m) carry `mem_limit` with no `mem_reservation`, because the spec gives none. `tests/db/test_compose.py` gains a `CAP_ONLY` table beside `MEMORY`.
 - **The broker's data path is `/var/lib/kafka/data`.** The `apache/kafka` image creates it writable for `appuser`, so the named volume `kafkadata` inherits that ownership on first mount. V276-39b Step 4 checks this on the real image.
 - **`deploy.sh` refuses early (exit 1, nothing stopped) when the `dispatcher` profile is on and `ALERT_SIGNING_SECRET` is empty.** Without the secret the health wait fails only after bot, admin and refresher have been restarted. Rollout step 1 (V276-48) sets the secret in the same change that adds the profile.
 - **The drain runs inside the bot container from a script piped on stdin** (`docker compose exec -T bot python - …`). The host has no Postgres client, and the running image may predate the script. An image without `handoff_status` has nothing to drain, so the script returns 0.
@@ -47,7 +47,7 @@ Append to `tests/db/test_compose.py`, and replace its `test_every_memory_limit_c
 ```python
 DISPATCHER_SERVICES = ("kafka", "kafka-init", "alert-dispatcher")
 # v276: limit-only caps (spec Kafka broker; Global Constraints, Java footprint).
-CAP_ONLY = {"kafka": "512m", "alert-dispatcher": "288m"}
+CAP_ONLY = {"kafka": "512m", "alert-dispatcher": "320m"}
 SERVICES_DIR = COMPOSE.parent / "services" / "alert-dispatcher"
 
 
@@ -122,7 +122,7 @@ def test_the_dispatcher_runs_its_own_image_with_only_the_keys_it_reads(compose):
     svc = compose["services"]["alert-dispatcher"]
     assert svc["image"] == "${ALERT_DISPATCHER_IMAGE:-swing-alert-dispatcher:local}"
     assert svc["build"] == {"context": ".", "dockerfile": "services/alert-dispatcher/Dockerfile"}
-    assert svc["mem_limit"] == "288m" and svc["cpus"] == "0.25"
+    assert svc["mem_limit"] == "320m" and svc["cpus"] == "0.25"
     assert svc["healthcheck"]["test"] == ["CMD", "/app/entrypoint.sh", "healthcheck"]
     assert svc["depends_on"] == {"kafka-init": {"condition": "service_completed_successfully"}}
     assert "env_file" not in svc   # no DATABASE_URL, no admin credentials
@@ -243,7 +243,7 @@ After the `cloudflared` service, before `volumes:`:
       dockerfile: services/alert-dispatcher/Dockerfile
     container_name: swing-alert-dispatcher
     restart: unless-stopped
-    mem_limit: 288m
+    mem_limit: 320m
     cpus: "0.25"
     oom_score_adj: 300
     # An explicit list, never env_file: the service holds no database connection, so it
