@@ -201,7 +201,9 @@ class MemoryBudgetIT {
             Thread.sleep(1000);
         }
         assertThat(exit).as("entrypoint.sh healthcheck").isZero();
-        assertThat(rssKb()).isLessThanOrEqualTo(RSS_LIMIT_KB);
+        long idle = rssKb();
+        System.out.println("burst: idle RSS " + idle + " kB (limit " + RSS_LIMIT_KB + " kB)");
+        assertThat(idle).isLessThanOrEqualTo(RSS_LIMIT_KB);
     }
 
     @Test
@@ -227,6 +229,7 @@ class MemoryBudgetIT {
         sampling.set(false);
         sampler.join();
 
+        System.out.println("burst: peak RSS " + maxRss.get() + " kB (limit " + RSS_LIMIT_KB + " kB)");
         assertThat(delivered).hasSize(SMALL + LARGE);
         assertThat(maxRss.get()).as("max VmRSS kB during the burst").isLessThanOrEqualTo(RSS_LIMIT_KB);
         assertThat(app.isRunning()).isTrue();

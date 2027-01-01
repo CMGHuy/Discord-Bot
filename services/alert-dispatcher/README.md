@@ -115,7 +115,8 @@ failed on both counts. The answer was to slim the new services rather than buy a
   per-method memory limit, a small JFR buffer, two glibc arenas trimmed every 5 s. The consumer takes
   one alert per fetch, and charts are decoded while the envelope is read.
 - A 280 MiB RSS bar under a 320m container cap, and the broker capped at 512m. Under the burst test
-  (`MemoryBudgetIT`) the built image last measured about 277 MB, and 232 MB idle, on a dev machine.
+  (`MemoryBudgetIT`) the built image last peaked at 276 MiB, and sat at 232 to 237 MiB idle. Both were
+  measured on a dev machine under the memory cap but without the CPU limit.
 - The rollout adds a 2 GB swap file on the VM as a safety net, not working memory.
 
 The gate runs in two passes over a full New York session: a baseline, then the new services running
