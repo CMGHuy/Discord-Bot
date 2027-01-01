@@ -43,3 +43,4 @@ stable-snapshot|backups/deploys.jsonl|runtime log written on the VM, never track
 
 # --- runtime path on the VM, not a repo file
 stable-snapshot|/opt/swing-bot/backups/deploy_hold.json|runtime path on the VM
+rollback|backups/rollback_code.sh|copy of the script written on the VM at run time, never tracked

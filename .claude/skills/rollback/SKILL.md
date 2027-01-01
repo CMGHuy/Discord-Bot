@@ -59,8 +59,8 @@ flags. It takes a pgBackRest diff backup, writes the hold, switches checkout
 and image (no Alembic), smoke-checks for up to three minutes, and on failure
 restores the previous code and image by itself (exit 1: report and stop).
 `/rollback <other target>` while held replaces the hold (Steps 3 to 5).
-Exit 2 "alert hand-offs did not drain" (v276): stop, show the rows and risks (`DB_RESTORE.md`
-§ Alert dispatcher drain) and ask. Only on the partner's explicit yes, having seen them,
+Exit 2 "alert hand-offs did not drain" (v276): stop, show the rows and risks (`docs/deploy/DB_RESTORE.md`
+§ Alert dispatcher drain (v276)) and ask. Only on the partner's explicit yes, having seen them,
 make the final command `DISPATCHER_DRAIN=skip bash backups/rollback_code.sh <args>` (also
 when a passed drain left the bot down): their decision, never your workaround.
 
