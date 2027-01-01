@@ -2,8 +2,9 @@
 
 The stages, in order, each the seconds since the one before: `picked` (the
 early-post consumer took the ticker up, so it includes its queue wait and
-merge), `requoted` (the pre-post re-quote and rebuild), `gated` (labels and
-the issue gate), `planned` (trendline fit, plan write, outbox stub), `logged`
+merge), `quoted` (the pre-post quote fetch), `requoted` (the rebuild at that
+price), `gated` (labels and the issue gate), `fitted` (the frame, explanation
+and trendline fit), `planned` (plan write, outbox stub), `logged`
 (the paper trade), `queued` (the alert stored for delivery; with
 ALERT_SIMPLE_FIRST off this includes the chart render). The clock starts at
 `analysed_at`. Telemetry only: nothing reads the stamps back.
@@ -13,7 +14,7 @@ import time
 
 log = logging.getLogger(__name__)
 
-STAGES = ("picked", "requoted", "gated", "planned", "logged")
+STAGES = ("picked", "quoted", "requoted", "gated", "fitted", "planned", "logged")
 
 
 def stamp(item, stage: str) -> None:
