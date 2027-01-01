@@ -86,7 +86,7 @@ class DiscordClientTest {
     @Test
     void anAttachmentGoesMultipartWithPayloadJsonAndTheFile() {
         wm.stubFor(post(urlEqualTo(PATH)).willReturn(okJson("{\"id\":\"7\"}")));
-        var attachment = new Attachment("AAPL_2w.png", Base64.getEncoder().encodeToString(PNG));
+        var attachment = Attachment.ofBase64("AAPL_2w.png", Base64.getEncoder().encodeToString(PNG));
 
         assertThat(client().send(alertPost("chart", 0, attachment, null), "t")).isEqualTo(new DiscordResponse.Ok("7"));
 

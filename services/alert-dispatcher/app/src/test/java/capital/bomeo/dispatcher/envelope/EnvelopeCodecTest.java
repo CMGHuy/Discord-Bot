@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -91,6 +93,43 @@ class EnvelopeCodecTest {
         assertFalse(full.components().isEmpty());
         assertFalse(full.embeds().isEmpty());
         assertThrows(UnsupportedOperationException.class, () -> full.embeds().clear());
+    }
+
+    /// v276 V276-36b: the image is held once, as bytes. Its base64 text would cost the heap 1.9 MB more per listener.
+    @Test
+    void theChartIsHeldAsBytesNotDecodedPerCall() {
+        Attachment chart = EnvelopeCodec.decode(single()).posts().getLast().attachment();
+        assertSame(chart.png(), chart.png());
+        String base64 = EnvelopeCodec.MAPPER.readTree(single()).at("/posts/1/attachment/png_base64").stringValue();
+        assertArrayEquals(Base64.getDecoder().decode(base64), chart.png());
+    }
+
+    @Test
+    void aPngKeyAnywhereElseKeepsItsText() {
+        byte[] json = mutate(single(), root -> ((ObjectNode) post0(root).withArray("embeds").get(0))
+                .putObject("attachment").put("png_base64", "AAAA"));
+        Post mirror = EnvelopeCodec.decode(json).posts().getFirst();
+        assertEquals(Map.of("png_base64", "AAAA"), mirror.embeds().getFirst().get("attachment"));
+    }
+
+    /// The listener retries it and then dead-letters it, so it must decode and only fail when it is read.
+    @Test
+    void aChartThatIsNotBase64FailsWhenItIsRead() {
+        byte[] json = mutate(single(), root -> post0(root).putObject("attachment")
+                .put("filename", "c.png").put("png_base64", "%%%"));
+        Post mirror = EnvelopeCodec.decode(json).posts().getFirst();
+        assertThrows(IllegalArgumentException.class, () -> mirror.attachment().png());
+    }
+
+    @Test
+    void anEmptyChartAndTrailingContentAreRejected() {
+        byte[] empty = mutate(single(), root -> post0(root).putObject("attachment")
+                .put("filename", "c.png").put("png_base64", ""));
+        assertEquals(InvalidEnvelopeException.REASON_SCHEMA,
+                assertThrows(InvalidEnvelopeException.class, () -> EnvelopeCodec.decode(empty)).reason());
+        byte[] trailing = (new String(single(), StandardCharsets.UTF_8) + " {}").getBytes(StandardCharsets.UTF_8);
+        assertEquals(InvalidEnvelopeException.REASON_JSON,
+                assertThrows(InvalidEnvelopeException.class, () -> EnvelopeCodec.decode(trailing)).reason());
     }
 
     @Test

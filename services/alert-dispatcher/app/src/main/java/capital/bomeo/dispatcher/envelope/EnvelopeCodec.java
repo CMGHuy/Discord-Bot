@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,10 +48,11 @@ public final class EnvelopeCodec {
 
     /// Decodes an `alert-event.v1` record, or throws [InvalidEnvelopeException].
     public static AlertEvent decode(byte[] value) {
-        JsonNode doc = readValidated(ALERT_EVENT, value);
+        Map<String, byte[]> pngs = new HashMap<>();
+        JsonNode doc = validated(ALERT_EVENT, parseWithCharts(value, pngs));
         List<Post> posts = new ArrayList<>();
         for (JsonNode item : doc.get("posts").values()) {
-            posts.add(post(item));
+            posts.add(post(item, pngs));
         }
         return new AlertEvent(
                 doc.get("schema_version").intValue(),
@@ -69,7 +71,10 @@ public final class EnvelopeCodec {
 
     /// Parses `value` and checks it against the named schema.
     public static JsonNode readValidated(String schemaName, byte[] value) {
-        JsonNode doc = parse(value);
+        return validated(schemaName, parse(value));
+    }
+
+    private static JsonNode validated(String schemaName, JsonNode doc) {
         List<String> errors = errors(schemaName, doc);
         if (!errors.isEmpty()) {
             throw new InvalidEnvelopeException(InvalidEnvelopeException.REASON_SCHEMA,
@@ -104,6 +109,24 @@ public final class EnvelopeCodec {
             throw new InvalidEnvelopeException(InvalidEnvelopeException.REASON_SCHEMA,
                     field + " is not a real timestamp");
         }
+    }
+
+    /// Reads `value` with its charts decoded into `pngs` (see [ChartParser]). A record that cannot be read
+    /// that way is read as plain text instead, which names the JSON error or keeps the broken chart's text.
+    private static JsonNode parseWithCharts(byte[] value, Map<String, byte[]> pngs) {
+        if (value == null) {
+            throw notJson(null);
+        }
+        try (ChartParser parser = new ChartParser(MAPPER.createParser(value))) {
+            JsonNode doc = MAPPER.readTree(parser);
+            if (doc != null && !doc.isMissingNode() && parser.nextToken() == null) {
+                pngs.putAll(parser.pngs());
+                return doc;
+            }
+        } catch (JacksonException _) {
+            // the plain read below reports it
+        }
+        return parse(value);
     }
 
     private static JsonNode parse(byte[] value) {
@@ -147,7 +170,7 @@ public final class EnvelopeCodec {
         }
     }
 
-    private static Post post(JsonNode node) {
+    private static Post post(JsonNode node, Map<String, byte[]> pngs) {
         JsonNode components = node.get("components");
         return new Post(
                 Role.fromWire(node.get("role").stringValue()),
@@ -156,16 +179,19 @@ public final class EnvelopeCodec {
                 maps(node.get("embeds")),
                 components.isNull() ? null : maps(components),
                 node.get("flags").intValue(),
-                attachment(node.get("attachment")),
+                attachment(node.get("attachment"), pngs),
                 node.get("nonce").stringValue(),
                 textOrNull(node, "already_posted_message_id"));
     }
 
-    private static Attachment attachment(JsonNode node) {
+    private static Attachment attachment(JsonNode node, Map<String, byte[]> pngs) {
         if (node.isNull()) {
             return null;
         }
-        return new Attachment(node.get("filename").stringValue(), node.get("png_base64").stringValue());
+        String filename = node.get("filename").stringValue();
+        String text = node.get("png_base64").stringValue();
+        byte[] png = pngs.get(text);
+        return png == null ? Attachment.ofBase64(filename, text) : Attachment.ofPng(filename, png);
     }
 
     private static List<Map<String, Object>> maps(JsonNode array) {
