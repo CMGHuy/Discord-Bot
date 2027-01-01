@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from swingbot import config
-from swingbot.commands.scanning import alert_delivery
+from swingbot.commands.scanning import alert_delivery, cooldown
 from swingbot.commands.scanning import kafka_envelope as env
 from swingbot.commands.scanning import kafka_results as results
 from swingbot.commands.scanning import ops_watch
@@ -28,6 +28,32 @@ EPOCH2 = datetime(2026, 12, 16, 15, 0, 2, 500000, tzinfo=timezone.utc).timestamp
 def _posted(role, message_id, acked_at=ACK1, channel_id="111"):
     return {"role": role, "channel_id": channel_id, "message_id": message_id,
             "acked_at": acked_at, "digest": "a" * 64}
+
+
+_RECORD, _ALREADY_POSTED = cooldown.record, cooldown.already_posted   # before any patch
+
+
+class Posts:
+    """alert_posts in memory, behind the real cooldown module."""
+
+    def __init__(self):
+        self.rows, self.error = [], None
+
+    def add(self, ticker, at, outcome, *, direction, horizon_key, plan_id):
+        if self.error is not None:
+            raise self.error
+        self.rows.append((plan_id, outcome, at.timestamp()))
+
+    def posted_for_plan(self, ticker, plan_id):
+        return any(row[:2] == (plan_id, "posted") for row in self.rows)
+
+
+def _cooldown_store(monkeypatch):
+    posts = Posts()
+    monkeypatch.setattr(cooldown, "alert_posts_repo", lambda: posts)
+    monkeypatch.setattr(cooldown, "record", _RECORD)
+    monkeypatch.setattr(cooldown, "already_posted", _ALREADY_POSTED)
+    return posts
 
 
 BOTH = [_posted("mirror", "501"), _posted("full", "502", ACK2, "222")]
@@ -82,7 +108,10 @@ class Repo:
 @pytest.fixture
 def rebuilt(monkeypatch):
     """Patches kafka_results._prepare; records the rows it saw and the hooks run."""
-    state = SimpleNamespace(phase="single", posts=None, error=None, seen=[], hooks=[])
+    state = SimpleNamespace(phase="single", posts=None, error=None, seen=[], hooks=[],
+                            asked=[], cooldown=_cooldown_store(monkeypatch))
+    monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: SimpleNamespace(
+        plan_id=plan_id, ticker="AAPL", direction="bullish", horizon_key="2w"))
 
     def post(role, *, echoed=None, fails=False, after=True):
         async def hook(ref, acked_at):
@@ -92,7 +121,8 @@ def rebuilt(monkeypatch):
         return PreparedPost(role=role, channel=SimpleNamespace(), channel_id=0, kwargs={},
                             after=hook if after else None, already_posted_message_id=echoed)
 
-    async def prepare(bot, event):
+    async def prepare(bot, event, phase):
+        state.asked.append(phase)
         state.seen.append(json.loads(json.dumps(event)))
         if state.error is not None:
             raise state.error
@@ -254,7 +284,7 @@ def test_a_failing_hook_never_stops_the_next(rebuilt, caplog):
 def test_a_failed_rebuild_still_records_the_delivery(rebuilt, monkeypatch, caplog, error):
     rebuilt.error = error
     if error is None:                      # a gate string instead of a Prepared
-        async def gate(bot, event):
+        async def gate(bot, event, phase):
             return "held"
         monkeypatch.setattr(results, "_prepare", gate)
     repo = Repo(_row())
@@ -273,17 +303,111 @@ def test_the_rebuild_skips_the_gates(monkeypatch):
     from swingbot.commands.scanning import lifecycle_delivery
     seen = []
 
-    async def prepare_event(bot, event, *, gates=True):
-        seen.append((bot, event, gates))
+    async def prepare_event(bot, event, *, gates=True, phase=None):
+        seen.append((bot, event, gates, phase))
     monkeypatch.setattr(lifecycle_delivery, "prepare_event", prepare_event)
-    asyncio.run(results._prepare("bot", {"event_id": "E1"}))
-    assert seen == [("bot", {"event_id": "E1"}, False)]
+    asyncio.run(results._prepare("bot", {"event_id": "E1"}, "simple"))
+    assert seen == [("bot", {"event_id": "E1"}, False, "simple")]
 
 
-def test_a_phase_mismatch_skips_the_hooks(rebuilt, caplog):
-    rebuilt.phase = "full"
+@pytest.mark.parametrize("phase", ["single", "simple", "full"])
+def test_the_posts_are_rebuilt_in_the_results_phase(rebuilt, phase):
+    _apply(Repo(_row(full_pending=False)), _result(phase=phase))
+    assert rebuilt.asked == [phase]
+
+
+def test_a_full_part_filled_before_the_simple_result_loses_no_hook(monkeypatch):
+    """fill_full_payload landed while Java held the simple post: the row no longer
+    reads as the simple phase, but its simple post is what landed."""
+    trace, bot = _setup("simple", monkeypatch)
+    posts = _cooldown_store(monkeypatch)
+    row = cap._row("simple")
+    filled = cap._row("two_phase_filled")["payload"]
+    row["payload"].update(embed=filled["embed"], chart_path=filled["chart_path"],
+                          full_pending=False)
+    repo = Repo(row)
+    simple = _result(phase="simple", posts=[_posted("mirror", "501", channel_id="9")])
+    assert asyncio.run(results.apply_result(bot, repo, simple, now=NOW)) == "phase_delivered"
+    assert [entry[1] for entry in trace] == ["log_posted", "record_feed_post",
+                                             "emit:alert.simple_posted"]
+    assert posts.rows == [(cap.PLAN_ID, "posted", EPOCH1)]
+
+    row["payload"].update(simple_done_at=NOW.timestamp(), mirror_posted=True)  # as the repo writes
+    prepared = asyncio.run(alert_delivery.prepare_alert_event(bot, row))
+    assert (prepared.phase, [post.role for post in prepared.posts]) == ("full", ["full"])
+    full = _result(phase="full", posts=[_posted("full", "502", ACK2, "42")])
+    assert asyncio.run(results.apply_result(bot, repo, full, now=NOW)) == "delivered"
+    assert asyncio.run(alert_delivery.prepare_alert_event(bot, row)) == "502"   # never again
+    assert len(posts.rows) == 1
+
+
+@pytest.mark.parametrize("phase, posts, epoch", [
+    ("simple", [_posted("mirror", "501")], EPOCH1), ("single", BOTH, EPOCH2)])
+def test_the_cooldown_is_written_before_the_delivery(rebuilt, monkeypatch, phase, posts, epoch):
+    """A restart right after the delivery write runs no hook and the replay is a
+    duplicate, so the cooldown row must exist by then."""
+    repo, at_write = Repo(_row()), []
+
+    def crash(*args, **kwargs):
+        at_write.extend(rebuilt.cooldown.rows)
+        raise SystemExit
+    for name in ("record_delivered", "record_phase_delivered"):
+        monkeypatch.setattr(repo, name, crash)
+    with pytest.raises(SystemExit):
+        _apply(repo, _result(phase=phase, posts=posts))
+    assert at_write == [("p-AAPL", "posted", epoch)]
+
+
+def test_a_replay_writes_no_second_cooldown_row_and_runs_no_hook(rebuilt):
+    repo = Repo(_row())
+    assert _apply(repo, _result()) == "delivered"
+    hooks = list(rebuilt.hooks)
+    repo.row["delivered_at"] = T
+    assert _apply(repo, _result()) == "duplicate"
+    assert len(rebuilt.cooldown.rows) == 1 and rebuilt.hooks == hooks
+
+
+def test_a_row_acknowledged_by_its_stored_id_still_gets_its_cooldown(rebuilt):
+    """Crash after the FULL_MESSAGE_ID mark; Python re-claimed the row and
+    acknowledged the id, which records nothing. The replay does."""
+    repo = Repo({**_row(full_message_id="502"), "delivered_at": T})
+    assert _apply(repo, _result()) == "duplicate"
+    assert rebuilt.cooldown.rows == [("p-AAPL", "posted", EPOCH2)]
+    assert repo.writes() == [] and rebuilt.hooks == []
+
+
+@pytest.mark.parametrize("write_ok", [True, False], ids=["owned", "stale"])
+def test_a_partial_that_landed_the_full_post_writes_the_cooldown(rebuilt, write_ok):
+    repo = Repo(_row(), write_ok=write_ok)
+    _apply(repo, _result(kind="partial", posts=[_posted("full", "502", ACK2, "222")]))
+    assert rebuilt.cooldown.rows == [("p-AAPL", "posted", EPOCH2)]
+
+
+@pytest.mark.parametrize("row, over", [
+    (_row(), {"kind": "partial", "posts": [_posted("mirror", "501")]}),   # the full is still owed
+    (_row(simple_done_at=1.0), {"phase": "full", "posts": [_posted("full", "502")]}),
+    (_row(kind="plan_transition"), {"posts": [_posted("full", "502")]}),
+    (_row(), {"kind": "retryable", "posts": []}),
+], ids=["mirror-only", "full-phase", "lifecycle", "nothing-landed"])
+def test_no_cooldown_row_where_the_python_path_writes_none(rebuilt, row, over):
+    _apply(Repo(row), _result(**over))
+    assert rebuilt.cooldown.rows == []
+
+
+def test_the_cooldown_survives_a_failed_rebuild(rebuilt):
+    rebuilt.error = RuntimeError("channel gone")
     assert _apply(Repo(_row()), _result()) == "delivered"
-    assert rebuilt.hooks == [] and "cause=phase_mismatch" in caplog.text
+    assert rebuilt.cooldown.rows == [("p-AAPL", "posted", EPOCH2)]
+
+
+@pytest.mark.parametrize("plan", [None, OSError("database gone")])
+def test_an_unreadable_plan_never_stops_the_delivery(rebuilt, monkeypatch, caplog, plan):
+    def load(plan_id):
+        if plan is not None:
+            raise plan
+    monkeypatch.setattr(alert_delivery, "_load_plan", load)
+    assert _apply(Repo(_row()), _result()) == "delivered"
+    assert rebuilt.cooldown.rows == [] and "cooldown not recorded" in caplog.text
 
 
 def test_a_lifecycle_row_has_no_hooks(rebuilt):

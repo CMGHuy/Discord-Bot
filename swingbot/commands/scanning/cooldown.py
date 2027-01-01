@@ -73,6 +73,13 @@ def record(plan, outcome: str, now: dt.datetime | None = None) -> None:
                     outcome, getattr(plan, "ticker", "?"), exc_info=True)
 
 
+def record_posted_once(plan, at: dt.datetime) -> None:
+    """v276: 'posted' at `at` unless this plan already has one, so a replayed
+    delivery result writes no second row. Never raises."""
+    if not already_posted(plan):
+        record(plan, "posted", now=at)
+
+
 def _held_label(plan) -> str:
     direction = _DIRECTION_WORDS.get(plan.direction, plan.direction)
     return f"{plan.ticker} {direction} {plan.horizon_key}"

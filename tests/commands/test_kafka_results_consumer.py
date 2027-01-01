@@ -192,7 +192,7 @@ def test_a_failed_commit_is_swallowed_and_the_replay_is_harmless(bot, monkeypatc
             seen.append(ids)
             return len(seen) == 1             # the replay finds the row delivered
 
-    async def prepare(bot, event):
+    async def prepare(bot, event, phase):
         return None
 
     monkeypatch.setattr(results, "_prepare", prepare)
@@ -410,6 +410,13 @@ def test_stop_consumer_clears_it(supervised, bot):
     assert results.consumer_health() == results.ConsumerHealth(False, None, None)
 
 
+def _transact(producer, topic, result, *, commit=True):
+    producer.begin_transaction()
+    producer.produce(topic, key=b"E1", value=json.dumps(result).encode())
+    assert producer.flush(10) == 0
+    producer.commit_transaction(10) if commit else producer.abort_transaction(10)
+
+
 @pytest.mark.kafka
 def test_a_result_round_trips_through_a_real_broker(kafka_bootstrap, bot, monkeypatch):
     from confluent_kafka import Consumer, Producer
@@ -420,9 +427,11 @@ def test_a_result_round_trips_through_a_real_broker(kafka_bootstrap, bot, monkey
     admin.create_topics([NewTopic(topic, num_partitions=1, replication_factor=1)])[topic].result(15)
     try:
         applied = _fake_apply(monkeypatch)
-        producer = Producer({"bootstrap.servers": kafka_bootstrap})
-        producer.produce(topic, key=b"E1", value=json.dumps(RESULT).encode())
-        assert producer.flush(10) == 0
+        producer = Producer({"bootstrap.servers": kafka_bootstrap,
+                             "transactional.id": f"v276-test-{uuid4().hex[:8]}"})
+        producer.init_transactions(30)        # as the dispatcher writes: one result, one commit
+        _transact(producer, topic, {**RESULT, "event_id": "ABORTED"}, commit=False)
+        _transact(producer, topic, RESULT)
         consumer = results.ResultConsumer(bot, bootstrap=kafka_bootstrap, group=group,
                                           topic=topic, repo=object())
         monkeypatch.setattr(results, "_CONSUMER", consumer)
@@ -436,7 +445,7 @@ def test_a_result_round_trips_through_a_real_broker(kafka_bootstrap, bot, monkey
         check = Consumer({"bootstrap.servers": kafka_bootstrap, "group.id": group})
         [committed] = check.committed([TopicPartition(topic, 0)], timeout=10)
         check.close()
-        assert committed.offset == 1
+        assert committed.offset == 3          # past the aborted record, its marker and E1
     finally:
         admin.delete_topics([topic])
 

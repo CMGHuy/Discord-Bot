@@ -214,3 +214,20 @@ def test_the_simple_event_measures_to_the_ack_not_to_the_hook(monkeypatch):
     _run(post.after(pp.MessageRef(9, 900001), 1002.5))   # the hook runs years after the ack
     assert seen["alert.simple_posted"]["simple_signal_to_post_s"] == 2.5
     assert seen["alert.simple_posted"]["clamped"] is False
+
+
+@pytest.mark.parametrize("case", ["simple", "two_phase"])
+def test_a_rebuilt_posts_hooks_leave_the_cooldown_to_the_result_consumer(case, monkeypatch):
+    trace, bot = _setup(case, monkeypatch)
+    prepared = _run(ad.prepare_alert_event(bot, cap._row(case), gates=False))
+    for post in prepared.posts:
+        _run(post.after(pp.MessageRef(9, 900001), 1002.5))
+    assert "record_feed_post" in [entry[1] for entry in trace]
+    assert "cooldown.record" not in [entry[1] for entry in trace]
+
+
+def test_the_result_path_can_name_the_phase_that_was_published(monkeypatch):
+    _trace, bot = _setup("two_phase_filled", monkeypatch)
+    row = cap._row("two_phase_filled")
+    prepared = _run(ad.prepare_alert_event(bot, row, gates=False, phase="simple"))
+    assert (prepared.phase, [post.role for post in prepared.posts]) == ("simple", ["mirror"])

@@ -4,7 +4,8 @@ record at a time, commits it after the database write and reports its health.
 
 A row's posts are rebuilt before the write (which may change its phase) and their
 after-post hooks run only when the write took effect, so a replayed record runs
-none twice.
+none twice. The cooldown's 'posted' row is no hook: it is written before the
+delivery, once per plan, so a restart in between cannot lose it.
 """
 import asyncio
 import atexit
@@ -27,6 +28,7 @@ from swingbot.core.infra import alert_contracts
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.scanning.alert_outbox import FULL_PENDING
 
+from . import alert_delivery, cooldown
 from .alert_delivery import FULL_MESSAGE_ID, TWO_PHASE_AT
 from .kafka_envelope import TOPIC_RESULTS, append_shadow_log
 from .prepared_posts import MessageRef, Prepared
@@ -37,6 +39,8 @@ RESULT_KINDS = ("delivered", "partial", "retryable", "expired", "rejected")
 OUTCOMES = ("delivered", "phase_delivered", "duplicate", "rescheduled", "direct_once",
             "stale_token", "shadow_logged", "invalid")
 _DIRECT_NOW = ("expired", "rejected")   # no retry in Java can help: the bot posts it now
+
+_COOLDOWN_ROLES = {"simple": "mirror", "single": "full"}   # phase -> the post that starts it
 
 CONSUMER_GROUP = "swingbot-bot"
 HEARTBEAT_MAX_S = 30.0
@@ -82,17 +86,18 @@ def _valid(result) -> bool:
     return True
 
 
-async def _prepare(bot, event):
+async def _prepare(bot, event, phase):
     from .lifecycle_delivery import prepare_event   # it imports this module (V276-18)
 
-    return await prepare_event(bot, event, gates=False)
+    return await prepare_event(bot, event, gates=False, phase=phase)
 
 
-async def _rebuild(bot, row) -> Prepared | None:
-    """The row's posts with their hooks, or None: a delivery is recorded even
-    when its posts can no longer be rebuilt."""
+async def _rebuild(bot, row, phase) -> Prepared | None:
+    """The posts of the phase Java delivered, with their hooks, or None: a delivery
+    is recorded even when its posts can no longer be rebuilt. The row may read as a
+    later phase by now (its full part was filled while the simple post was in flight)."""
     try:
-        prepared = await _prepare(bot, row)
+        prepared = await _prepare(bot, row, phase)
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -107,14 +112,14 @@ async def _rebuild(bot, row) -> Prepared | None:
     return prepared
 
 
-def _acked(post) -> float:
-    return datetime.fromisoformat(post["acked_at"]).timestamp()
+def _acked(post) -> datetime:
+    return datetime.fromisoformat(post["acked_at"])
 
 
 async def _run_hook(post, landed, event_id) -> None:
     try:
         ref = MessageRef(int(landed["channel_id"]), int(landed["message_id"]))
-        await post.after(ref, _acked(landed))
+        await post.after(ref, _acked(landed).timestamp())
     except asyncio.CancelledError:
         raise
     except Exception as exc:
@@ -126,10 +131,6 @@ async def _run_hooks(prepared, result) -> None:
     """Each rebuilt post's `after` with the landed post of its role. An echoed
     post is skipped: its hook ran when it landed."""
     if prepared is None:
-        return
-    if prepared.phase != result["phase"]:
-        log.warning("kafka_results event=%s cause=phase_mismatch rebuilt=%s result=%s",
-                    result["event_id"], prepared.phase, result["phase"])
         return
     landed = {post["role"]: post for post in result["posts"]}
     for post in prepared.posts:
@@ -152,26 +153,49 @@ def _full_marks(row, result, now) -> dict:
     return marks
 
 
+def _record_cooldown(row, result) -> None:
+    """The cooldown's 'posted' row, where the python path writes it: an alert's
+    simple post, or the full post of a single phase. Written before the delivery
+    and again (a no-op once it exists) for a replay that finds the row delivered,
+    so a restart never lets the next scan alert the same symbol twice."""
+    role = _COOLDOWN_ROLES.get(result["phase"])
+    landed = next((post for post in result["posts"] if post["role"] == role), None)
+    if row.get("kind") != "alert" or landed is None:
+        return
+    try:
+        plan = alert_delivery._load_plan(row["payload"]["plan_id"])
+        if plan is None:
+            raise LookupError("plan_missing")
+        cooldown.record_posted_once(plan, _acked(landed))
+    except Exception as exc:
+        swallowed(log, "ops.kafka_result_cooldown", exc,
+                  "kafka_results event=%s cooldown not recorded", row["event_id"])
+
+
 def _write_delivered(repo, row, result, now) -> bool:
-    """The marks first: if the second write is lost, they still stop a re-post."""
+    """The marks first: if a later write is lost, they still stop a re-post."""
     marks = _full_marks(row, result, now)
-    if marks and not repo.mark_payload(row["event_id"], marks):
+    marked = not marks or repo.mark_payload(row["event_id"], marks)
+    _record_cooldown(row, result)
+    if not marked:
         return False
     ids = [post["message_id"] for post in result["posts"]]
     return repo.record_delivered(row["event_id"], ids, now=now)
 
 
+def _write_phase_delivered(repo, row, result, now) -> bool:
+    _record_cooldown(row, result)
+    ids = [post["message_id"] for post in result["posts"]]
+    return repo.record_phase_delivered(row["event_id"], ids, now=now,
+                                       hold_s=config.ALERT_FULL_HOLD_S)
+
+
 async def _apply_delivered(bot, repo, row, result, now) -> str:
-    prepared = await _rebuild(bot, row)
+    prepared = await _rebuild(bot, row, result["phase"])
+    write, outcome = _write_delivered, "delivered"
     if result["phase"] == "simple":
-        ids = [post["message_id"] for post in result["posts"]]
-        write = functools.partial(repo.record_phase_delivered, row["event_id"], ids, now=now,
-                                  hold_s=config.ALERT_FULL_HOLD_S)
-        outcome = "phase_delivered"
-    else:
-        write = functools.partial(_write_delivered, repo, row, result, now)
-        outcome = "delivered"
-    if not await asyncio.to_thread(write):
+        write, outcome = _write_phase_delivered, "phase_delivered"
+    if not await asyncio.to_thread(write, repo, row, result, now):
         return "duplicate"
     await _run_hooks(prepared, result)
     return outcome
@@ -231,6 +255,7 @@ def _write_failed(repo, row, result, now, *, delay_s, direct) -> bool:
     marks = {**_landed_updates(result), **_full_marks(row, result, now)}
     if marks:
         repo.mark_payload(row["event_id"], marks)
+    _record_cooldown(row, result)
     return repo.reschedule_handoff(
         row["event_id"], result["lease_token"], now=now, delay_s=delay_s,
         error_code=f"dispatcher_{result['kind']}", direct_once=direct)
@@ -238,7 +263,7 @@ def _write_failed(repo, row, result, now, *, delay_s, direct) -> bool:
 
 async def _apply_failed(bot, repo, row, result, now) -> str:
     delay_s, direct = _retry_plan(row, result)
-    prepared = await _rebuild(bot, row) if result["posts"] else None
+    prepared = await _rebuild(bot, row, result["phase"]) if result["posts"] else None
     write = functools.partial(_write_failed, repo, row, result, now,
                               delay_s=delay_s, direct=direct)
     if not await asyncio.to_thread(write):
@@ -255,7 +280,10 @@ async def _apply_failed(bot, repo, row, result, now) -> str:
 
 async def _apply_live(bot, repo, result, now) -> str:
     row = await asyncio.to_thread(repo.get, result["event_id"])
-    if row is None or row.get("delivered_at"):
+    if row is None:
+        return "duplicate"
+    if row.get("delivered_at"):
+        await asyncio.to_thread(_record_cooldown, row, result)
         return "duplicate"
     if result["kind"] == "delivered":
         return await _apply_delivered(bot, repo, row, result, now)

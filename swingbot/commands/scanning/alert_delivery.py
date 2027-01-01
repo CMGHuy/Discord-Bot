@@ -40,12 +40,14 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
   (`TWO_PHASE_AT`): its 'posted' row then means the full alert landed, never
   a lost simple mark. A late alert beats a doubled one.
 - v276: the result consumer (`kafka_results`) writes `FULL_MESSAGE_ID` on any
-  alert row before it records the delivery and before the hook that writes
-  'posted'. A claim that finds it acknowledges the id, posted row or not;
+  alert row, then the cooldown's 'posted' row, then records the delivery: a
+  restart between any two of them loses neither. A claim that finds the id
+  acknowledges it, posted row or not;
   `TWO_PHASE_AT` alone still needs the 'posted' row.
 - v276: `prepare_alert_event` runs the same gates and builds the phase's posts
   without sending them (the Kafka relay publishes them; the result consumer
-  rebuilds them with gates=False to run their after-post hooks).
+  rebuilds them with gates=False, in the phase its result names, to run their
+  after-post hooks; those leave the cooldown to the consumer).
 """
 import asyncio
 import dataclasses
@@ -460,7 +462,7 @@ def _echoed_mirror(payload: dict) -> str | None:
     return value if isinstance(value, str) and value.isdecimal() else None
 
 
-def _two_phase_posts(bot, destination, event: dict, plan) -> list:
+def _two_phase_posts(bot, destination, event: dict, plan, *, record: bool) -> list:
     from swingbot.commands.views import PlanActionView
 
     payload = event["payload"]
@@ -475,26 +477,27 @@ def _two_phase_posts(bot, destination, event: dict, plan) -> list:
     if mirror is not None and echoed:
         mirror = dataclasses.replace(mirror, already_posted_message_id=echoed)
     full = alerts.prepare_alert_post(send_to, embed, chart, plan, landed or mirror is not None,
-                                     PlanActionView, record_post=True,
+                                     PlanActionView, record_post=record,
                                      analysed_at=payload.get("analysed_at"))
     return [post for post in (mirror, full) if post is not None]
 
 
-async def _after_simple(plan, analysed_at, mirror_after, message_ref, acked_at) -> None:
+async def _after_simple(plan, analysed_at, mirror_after, record, message_ref, acked_at) -> None:
     """The simple phase's bookkeeping after its ack, in `_simple_post`'s order."""
     await mirror_after(message_ref, acked_at)
-    await asyncio.to_thread(cooldown.record, plan, "posted")
+    if record:
+        await asyncio.to_thread(cooldown.record, plan, "posted")
     alerts._emit_simple_posted(plan, analysed_at=analysed_at, acked_at=acked_at)
 
 
-def _simple_posts(event: dict, plan) -> list:
+def _simple_posts(event: dict, plan, *, record: bool) -> list:
     payload = event["payload"]
     mirror = alerts.prepare_mirror(alerts._simple_alert_channel(),
                                    embed_from_doc(payload.get("simple_embed")), plan)
     if mirror is None:
         return []
     return [dataclasses.replace(mirror, after=functools.partial(
-        _after_simple, plan, payload.get("analysed_at"), mirror.after))]
+        _after_simple, plan, payload.get("analysed_at"), mirror.after, record))]
 
 
 def _full_posts(bot, destination, event: dict, plan, stages: dict) -> list:
@@ -510,20 +513,24 @@ def _full_posts(bot, destination, event: dict, plan, stages: dict) -> list:
                                       analysed_at=payload.get("analysed_at"), stages=stages)]
 
 
-async def _prepared(bot, event: dict, plan, *, note: bool) -> Prepared:
-    """The row's posts for its envelope phase. The full phase computes its stages
-    (and logs its note when gated) before the channel lookup, as the python path does."""
-    phase = envelope_phase(event["payload"])
+async def _prepared(bot, event: dict, plan, *, gated: bool,
+                    phase: str | None = None) -> Prepared:
+    """The row's posts for `phase`, by default the envelope phase its payload reads
+    as. The full phase computes its stages (and logs its note when gated) before the
+    channel lookup, as the python path does. Ungated, the hooks record no cooldown:
+    the result consumer wrote it already."""
+    phase = phase or envelope_phase(event["payload"])
     if phase == "simple":
-        return Prepared(event=event, phase=phase, posts=_simple_posts(event, plan), plan=plan)
+        return Prepared(event=event, phase=phase, plan=plan,
+                        posts=_simple_posts(event, plan, record=gated))
     stages = None
     if phase == "full":
         stages = _full_stages(event["payload"], now=time.time())
-        if note:
+        if gated:
             _note_full(plan, stages)
     destination = await _resolve_channel(bot, event)
     posts = (_full_posts(bot, destination, event, plan, stages) if phase == "full"
-             else _two_phase_posts(bot, destination, event, plan))
+             else _two_phase_posts(bot, destination, event, plan, record=gated))
     return Prepared(event=event, phase=phase, posts=posts, plan=plan)
 
 
@@ -547,14 +554,14 @@ async def _prepare_recovered(bot, event: dict, plan):
         event[REHOLD_UPDATES] = marks
         return REHOLD
     recovered = {**event, "payload": {**event["payload"], **marks}}
-    return _stale_outcome(plan) or await _prepared(bot, recovered, plan, note=True)
+    return _stale_outcome(plan) or await _prepared(bot, recovered, plan, gated=True)
 
 
 async def _prepare_gated(bot, event: dict, plan):
     payload = event["payload"]
     if _phase(payload) == "full_after_simple":
         return (_landed_full(plan, payload) or _stale_outcome(plan)
-                or await _prepared(bot, event, plan, note=True))
+                or await _prepared(bot, event, plan, gated=True))
     landed = _landed_full(plan, payload)
     if landed is not None:
         return landed
@@ -564,23 +571,25 @@ async def _prepare_gated(bot, event: dict, plan):
     gate = await _gates(plan, posted)
     if gate is not None:
         return gate
-    prepared = await _prepared(bot, event, plan, note=True)
+    prepared = await _prepared(bot, event, plan, gated=True)
     if prepared.phase == "simple" and not prepared.posts:
         return await _nothing_to_post(event, plan)
     return prepared
 
 
-async def prepare_alert_event(bot, event: dict, *, gates: bool = True) -> "Prepared | str":
+async def prepare_alert_event(bot, event: dict, *, gates: bool = True,
+                              phase: str | None = None) -> "Prepared | str":
     """v276: `send_alert_event` up to, and not including, the send. A str is
     what the python path would have returned without posting: a sentinel (HELD,
     STALE, REHOLD with REHOLD_UPDATES set), or the stored message id of a full
     alert that already landed. gates=False (the result consumer) skips the
-    in-flight check, the cooldown reads and every record."""
+    in-flight check, the cooldown reads and every record, and names the `phase`
+    that was published: a full part filled since then changes what the row reads as."""
     plan = await asyncio.to_thread(_load_plan, event["payload"]["plan_id"])
     if plan is None:
         raise BlockedDelivery("malformed_payload")
     if not gates:
-        return await _prepared(bot, event, plan, note=False)
+        return await _prepared(bot, event, plan, gated=False, phase=phase)
     if plan.plan_id in _IN_FLIGHT:
         raise RuntimeError("alert_in_flight")
     return await _prepare_gated(bot, event, plan)

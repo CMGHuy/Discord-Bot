@@ -60,18 +60,19 @@ def test_a_notice_prepares_the_same_with_or_without_gates(case, monkeypatch):
     assert gated.posts[0].channel_id == ungated.posts[0].channel_id
 
 
-@pytest.mark.parametrize("gates", [True, False])
-def test_an_alert_row_goes_to_prepare_alert_event(gates, monkeypatch):
+@pytest.mark.parametrize("gates, phase", [(True, None), (False, "simple")])
+def test_an_alert_row_goes_to_prepare_alert_event(gates, phase, monkeypatch):
     seen = []
 
-    async def prepare(bot, row, *, gates=True):
-        seen.append((row["event_id"], gates))
+    async def prepare(bot, row, *, gates=True, phase=None):
+        seen.append((row["event_id"], gates, phase))
         return "held"
 
     monkeypatch.setattr(lifecycle_delivery, "prepare_alert_event", prepare)
     row = {"event_id": "E1", "kind": "alert", "payload": {}}
-    assert _run(lifecycle_delivery.prepare_event(object(), row, gates=gates)) == "held"
-    assert seen == [("E1", gates)]
+    assert _run(lifecycle_delivery.prepare_event(object(), row, gates=gates,
+                                                phase=phase)) == "held"
+    assert seen == [("E1", gates, phase)]
 
 
 def test_the_notice_post_carries_its_frozen_channel(history):

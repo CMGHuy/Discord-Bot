@@ -41,12 +41,14 @@ ALERT_MAX_ATTEMPTS = 6
 ABANDONED = "abandoned"
 
 
-async def prepare_event(bot, event: dict, *, gates: bool = True) -> "Prepared | str":
+async def prepare_event(bot, event: dict, *, gates: bool = True,
+                        phase: str | None = None) -> "Prepared | str":
     """v276: a claimed row's posts, not sent. An `alert` row runs its gates (a
     str is the sentinel the python path would have returned); a lifecycle
-    notice has none, so `gates` does not change it."""
+    notice has none, so `gates` does not change it, nor does `phase` (the result
+    consumer names the phase that was published)."""
     if event.get("kind") == "alert":
-        return await prepare_alert_event(bot, event, gates=gates)
+        return await prepare_alert_event(bot, event, gates=gates, phase=phase)
     post = await prepare_lifecycle_notification(bot, event)
     return Prepared(event=event, phase="single", posts=[post])
 
