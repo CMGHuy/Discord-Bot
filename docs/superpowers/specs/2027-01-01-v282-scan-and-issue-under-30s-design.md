@@ -89,7 +89,8 @@ with it. Those recorded numbers, not the ones above, are the baseline.
 - **Failure:** any error drops the digest and that call takes today's direct read, counted through `swallowed`.
   It never answers from data it could not check.
 - **Left alone:** `update_open_trades` and `mark_near_close` also read every trade, but only when a trade closes
-  or nears its level, and they write. They are measured after release A.
+  or nears its level, and they write. `log_trade`'s balance sum (`realized_rows`) reads
+  every row but only four narrow fields. All three are measured after release A.
 
 ### 2. Simple alert first
 
@@ -116,7 +117,9 @@ with it. Those recorded numbers, not the ones above, are the baseline.
 - One request at a time: yfinance 0.2.66 is not safe for concurrent downloads. A request's timeout starts when
   it is sent.
 - **Each request starts clean,** as in a fresh worker: the spot quote cache, last-good prices and miss reasons
-  are reset, and swallowed counts are returned and cleared, or they would be added twice.
+  are reset, and swallowed counts are returned and cleared, or they would be added twice. Production resets for
+  the last-good prices and the swallowed counts do not exist yet; the plan adds them, and resets only the
+  router's miss reasons, not the whole router.
 - A crash sends that scan's later requests to today's `_run_bounded` path. A timeout kills the helper and is
   final for that request, as V281-12 decided; later requests use `_run_bounded`.
 - A stop request and every exit path of the scan end the helper.
@@ -156,7 +159,8 @@ with it. Those recorded numbers, not the ones above, are the baseline.
 | Base scan crawl | left out; an open trade's ticker is fetched inline |
 | SHORT lane's repeat crawl of the base tickers | left out, same rule |
 | SHORT-universe symbols, stranded open trades, heat-gate frames | fetched inline, as today |
-| Aliased tickers, spot metals, `DAILY_DELTA_FETCH` off | as today |
+| Aliased tickers, spot metals, `DAILY_DELTA_FETCH` off, the outlook's own cold fetch | as today |
+| `SCAN_UNIVERSE` extras that are not on the watchlist | fetched inline, as today: the refresher loads the watchlist only |
 | Split, dividend, basis or `basis-switch` refetch of a known ticker | inline, as today: old prices would be wrong |
 
 - **Warming is not a data fault.** These tickers are removed before analysis, so they count in neither side of
@@ -194,7 +198,8 @@ scan, and none may post a trade from unchecked data.
 
 **Existing tests that change:** `test_crawl_delta_path.py` (cold tickers inline), `test_frames_async.py` and
 `test_crawl_spot.py` (spawn fakes must also catch the helper), `test_short_qualify.py` (`settled_trades` stub),
-`test_build_alert.py` (`get_stats` fake). `scripts/dev/profile_scan_phases.py` must count helper requests. Every
+`test_build_alert.py` (`get_stats` fake), and `test_latency_events_v273.py` and `test_event_catalogue.py` (the
+exact fields of `alert.simple_posted`). `scripts/dev/profile_scan_phases.py` must count helper requests. Every
 other scan test passes unedited.
 
 `_sync_run_scan` is baselined at complexity 25 and may not rise; `_shadow_sizing` and `log_trade` are at 14. New
@@ -221,7 +226,8 @@ No migration. Code rollback is `scripts/ops/rollback_code.sh`; step 4 follows v2
 
 ## Acceptance (fixed before any data)
 
-Regular session, 115 tickers or more, read from scan telemetry and the event log:
+Regular session, 115 tickers or more, read from scan telemetry and the event log. `MemAvailable` is in neither:
+it is read the way V281-19 reads it.
 
 | Bar | Before | Pass |
 |---|---|---|
