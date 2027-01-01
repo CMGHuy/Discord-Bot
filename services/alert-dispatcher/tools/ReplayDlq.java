@@ -22,6 +22,7 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.internals.RecordHeader;
@@ -426,11 +427,21 @@ int deliver(Producer<String, byte[]> producer, ProducerRecord<String, byte[]> re
 /// close flushes, which could deliver the record after this tool had reported failure.
 void send(Producer<String, byte[]> producer, ProducerRecord<String, byte[]> record, Duration limit) throws Exception {
     try {
-        producer.send(record).get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        start(producer, record).get(limit.toMillis(), TimeUnit.MILLISECONDS);
     } catch (TimeoutException e) {
         producer.close(Duration.ZERO);
         throw new IllegalStateException("outcome unknown: no acknowledgement within " + limit.toMillis()
                 + " ms; check " + record.topic() + " before rerunning", e);
+    }
+}
+
+/// The client may throw from `send` itself; that too is a failed send.
+Future<RecordMetadata> start(Producer<String, byte[]> producer, ProducerRecord<String, byte[]> record)
+        throws ExecutionException {
+    try {
+        return producer.send(record);
+    } catch (RuntimeException e) {
+        throw new ExecutionException(e);
     }
 }
 

@@ -354,6 +354,26 @@ class ReplayDlqTest {
                 + "Topic alerts.v1 not present in metadata; check alerts.v1 before rerunning");
     }
 
+    /// The client may also throw from `send` itself, and an illegal state there is not the unknown outcome.
+    @Test
+    void aSendThatThrowsIsAFailedSendToo() throws Exception {
+        for (RuntimeException failure : List.of(new org.apache.kafka.common.errors.SerializationException("bad value"),
+                new IllegalStateException("producer is closed"))) {
+            var producer = new MockProducer<String, byte[]>(false, null, new StringSerializer(), new ByteArraySerializer()) {
+                @Override
+                public synchronized Future<RecordMetadata> send(ProducerRecord<String, byte[]> record) {
+                    throw failure;
+                }
+            };
+            var err = new ByteArrayOutputStream();
+            var record = new ProducerRecord<>("alerts.v1", "plan-key", "{}".getBytes(UTF_8));
+            assertThat(call("deliver", producer, record, Duration.ofSeconds(1), new PrintStream(err, true, UTF_8)))
+                    .isEqualTo(5);
+            assertThat(err.toString(UTF_8)).contains("replay-shadow: send failed: "
+                    + failure.getClass().getSimpleName() + ": " + failure.getMessage());
+        }
+    }
+
     /// The default 60 s wait for metadata would outlast the limit the tool states.
     @Test
     @SuppressWarnings("unchecked")
