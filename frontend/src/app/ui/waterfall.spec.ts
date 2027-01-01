@@ -1,5 +1,5 @@
 import { componentCss, ruleBody } from './testing/component-css';
-import { provideZonelessChangeDetection } from '@angular/core'; import { TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest'; import { Waterfall } from './waterfall';
+import { provideZonelessChangeDetection } from '@angular/core'; import { TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest'; import { Waterfall } from './waterfall'; import { Viewport, ViewportService } from './breakpoints'; import { viewportStub } from './testing/viewport-stub';
 describe('Waterfall', () => { beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] })); it('walks from zero through each step to total', () => { const fixture = TestBed.createComponent(Waterfall); fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 4, n: 40 }, { label: 'RSI', value: -6, n: 30 }, { label: 'Other', value: 1, n: 12 }]); fixture.componentRef.setInput('unit', 'Total R'); fixture.detectChanges(); const bars = [...(fixture.nativeElement as HTMLElement).querySelectorAll('rect.bar')]; expect(bars.length).toBe(4); expect(bars[0].getAttribute('data-tone')).toBe('pos'); expect(bars[1].getAttribute('data-tone')).toBe('neg'); expect(bars[3].getAttribute('data-tone')).toBe('total'); expect(fixture.componentInstance['runs']()).toEqual([[0, 4], [4, -2], [-2, -1], [0, -1]]); }); });
 
 /* Mirrors waterfall.ts: W = 320 (viewBox width), LABEL_W = 96, VALUE_W = 44. */
@@ -98,8 +98,12 @@ describe('Waterfall draws at its own width (v179 layout audit: 11px text stays 1
   });
 });
 
+const at = (viewport: Viewport) => TestBed.configureTestingModule({
+  providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: viewportStub(viewport) }],
+});
+
 describe('Waterfall touch target under the width floor', () => {
-  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+  beforeEach(() => at('sm'));
 
   it.each([237, 224])('stays 44px tall in a %ipx host, where the drawing scales down from its 240 floor', async (hostWidth) => {
     const original = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!;
@@ -124,20 +128,18 @@ describe('Waterfall touch target under the width floor', () => {
 });
 
 describe('Waterfall rows keep their own hit band', () => {
-  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
-
-  it('starts row i+1\'s hit rect no higher than row i\'s centre plus half a bar', () => {
-    const fixture = TestBed.createComponent(Waterfall);
-    fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 4 }, { label: 'RSI', value: -6 }, { label: 'Other', value: 1 }]);
-    fixture.componentRef.setInput('unit', 'Total R');
-    fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    const num = (node: Element, name: string) => Number(node.getAttribute(name));
-    const bars = [...el.querySelectorAll('rect.bar')], hits = [...el.querySelectorAll('rect.hit')];
-    for (let i = 0; i + 1 < bars.length; i++) {
-      const half = num(bars[i], 'height') / 2;
-      expect(num(hits[i + 1], 'y')).toBeGreaterThanOrEqual(num(bars[i], 'y') + half + half);
-      expect(num(hits[i], 'y') + num(hits[i], 'height')).toBeLessThanOrEqual(num(hits[i + 1], 'y'));
-    }
-  });
+  it.each([['xs', 48], ['sm', 48], ['md', 22], ['lg', 22], ['xl', 22]] as const)(
+    'at %s pitches rows %i units apart, each hit rect exactly its own row band', (viewport, pitch) => {
+      at(viewport);
+      const fixture = TestBed.createComponent(Waterfall);
+      fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 4 }, { label: 'RSI', value: -6 }, { label: 'Other', value: 1 }]);
+      fixture.componentRef.setInput('unit', 'Total R');
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const attrs = (selector: string, name: string) => [...el.querySelectorAll(selector)].map((n) => Number(n.getAttribute(name)));
+      expect(attrs('rect.hit', 'y')).toEqual([0, 1, 2, 3].map((i) => i * pitch));
+      expect(attrs('rect.hit', 'height')).toEqual(Array(4).fill(pitch));
+      expect(attrs('rect.bar', 'y')).toEqual([0, 1, 2, 3].map((i) => i * pitch + pitch / 2 - 6));
+      expect(el.querySelector('svg')!.getAttribute('height')).toBe(String(4 * pitch + 22));
+    });
 });
