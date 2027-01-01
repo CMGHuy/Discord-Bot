@@ -202,6 +202,11 @@ Found while the parts were written (binding for later parts):
 - **Empty book:** `net_r` is 0.0 and shares are 0.0, so a page tests for empty `steps` or `n` 0, never for null.
 - **Trend days** are UTC `closed_at[:10]`, matching the date filter.
 - **Re-recording a golden:** `record_golden.write_golden` never overwrites; delete the file first, and only the files the task names.
+- **Every new route** also bumps the endpoint count in `tests/scripts/test_admin_endpoint_timing.py` when it joins the timing script, and `tests/admin_perf/test_prebuilt_etag.py` when it is prebuilt (V283-5, 24, 39).
+- **V283-1** also edits `scripts/dev/ui_screenshot_diff.py::_check`, which today rejects every `?tab=` route as bounced.
+- **Luck:** `luck.py` also exports `side_of(value, luck)` with a 1e-9 tolerance; the tickers and the simulated share use the same rule.
+- **Tickers:** `evidence` follows `n`, not `n_r`; `total_pnl` is null when no amount is known; `worst5_r` is null for a single ticker.
+- **Release screenshots** (V283-23, 38, 45): capture with `--widths 390,640,768,1023,1024,1440` and a fresh `--record-har`; a replay aborts API calls the old recording does not know.
 
 ## Shared contracts
 
