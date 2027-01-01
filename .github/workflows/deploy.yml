@@ -819,6 +819,10 @@ jobs:
   # before returning (see deploy/deploy.sh). The server no longer builds
   # anything.
   #
+  # v276: alert-dispatcher is a need for ordering only. Its result gates nothing
+  # (the dispatcher can be off, and its checks must not hold back a bot hotfix);
+  # a job that did not succeed passes no image, so deploy.sh keeps the old pin.
+  #
   # needs publish-image (which itself needs container-healthcheck, the proof the image is healthy), docker-build
   # (only to read its image/tag outputs -- GitHub Actions requires a job to be
   # a direct `needs` entry to read `needs.<job>.outputs`, even though the
@@ -840,13 +844,12 @@ jobs:
     # Skip on a manual run against a branch, where nothing was published --
     # deploying would silently re-run whatever :latest currently points at.
     # v220: always() so a cleanup skipped by the hold is evaluated here, not
-    # inherited; every other need must have succeeded, and a failed hold
+    # inherited; every other need but alert-dispatcher (v276) must have succeeded, and a failed hold
     # check means no deploy.
     if: >-
-      always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       && needs.hold.result == 'success' && needs.hold.outputs.held != 'true'
       && needs.docker-build.result == 'success' && needs.db-image.result == 'success'
-      && needs.alert-dispatcher.result == 'success'
       && needs.publish-image.result == 'success' && needs.compose-lint.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.cleanup.result)
     runs-on: ubuntu-latest
@@ -883,8 +886,9 @@ jobs:
           # .env and records it in backups/deploys.jsonl.
           SWING_BOT_DB_IMAGE: ${{ needs.db-image.outputs.image }}
           # v276: the alert-dispatcher image this run resolved. deploy.sh pins it in .env and
-          # starts it only where COMPOSE_PROFILES names `dispatcher`.
-          ALERT_DISPATCHER_IMAGE: ${{ needs.alert-dispatcher.outputs.image }}
+          # starts it only where COMPOSE_PROFILES names `dispatcher`. Empty unless that job
+          # succeeded (its output is set before its tests run): deploy.sh then keeps the pin.
+          ALERT_DISPATCHER_IMAGE: ${{ needs.alert-dispatcher.result == 'success' && needs.alert-dispatcher.outputs.image || '' }}
           # Where the checkout lives on the server. Overridable via the
           # HETZNER_APP_DIR secret without editing this file.
           #

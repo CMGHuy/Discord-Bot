@@ -68,13 +68,19 @@ def test_only_main_pushes():
     assert job["permissions"]["packages"] == "write"
 
 
-def test_the_deploy_waits_for_and_passes_the_dispatcher_image():
+def test_the_deploy_waits_for_the_dispatcher_job_but_never_requires_it():
     deploy = _load("deploy.yml")["jobs"]["deploy"]
-    assert "alert-dispatcher" in deploy["needs"]
-    assert "needs.alert-dispatcher.result == 'success'" in deploy["if"]
-    step = deploy["steps"][0]
+    assert "alert-dispatcher" in deploy["needs"]          # ordering: it runs after that job ends
+    assert "needs.alert-dispatcher" not in deploy["if"]   # success, failure or skipped all deploy
+    assert "always()" in deploy["if"] and "!cancelled()" in deploy["if"]
+
+
+def test_the_deploy_passes_the_dispatcher_image_only_from_a_job_that_succeeded():
+    # A job that failed after its tag step still has the output, so the result is checked too.
+    step = _load("deploy.yml")["jobs"]["deploy"]["steps"][0]
     assert "ALERT_DISPATCHER_IMAGE" in step["with"]["envs"].split(",")
-    assert step["env"]["ALERT_DISPATCHER_IMAGE"] == "${{ needs.alert-dispatcher.outputs.image }}"
+    assert step["env"]["ALERT_DISPATCHER_IMAGE"] == (
+        "${{ needs.alert-dispatcher.result == 'success' && needs.alert-dispatcher.outputs.image || '' }}")
 
 
 def test_compose_lint_validates_the_dispatcher_profile():
