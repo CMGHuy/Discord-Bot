@@ -19,8 +19,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.LongStream;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.MockProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.record.TimestampType;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -185,6 +189,76 @@ class ReplayDlqTest {
         Run run = cli(Map.of(), args);
         assertThat(run.exit()).isEqualTo(64);
         assertThat(run.err()).contains("usage: ReplayDlq.java list | show <offset> | export <offset> | replay-shadow <offset>");
+    }
+
+    @Test
+    void thePythonVectorsHold() throws Exception {
+        byte[] value = "{\"a\":1}".getBytes(UTF_8);
+        assertThat(HexFormat.of().formatHex((byte[]) call("topicKey", "test-secret")))
+                .isEqualTo("657e90cb2c59fe83af7e3ae351e0784f6099e832ac8c8487be5f92771390e6e0");
+        assertThat(call("sign", value, "test-secret"))
+                .isEqualTo("e0bcb81953c2c87c0a61baf31157adce895584319c43ace11f061e1842c3a390");
+        assertThat(call("sign", value, "old-secret"))
+                .isEqualTo("b71a26f0e391d825f7c3c37fff5cdf87b9f6ca23ff23d8c82a38d413d66a1fb8");
+    }
+
+    @Test
+    void verifyRejectsUpperCaseTamperedAndMissing() throws Exception {
+        byte[] value = "{\"a\":1}".getBytes(UTF_8);
+        String sig = "e0bcb81953c2c87c0a61baf31157adce895584319c43ace11f061e1842c3a390";
+        assertThat(call("verify", value, sig, "test-secret")).isEqualTo(true);
+        assertThat(call("verify", value, sig.toUpperCase(), "test-secret")).isEqualTo(false);
+        assertThat(call("verify", "{\"a\":2}".getBytes(UTF_8), sig, "test-secret")).isEqualTo(false);
+        assertThat(call("verify", value, null, "test-secret")).isEqualTo(false);
+        assertThat(call("verify", value, "", "test-secret")).isEqualTo(false);
+    }
+
+    @Test
+    void exportCarriesHeadersAndTheParsedValueOrItsBytes() throws Exception {
+        JsonNode doc = (JsonNode) call("exportDoc", dead(3, alertSingle(), CLASS, "boom"), "invalid", null, "not found");
+        assertThat(doc.get("offset").asLong()).isEqualTo(3);
+        assertThat(doc.get("headers").get("x-exception-class").asString()).isEqualTo(CLASS);
+        assertThat(doc.get("value").get("event_id").asString()).isEqualTo(JSON.readTree(alertSingle()).get("event_id").asString());
+        assertThat(doc.has("value_b64")).isFalse();
+        assertThat(doc.get("signature").asString()).isEqualTo("invalid");
+        assertThat(doc.get("result").isNull()).isTrue();
+        assertThat(doc.get("plan_state").asString()).isEqualTo("not found");
+
+        JsonNode raw = (JsonNode) call("exportDoc", dead(4, "{nope".getBytes(UTF_8), null, null), "missing", null, "n/a (status row)");
+        assertThat(raw.get("value").isNull()).isTrue();
+        assertThat(raw.get("value_b64").asString()).isEqualTo(Base64.getEncoder().encodeToString("{nope".getBytes(UTF_8)));
+    }
+
+    @Test
+    void showUsesOneStructuredScopeAndALazyHttpClient() throws Exception {
+        String src = Files.readString(TOOL);
+        assertThat(src).contains("StructuredTaskScope.open(", "awaitAllSuccessfulOrThrow()", "StableValue.supplier(");
+    }
+
+    @Test
+    void theDispatcherUrlDefaultsToTheComposeServiceAndTheEnvironmentOverridesIt() throws Exception {
+        assertThat(call("dispatcherUrl", Map.of())).isEqualTo("http://alert-dispatcher:8080");
+        assertThat(call("dispatcherUrl", Map.of("DISPATCHER_URL", "  "))).isEqualTo("http://alert-dispatcher:8080");
+        assertThat(call("dispatcherUrl", Map.of("DISPATCHER_URL", "http://127.0.0.1:1"))).isEqualTo("http://127.0.0.1:1");
+    }
+
+    /// close() would flush the pending record, so a tool that reported failure could still deliver it.
+    @Test
+    void anUnacknowledgedSendIsAbandonedWithoutAFlushAndReportedAsUnknown() {
+        var closedWith = new java.util.ArrayList<Duration>();
+        var producer = new MockProducer<String, byte[]>(false, null, new StringSerializer(), new ByteArraySerializer()) {
+            @Override
+            public void close(Duration timeout) {
+                closedWith.add(timeout);
+                super.close(timeout);
+            }
+        };
+        var record = new ProducerRecord<>("alerts.v1", "plan-key", "{}".getBytes(UTF_8));
+        assertThatThrownBy(() -> call("send", producer, record, Duration.ofMillis(50)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("outcome unknown")
+                .hasMessageContaining("check alerts.v1 before rerunning");
+        assertThat(closedWith).containsExactly(Duration.ZERO);
     }
 
     @Test
