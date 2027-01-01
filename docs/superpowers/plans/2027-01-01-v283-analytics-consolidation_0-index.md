@@ -127,7 +127,7 @@ edit here and in the consuming tasks' gate steps, never a silent substitution.
 | B7 | Overview composition (V278-21) | exports `ALL_FIGURES_TITLE`, `OVERVIEW_PHONE_FIGURES`; `kpiTiles()`; "All figures" is an `sb-data-table` with `clientPaging="analytics-all-figures"`, columns figure, value, money, n | `git grep -n "ALL_FIGURES_TITLE\|OVERVIEW_PHONE_FIGURES\|analytics-all-figures" frontend/src/app/workspaces/analytics/tabs/overview.ts` (all three) | V283-42, V283-43 |
 | B8 | tab grids and their pins (V278-22) | `gridSpans(root)` in `ui/testing/grid-spans.ts`; `tabs/tab-grid.spec.ts` with `GRID_TABS`; Edge draws Rolling ExpR first | `git grep -ln "gridSpans\|GRID_TABS" frontend/src/app` (names both files) | V283-27, 28, 29, 34, 35, 43 |
 | B9 | audit flags (V278-2) | `--only`, `--widths`, `--theme`, `--open`, `--measure primary-top`; `PRIMARY_TOP_BUDGET`, `primaryTopProblem({ route, width, height, top, hasFigures })` | `git grep -n "PRIMARY_TOP_BUDGET\|export function primaryTopProblem\|export const THEMES" frontend/scripts/layout-audit-lib.mjs` (all three) | V283-17, 23, 38, 45 |
-| B10 | audit route list (V278-26) | the ten Analytics routes of `341a8b81d` are still in `ROUTES`; record the merged length `L` | `node -e "import('./frontend/scripts/layout-audit-lib.mjs').then(m=>console.log(m.ROUTES.length, m.ROUTES.filter(r=>r.startsWith('/insights/analytics')).length))"` (`L 10`) | V283-17 |
+| B10 | audit route list (V278-26) | the ten Analytics routes of `341a8b81d` are still in `ROUTES`; record the merged length `L` | `node -e "import('./frontend/scripts/layout-audit-lib.mjs').then(m=>console.log(m.ROUTES.length, m.ROUTES.filter(r=>typeof r==='string'&&r.startsWith('/insights/analytics')).length))"` (`L 10`) | V283-17 |
 | B11 | figure flags (V278-6) | `StatTile.phone`, `StatTile.hero` inputs; `figureCounts(root)` | `git grep -n "hero = input\|phone = input" frontend/src/app/ui/stat-tile.ts` (both) | V283-42 |
 | B12 | v278 release 1 is merged | the release-1 check is done and on `main` | `git log main --oneline --grep "v278" \| head -20` names the release-1 merge; the v278 index `## Handoff` records V278-26 | V283-1 |
 
@@ -211,6 +211,10 @@ Found while the parts were written (binding for later parts):
 - **`gap_target`** (opened at or past the first target, closed there) counts as reached, under `tp1_full`; the old funnel and `tp1_rate` may differ by a few trades.
 - **Overview sentence:** `last_months.r` is null with `n` 0 after three quiet months; the page then says no trade closed in them.
 - **`GridRow`** exists in both `models.ts` and `analytics.store.ts` until V283-36: import the new one as `ResultRow` where both are needed.
+- **Browser Back** keeps today's rule: tab and view clicks replace the URL, so Back leaves Analytics in one press and returning restores tab, view and filters.
+- **V283-21** deletes the `INTERIM_NOTE` sentence V283-15 leaves on the Tickers tab, with a test that it is gone; release 1 never ships it.
+- **V283-28 and V283-29** update the `READY` selectors in `scripts/dev/admin_data_layer_timing.py` (and its test) when they replace the attribution and edge tabs.
+- **`v283-before`** keeps the old `?tab=` routes in `ui_screenshot_plan.json`; release checks compare each new screen with the old tab it replaces.
 
 ## Shared contracts
 

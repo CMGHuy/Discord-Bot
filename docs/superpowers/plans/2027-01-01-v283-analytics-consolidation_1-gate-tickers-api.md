@@ -43,7 +43,7 @@ git grep -n "selector: 'sb-toolbar'" frontend/src/app/ui/toolbar.ts             
 git grep -n "ALL_FIGURES_TITLE\|OVERVIEW_PHONE_FIGURES\|analytics-all-figures" frontend/src/app/workspaces/analytics/tabs/overview.ts   # B7
 git grep -ln "gridSpans\|GRID_TABS" frontend/src/app                                               # B8
 git grep -n "PRIMARY_TOP_BUDGET\|export function primaryTopProblem\|export const THEMES" frontend/scripts/layout-audit-lib.mjs   # B9
-node -e "import('./frontend/scripts/layout-audit-lib.mjs').then(m=>console.log(m.ROUTES.length, m.ROUTES.filter(r=>r.startsWith('/insights/analytics')).length))"   # B10
+node -e "import('./frontend/scripts/layout-audit-lib.mjs').then(m=>console.log(m.ROUTES.length, m.ROUTES.filter(r=>typeof r==='string'&&r.startsWith('/insights/analytics')).length))"   # B10
 git grep -n "hero = input\|phone = input" frontend/src/app/ui/stat-tile.ts                         # B11
 ```
 
