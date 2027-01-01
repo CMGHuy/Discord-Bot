@@ -91,7 +91,7 @@ summary {
 }
 .rate input::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: var(--chip-radius);
+  border-radius: var(--pill-radius);
   background: var(--border-strong);
 }
 .rate input::-webkit-slider-thumb {
@@ -104,7 +104,7 @@ summary {
 }
 .rate input::-moz-range-track {
   height: 4px;
-  border-radius: var(--chip-radius);
+  border-radius: var(--pill-radius);
   background: var(--border-strong);
 }
 .rate input::-moz-range-thumb {

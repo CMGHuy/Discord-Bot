@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { SVG_CHART_TOKENS } from './chart/chart-theme';
 import { ChartTooltip, HoverState, hoverPosition } from './chart-tooltip';
 
-export interface ShareSegment { label: string; count: number; tone?: 'pos' | 'neg' | 'warn' | 'muted' | 'accent'; }
+export interface ShareSegment { label: string; count: number; tone?: 'pos' | 'neg' | 'muted' | 'accent'; }
 
 /** Accessible part-to-whole bar: direct values and legend make colour non-essential. */
 @Component({ selector: 'sb-share-bar', changeDetection: ChangeDetectionStrategy.OnPush, host: { '[style.--chart-bar-gap]': 'chartBarGap' }, imports: [ChartTooltip], template: `

@@ -28,6 +28,8 @@ import {
   signTone,
 } from './equity-range.model';
 
+import { Icon } from '../../../ui/icon';
+
 /** The Realised today sub-line when today's fetch failed and nothing
  *  earlier landed: an em dash alone would read as "nothing closed". */
 const TODAY_UNAVAILABLE = "couldn't load today's figures";
@@ -106,7 +108,7 @@ export const PERF_BASIS = {
 @Component({
   selector: 'sb-trading-performance',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, MetricCard, ControlRow, Button, PortfolioValue, Select, Spinner, StatStrip, StatTile, RouterLink, MarketValue, IncompleteNote],
+  imports: [Panel, MetricCard, ControlRow, Button, PortfolioValue, Select, Spinner, StatStrip, StatTile, RouterLink, MarketValue, IncompleteNote, Icon],
   template: `
     <sb-panel heading="Trading performance" [description]="about">
       <div panel-actions class="scope">
@@ -134,7 +136,7 @@ export const PERF_BASIS = {
       </div>
 
       @if (stale()) {
-        <p class="stale-hint" role="status">Couldn't refresh for this range · showing the last figures</p>
+        <p class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />Couldn't refresh for this range · showing the last figures</p>
       }
 
       <div class="combined">

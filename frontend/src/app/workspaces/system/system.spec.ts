@@ -17,9 +17,9 @@ import {
 import { SettingField } from '../../api/models';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { routeHeading } from '../../testing/route-heading';
 import { SystemStore } from '../../stores/system.store';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
-import { componentCss } from '../../ui/testing/component-css';
 import { confirmTwoStep } from '../../ui/testing/confirm';
 import { EventsTab } from './events-tab';
 import { System } from './system';
@@ -35,7 +35,7 @@ async function mount(tab?: string, range?: string): Promise<{ fixture: Component
       SystemStore,
     ],
   });
-  TestBed.inject(RouteTitleService).set('System', 'Settings, logs, scan control and provider health');
+  TestBed.inject(RouteTitleService).set('System');
   const fixture = TestBed.createComponent(System);
   if (tab !== undefined) fixture.componentRef.setInput('tab', tab);
   if (range !== undefined) fixture.componentRef.setInput('range', range);
@@ -171,10 +171,9 @@ const holds = (fixture: ComponentFixture<unknown>) => Object.fromEntries(
 describe('System on sb-page (v195 Phase 4, §5.2)', () => {
   beforeAll(() => installDialogPolyfill());
 
-  it('renders the page title as the one h1, the tab bar in the scope bar and the tab as primary', async () => {
+  it('heads the page with the route title, the tab bar in the scope bar and the tab as primary', async () => {
     const { el } = await mount();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('System');
+    expect(routeHeading()).toBe('System');
     expect(el.querySelector('sb-page .scope sb-tab-bar')).toBeTruthy();
     expect(el.querySelector('sb-page .primary sb-settings-tab')).toBeTruthy();
     expect(el.querySelector('sb-section-head')).toBeNull();
@@ -306,48 +305,5 @@ describe('System on sb-page (v195 Phase 4, §5.2)', () => {
       expect(src, file).not.toMatch(/variant="danger/);
       expect(src, file).not.toContain('<sb-confirm-dialog');
     }
-  });
-});
-
-/* -- v256 §1 -- the open tab slides in from the side of travel ------------ */
-
-describe('System tab body slides (v256 §1)', () => {
-  function settleSlide(fixture: ComponentFixture<System>): void {
-    fixture.detectChanges();
-    TestBed.tick();
-  }
-  const body = (el: HTMLElement) => el.querySelector('sb-page [page-primary]') as HTMLElement;
-
-  it('makes the tab body the clipping slide host; the strip, actions and dialogs stay outside', async () => {
-    const { el } = await mount();
-    expect(body(el).classList).toContain('tab-body');
-    expect(body(el).classList).toContain('sb-tab-slide');
-    expect(body(el).querySelector('sb-tab-bar, sb-confirm-dialog, [data-action]')).toBeNull();
-    expect(body(el).hasAttribute('data-travel')).toBe(false);
-    expect(body(el).querySelector(':scope > sb-settings-tab')!.className).not.toMatch(/slide-/);
-  });
-
-  it('slides Logs in from the right of Settings, and Scan in from the left', async () => {
-    const { fixture, el } = await mount();
-    fixture.componentRef.setInput('tab', 'logs');
-    settleSlide(fixture);
-    expect(body(el).getAttribute('data-travel')).toBe('right');
-    expect(body(el).querySelector(':scope > sb-logs-tab')!.classList).toContain('slide-right');
-    fixture.componentRef.setInput('tab', 'scan');
-    settleSlide(fixture);
-    expect(body(el).getAttribute('data-travel')).toBe('left');
-    expect(body(el).querySelector(':scope > sb-scan-tab')!.classList).toContain('slide-left');
-  });
-
-  it('slides nothing for an unknown ?tab=, which lands on Settings again', async () => {
-    const { fixture, el } = await mount();
-    fixture.componentRef.setInput('tab', 'nonsense');
-    settleSlide(fixture);
-    expect(body(el).hasAttribute('data-travel')).toBe(false);
-    expect(body(el).querySelector(':scope > sb-settings-tab')!.className).not.toMatch(/slide-/);
-  });
-
-  it('keeps every sliding child a block box: the tab body is a grid', () => {
-    expect(componentCss('app/workspaces/system/system.ts')).toMatch(/\.tab-body[^{]*\{[^}]*display:\s*grid/);
   });
 });

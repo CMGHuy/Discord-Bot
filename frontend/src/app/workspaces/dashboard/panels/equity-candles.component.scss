@@ -11,10 +11,15 @@
   row-gap: var(--space-6);
   min-width: 0;
 }
-/* v246 §A2: the bottom edge, not the centre: both toggles sit in
-   captioned sb-fields, so their field bottoms are the button bottoms. */
-.controls {
+.toolbar {
   grid-area: controls;
+  min-width: 0;
+}
+/* v246 §A2: the bottom edge, not the centre: both toggles sit in
+   captioned sb-fields, so their field bottoms are the button bottoms.
+   The block fills the toolbar, so on a phone each field takes its own row. */
+.controls {
+  flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -43,9 +48,6 @@
 }
 .part[data-tone='neg'] {
   color: var(--neg);
-}
-.part[data-tone='warn'] {
-  color: var(--warn);
 }
 .stage {
   grid-area: chart;
@@ -112,7 +114,7 @@
   /* One row now (the account caption that made it two is gone): the
      toggle buttons and the readout share a text line. v246 §A2: last
      baseline, because each toggle's field starts with its caption. */
-  .controls,
+  .toolbar,
   .readout {
     align-self: last baseline;
   }

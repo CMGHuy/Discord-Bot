@@ -26,26 +26,26 @@ describe('etClock', () => {
 describe('intradaySegment', () => {
   it('reads Down with its New York time', () => {
     expect(intradaySegment(intradayResponse())).toEqual({
-      label: 'Down', since: '11:15 ET', tone: 'neg', arrow: '↓', text: 'Intraday: Down since 11:15 ET',
+      label: 'Down', since: '11:15 ET', text: 'Intraday: Down since 11:15 ET',
     });
   });
 
-  it('reads Up in the positive tone', () => {
+  it('reads Up with its time', () => {
     const s = intradaySegment(intradayResponse({ state: { state: 'UP', since: utc(19, 30) } }))!;
-    expect([s.label, s.since, s.tone, s.arrow, s.text]).toEqual(['Up', '14:30 ET', 'pos', '↑', 'Intraday: Up since 14:30 ET']);
+    expect([s.label, s.since, s.text]).toEqual(['Up', '14:30 ET', 'Intraday: Up since 14:30 ET']);
   });
 
   it.each([
-    ['NEUTRAL', 'Neutral', '→', 'Intraday: Neutral'],
-    ['OFF_HOURS', 'Off hours', '·', 'Intraday: Off hours'],
-  ] as const)('greys %s with no time', (state, label, arrow, text) => {
+    ['NEUTRAL', 'Neutral', 'Intraday: Neutral'],
+    ['OFF_HOURS', 'Off hours', 'Intraday: Off hours'],
+  ] as const)('reads %s with no time', (state, label, text) => {
     const s = intradaySegment(intradayResponse({ state: { state, since: null } }))!;
-    expect(s).toEqual({ label, since: null, tone: 'muted', arrow, text });
+    expect(s).toEqual({ label, since: null, text });
   });
 
   it('says No data when the mode is not off but the store was unreadable (state null)', () => {
     expect(intradaySegment(intradayResponse({ session: null, state: null, flips: [], holds: [] }))).toEqual({
-      label: 'No data', since: null, tone: 'muted', arrow: '·', text: 'Intraday: No data',
+      label: 'No data', since: null, text: 'Intraday: No data',
     });
   });
 

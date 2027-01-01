@@ -21,7 +21,7 @@
   min-width: 0;
   max-width: 100%;
 }
-/* v181 §1: the phone dropdown is a 44px target; --control-h is 28px on a
+/* v181 §1: the phone dropdown is a 44px target; --control-h is 32px on a
    fine pointer and the select's own height reads it. */
 .preset-select {
   display: block;
@@ -49,10 +49,9 @@
 .mobile-summary.stale {
   opacity: 0.55;
 }
-.stale-hint {
-  margin: 0 0 var(--space-10);
-  font-size: var(--text-chip);
-  color: var(--warn);
+/* The global .refetch-failed sets the colour; this keeps the gap to the figures. */
+.refetch-failed {
+  margin-bottom: var(--space-10);
 }
 .mobile-summary {
   display: none;
@@ -156,8 +155,5 @@
   }
   .mobile-summary [data-tone='neg'] strong {
     color: var(--neg);
-  }
-  .mobile-summary [data-tone='warn'] strong {
-    color: var(--warn);
   }
 }

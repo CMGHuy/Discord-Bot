@@ -16,6 +16,7 @@ from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
 from swingbot.core.planning import freshness
 from swingbot.core.planning.rebuild import (RebuildOutcome, RebuildPrice, choose_rebuild_price,
                                             with_quote_time)
+from . import alert_timing
 
 log = logging.getLogger(__name__)
 
@@ -158,6 +159,7 @@ class Requote:
         ticker = _ticker(item)
         self._ensure_fresh(ticker)
         self._refetch_if_stale(ticker)
+        alert_timing.stamp(item, "quoted")
         now = self._now_fn()
         outcome = rebuild(item, self._price(item, ticker, now))
         if outcome.kept:

@@ -791,7 +791,7 @@ class PlanManager(ExtFeedMixin):
         _resend_time_notices). ``now`` is test injection; production reads the clock."""
         cutoff = datetime.now(timezone.utc) - timedelta(days=NOTICE_RESEND_DAYS)
         events: list[PlanEvent] = []
-        for plan in self.store.all():
+        for plan in self.store.owed_notices():
             events.extend(self._resend_time_notices(plan, now))
             event = self._resend_pending(plan, cutoff)
             if event is not None:

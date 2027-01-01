@@ -27,7 +27,7 @@ import { Hint } from './hint';
       </div>
       <div class="meta sb-meta">
         @if (n() !== null) { <span class="n num">N={{ n() }}</span> }
-        @if (allTime()) { <span class="all-time">all-time</span> }
+        @if (allTime()) { <span class="all-time">All-time</span> }
         @if (total()) { <span class="total">{{ total() }}</span> }
         @if (tableable()) { <button type="button" class="table sb-hit" [attr.aria-pressed]="tableOpen()" (click)="tableOpen.set(!tableOpen())">Table</button> }
         <ng-content select="[header-actions]" />

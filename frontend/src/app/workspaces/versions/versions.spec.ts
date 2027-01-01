@@ -20,6 +20,7 @@ import { componentCss } from '../../ui/testing/component-css';
 import { Versions } from './versions';
 import { VersionsStore } from '../../stores/versions.store';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
 /* The Versions page's one structural guarantee: an open-ended component
@@ -189,8 +190,8 @@ describe('Versions', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     // components: ['ui', 'bot'] -- the ui lane renders first, so this is
-    // its current segment (ui 1.2.0, closed by release a2).
-    const current = host.querySelector('.segment.current') as HTMLButtonElement;
+    // its current timeline block (ui 1.2.0, closed by release a2).
+    const current = host.querySelector('.timeline-block.current') as HTMLButtonElement;
     current.dispatchEvent(new Event('pointerenter'));
     fixture.detectChanges();
 
@@ -232,6 +233,44 @@ describe('Versions', () => {
     const srcCss = componentCss('app/workspaces/versions/versions.ts');
     expect(srcCss).not.toBe('');
     expect(srcCss).not.toMatch(/\.headline\s*\{[^}]*display:\s*flex/);
+  });
+
+  it('filters with pressed secondary buttons and draws the timeline as plain blocks (v277 §2.1)', async () => {
+    const fixture = seed(PAIRED);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const chip = host.querySelector<HTMLButtonElement>('sb-control-row.headline button.chip')!;
+    expect(chip.classList.contains('secondary')).toBe(true);
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    chip.click();
+    fixture.detectChanges();
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect(chip.classList.contains('pressed')).toBe(true);
+
+    // The same filter presses the release cards' chips that carry it, and no other.
+    const moved = [...host.querySelectorAll<HTMLButtonElement>('.release-card button.chip.moved')];
+    const carries = (b: HTMLButtonElement) => b.textContent!.includes(chip.querySelector('strong')!.textContent!)
+      && b.textContent!.trim().startsWith(chip.textContent!.trim().split(' ')[0]);
+    expect(moved.filter(carries).length).toBeGreaterThan(0);
+    for (const button of moved) expect(button.getAttribute('aria-pressed')).toBe(String(carries(button)));
+
+    const blocks = [...host.querySelectorAll<HTMLButtonElement>('.timeline-block')];
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      expect(block.tagName).toBe('BUTTON');
+      expect(block.hasAttribute('sb-button')).toBe(false);
+      expect(block.getAttribute('aria-label')).toMatch(/, filter$/);
+    }
+    expect(host.querySelectorAll('.timeline-block.current').length).toBeGreaterThan(0);
+    expect(host.querySelector('.segment')).toBeNull();
+
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/versions/versions.ts'), 'utf8');
+    expect(src).not.toMatch(/variant="(chip|segment)"/);
+    const css = componentCss('app/workspaces/versions/versions.ts');
+    expect(css).not.toMatch(/\.chip\.on\b/);
+    expect(css).toMatch(/\.timeline-block:focus-visible\s*\{[^}]*outline:/);
   });
 });
 
@@ -312,14 +351,13 @@ describe('Versions telemetry line on one baseline (v179 layout audit)', () => {
 /* -- v195 Phase 4 -- Versions on sb-page ------------------------------------ */
 
 describe('Versions on sb-page (v195 Phase 4)', () => {
-  it('renders the route title as the one h1, from sb-page', async () => {
+  it('heads the page with the route title, and draws no section head', async () => {
     const fixture = seed(SIX);
-    TestBed.inject(RouteTitleService).set('Versions', "What's deployed, and when it changed");
+    TestBed.inject(RouteTitleService).set('Versions');
     fixture.detectChanges();
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Versions');
+    expect(routeHeading()).toBe('Versions');
     expect(el.querySelector('sb-section-head')).toBeNull();
   });
 
@@ -329,6 +367,7 @@ describe('Versions on sb-page (v195 Phase 4)', () => {
     await stale.whenStable();
     const actions = (stale.nativeElement as HTMLElement).querySelector('sb-page [page-actions]')!;
     expect(actions.textContent).toContain('History not regenerated');
+    expect(actions.querySelector('.not-regenerated sb-icon.glyph')).not.toBeNull();
     expect(actions.querySelector('code')!.textContent).toContain('build_version_matrix.py');
 
     const fresh = seed(SIX);

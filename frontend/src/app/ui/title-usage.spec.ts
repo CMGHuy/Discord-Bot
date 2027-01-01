@@ -65,7 +65,7 @@ describe('findTitleSites', () => {
         [open]="x"
         title="Delete this?"
       />
-      <sb-empty-state [title]="error()!" />`,
+      <sb-empty-state [title]="error()!" reason="The chart will retry on the next update." />`,
     },
     { case: 'ignores names that only end in "title"', src: `<x subtitle="a" data-title="b" [pageTitle]="c"></x>` },
   ])('finds no site: $case', ({ src }) => {

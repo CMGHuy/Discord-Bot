@@ -37,14 +37,12 @@ export const routes: Routes = [
     path: 'dashboard',
     canMatch: [authGuard],
     title: 'Dashboard',
-    data: { subtitle: "What's happening right now" },
     loadChildren: () => import('./workspaces/dashboard/dashboard.routes').then((m) => m.dashboardRoutes),
   },
   {
     path: 'trades',
     canMatch: [authGuard],
     title: 'Trades',
-    data: { subtitle: 'Every plan, filled or not' },
     loadChildren: () => import('./workspaces/trades/trades.routes').then((m) => m.tradesRoutes),
   },
   // v247 (spec v240 §6): Calendar is a destination of its own, no longer a
@@ -53,7 +51,6 @@ export const routes: Routes = [
     path: 'calendar',
     canMatch: [authGuard],
     title: 'Calendar',
-    data: { subtitle: 'P&L by day' },
     loadChildren: () => import('./workspaces/calendar/calendar.routes').then((m) => m.calendarRoutes),
   },
   // Its old v202 address, kept so bookmarks and Discord links still land.
@@ -70,7 +67,6 @@ export const routes: Routes = [
     path: 'trades/:id',
     canMatch: [authGuard],
     title: 'Trade detail',
-    data: { subtitle: 'One position, end to end' },
     loadChildren: () => import('./workspaces/trades/trade-detail.routes').then((m) => m.tradeDetailRoutes),
   },
   {
@@ -80,7 +76,6 @@ export const routes: Routes = [
     path: 'plans/:id',
     canMatch: [authGuard],
     title: 'Plan detail',
-    data: { subtitle: 'Why this plan, and how it is going' },
     loadChildren: () => import('./workspaces/plans/plan-detail.routes').then((m) => m.planDetailRoutes),
   },
   // v202: the pre-Phase-1 paths. RELATIVE redirects (no leading slash) keep
@@ -97,14 +92,12 @@ export const routes: Routes = [
     path: 'watchlist',
     canMatch: [authGuard],
     title: 'Watchlist',
-    data: { subtitle: 'The symbols being scanned' },
     loadChildren: () => import('./workspaces/watchlist/watchlist.routes').then((m) => m.watchlistRoutes),
   },
   {
     path: 'watchlist/:symbol',
     canMatch: [authGuard],
     title: 'Ticker detail',
-    data: { subtitle: 'One symbol, in depth' },
     loadChildren: () => import('./workspaces/watchlist/ticker-detail.routes').then((m) => m.tickerDetailRoutes),
   },
   // SR5: the workspace was `/universe` until 2026-08-13. The `:symbol` form
@@ -116,7 +109,6 @@ export const routes: Routes = [
     path: 'risk',
     canMatch: [authGuard],
     title: 'Risk',
-    data: { subtitle: 'Exposure, caps and the killswitch' },
     loadChildren: () => import('./workspaces/risk/risk.routes').then((m) => m.riskRoutes),
   },
   // v202: System's Versions section, before `system` so it is matched first.
@@ -125,7 +117,6 @@ export const routes: Routes = [
     // v207: System is admin-only; a viewer is sent to the Dashboard.
     canMatch: [authGuard, adminGuard],
     title: 'Versions',
-    data: { subtitle: "What's deployed, and when it changed" },
     loadChildren: () => import('./workspaces/versions/versions.routes').then((m) => m.versionsRoutes),
   },
   {
@@ -133,7 +124,6 @@ export const routes: Routes = [
     // v207: System is admin-only; a viewer is sent to the Dashboard.
     canMatch: [authGuard, adminGuard],
     title: 'System',
-    data: { subtitle: 'What the bot itself is doing' },
     loadChildren: () => import('./workspaces/system/system.routes').then((m) => m.systemRoutes),
   },
   // v202: Insights has no page of its own; it opens on its first section.
@@ -142,17 +132,14 @@ export const routes: Routes = [
     path: 'insights/analytics',
     canMatch: [authGuard],
     title: 'Analytics',
-    data: { subtitle: 'What already happened, measured' },
     loadChildren: () => import('./workspaces/analytics/analytics.routes').then((m) => m.analyticsRoutes),
   },
   {
     path: 'insights/research', canMatch: [authGuard], title: 'Research',
-    data: { subtitle: 'Every pre-registration and its verdict' },
     loadChildren: () => import('./workspaces/research/research.routes').then((m) => m.researchRoutes),
   },
   {
     path: 'insights/reports', canMatch: [authGuard], title: 'Reports',
-    data: { subtitle: 'What the measurements say about entries and gates' },
     loadChildren: () => import('./workspaces/reports/reports.routes').then((m) => m.reportsRoutes),
   },
   // v236 (spec v215): the guidebook. One lazy parent holds the chapter
@@ -161,7 +148,6 @@ export const routes: Routes = [
   // section URLs redirect, chapter and #anchor kept (string redirects keep both).
   {
     path: 'guide', canMatch: [authGuard], title: 'Guide',
-    data: { subtitle: 'How the bot finds, builds, sizes and closes trades' },
     loadChildren: () => import('./workspaces/guide/guide.routes').then((m) => m.guideRoutes),
   },
   { path: 'insights/guide', pathMatch: 'full', redirectTo: 'guide' },
@@ -175,14 +161,12 @@ export const routes: Routes = [
   {
     path: 'credit',
     title: 'Credit',
-    data: { subtitle: 'Who built this site, and how to reach them' },
     loadComponent: () => import('./workspaces/credit/credit').then((m) => m.CreditPage),
   },
   {
     path: 'ui',
     canMatch: [authGuard],
     title: 'UI gallery',
-    data: { subtitle: 'Every primitive, in one place' },
     loadComponent: () => import('./workspaces/gallery/gallery').then((m) => m.Gallery),
   },
   // A typo'd URL lands on the Dashboard rather than a blank outlet. There is

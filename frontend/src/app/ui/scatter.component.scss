@@ -1,15 +1,19 @@
-figure {
-  margin: 0;
+.plot {
+  position: relative;
 }
 svg {
-  width: 100%;
-  height: auto;
+  display: block;
 }
-line {
-  stroke: var(--text-muted);
-  stroke-width: 0.5;
+.axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
 }
-figcaption {
+.unit,
+.tick {
+  fill: var(--text-secondary);
   font-size: var(--text-micro);
-  color: var(--text-muted);
+}
+.tick {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
 }

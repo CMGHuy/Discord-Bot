@@ -28,7 +28,7 @@ describe('runner endings helpers', () => {
 
   it('reuses the tab ending tones', () => {
     expect(Object.fromEntries(Object.entries(ENDING_META).map(([k, m]) => [k, m.tone]))).toEqual(
-      { tp2: 'pos', trail: 'accent', floor: 'neg', other: 'warn', giveback: 'warn' });
+      { tp2: 'pos', trail: 'accent', floor: 'neg', other: 'muted', giveback: 'muted' });
     expect(ENDING_META.floor.hint).toBe('The floor locks ⅔ of the TP1 gain.');
   });
 
@@ -36,7 +36,7 @@ describe('runner endings helpers', () => {
     const cards = endingCards(BLOCK);
     expect(cards.map((c) => c.label)).toEqual(['Runner at TP2', 'Runner at breakeven', 'Giveback', 'Trailing stop']);
     expect(cards[0]).toMatchObject({ share: '25.0%', interval: '95% CI 4.6–69.9%', count: '1 of 4 runners', thin: true, tone: 'pos' });
-    expect(cards[2]).toMatchObject({ share: '0.0%', interval: '95% CI 0.0–56.2%', count: '0 of 3 decidable', tone: 'warn' });
+    expect(cards[2]).toMatchObject({ share: '0.0%', interval: '95% CI 0.0–56.2%', count: '0 of 3 decidable', tone: 'muted' });
   });
 
   it('lays out the scorecard: four endings summing to 100%, then the set-apart Giveback row', () => {
@@ -122,7 +122,7 @@ describe('RunnerEndings', () => {
     expect(squish(cards[0])).toContain('25.0%');
     expect(squish(cards[0])).toContain('95% CI 4.6–69.9%');
     expect(squish(cards[2])).toContain('0 of 3 decidable');
-    expect(cards.map((c) => c.getAttribute('data-tone'))).toEqual(['pos', 'neg', 'warn', 'accent']);
+    expect(cards.map((c) => c.getAttribute('data-tone'))).toEqual(['pos', 'neg', 'muted', 'accent']);
     expect(el.querySelectorAll('.card .thin-mark')).toHaveLength(4);
   });
 
@@ -215,7 +215,7 @@ describe('runner-endings.ts layout source', () => {
     expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).not.toContain('vertical-align: top');
   });
 
-  it('lays the Ending cell out as a centred wrapping row, so a "thin" flag and its hint wrap as one unit (v253 audit)', () => {
+  it('lays the Ending cell out as a centred wrapping row, the hint held beside its label (v253, v277)', () => {
     expect(src).toContain('<th class="pin" scope="row"><div class="pin-body">');
     const body = ruleBody(srcCss, '.scorecard .pin-body');
     expect(body).toContain('display: flex');
@@ -224,6 +224,8 @@ describe('runner-endings.ts layout source', () => {
     expect(ruleBody(srcCss, '.scorecard .pin-body .thin-mark')).toContain('white-space: nowrap');
     // the key swatch and the label are one item: a swatch alone on a line pulled the ink 6px low
     expect(src).toContain('<span class="pin-name"><span class="key"');
+    // the hint is part of the label's item: a lone icon on line two counts as no ink at all
+    expect(src).toMatch(/class="row-label">\{\{ row\.label \}\}<\/span>\s*@if \(row\.hint\) \{ <sb-hint [^>]*\/> \}<\/span>/);
     expect(ruleBody(srcCss, '.scorecard .pin-name')).toContain('display: inline-flex');
   });
 });

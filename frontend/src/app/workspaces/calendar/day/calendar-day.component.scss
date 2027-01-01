@@ -17,6 +17,14 @@
   gap: var(--space-10);
   min-width: 0;
 }
+/* v277 correction 19: the paper caption opens the content, where sb-page's
+   description line used to sit under the title. */
+.day-caption {
+  margin: 0;
+  max-width: min(65ch, 100%);
+  color: var(--text-muted);
+  font-size: var(--text-body);
+}
 .drove-panel {
   grid-column: 1 / -1;
 }
@@ -45,11 +53,6 @@
 .win-note {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--text-table);
-}
-.stale {
-  margin: 0;
-  color: var(--warn);
   font-size: var(--text-table);
 }
 /* D7: comparison figures stay in the neutral text colour. */

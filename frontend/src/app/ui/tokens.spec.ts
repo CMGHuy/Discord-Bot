@@ -80,9 +80,7 @@ const REQUIRED = [
 
   '--dur-instant',
   '--dur-base',
-  '--dur-slow',
   '--ease-out',
-  '--ease-spring',
 
   '--control-h',
   // v246 §A2: the widths of an sb-field in a filter bar
@@ -113,13 +111,11 @@ const REQUIRED = [
   '--btn-fill-hover',
   '--scrim-soft',
 
-  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale and re-added
-  // --dur-enter (v195 had deleted it), with --dur-glow and --stagger
-  '--dur-enter',
-  '--dur-glow',
-  '--stagger',
-  '--dur-count',
+  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale; v277 §2.6 deleted --dur-glow with the halo
   '--dur-draw',
+  '--dur-flash',
+  '--dur-overlay',
+  '--dur-hold',
   '--flash-up-text',
   '--flash-down-text',
   // v195 §1.2: the one UI transition duration (tier 2)
@@ -134,7 +130,7 @@ describe('design tokens', () => {
   }
 
   it('sizes controls with a single height token', () => {
-    expect(CSS).toMatch(/^\s*--control-h:\s*28px;/m);
+    expect(CSS).toMatch(/^\s*--control-h:\s*32px;/m);
   });
 
   it('sizes bar fields S < M < L in px, and the touch block leaves widths alone (v246 §A2)', () => {
@@ -238,7 +234,7 @@ function workspaceSources(): { name: string; source: string }[] {
   return out;
 }
 
-const CONTROLS = /sb-button|sb-select|sb-text-input|sb-checkbox|sb-filter-bar/;
+const CONTROLS = /sb-button|sb-select|sb-text-input|sb-checkbox/;
 
 /**
  * Rows that align by hand and are RIGHT to.
@@ -268,10 +264,8 @@ const NOT_CONTROL_ROWS = new Set([
   // button at the end, like the shell's top bar. A page header, not a row of controls to align.
   'public-bar',
   // Versions' release-lane row: a component-name label beside a bar-chart
-  // strip of absolutely-positioned segment bars (v54's segment variant,
-  // for their paint only). It reads as data visualisation, not a row of
-  // controls to bottom-align -- flagged only because the strip's segments
-  // happen to be sb-button underneath.
+  // strip of absolutely-positioned timeline blocks. It reads as data
+  // visualisation, not a row of controls to bottom-align.
   'lane',
   // The Dashboard's two remaining data-card rows (five metric cards, the
   // lifecycle strip) -- rows of DISPLAYED figures, not controls, so
@@ -285,7 +279,6 @@ const NOT_CONTROL_ROWS = new Set([
   // The plan-lifecycle diagram + its legend, centred as one figure beside
   // the paragraph it illustrates -- not a row of controls either.
   'lifecycle-figure',
-  'chip', // the inside of a bordered chip, not a row of controls
   'scan', // the scan-duration figures beside their sparkline
   // Risk's heat gauge beside its cap/used/remaining readout (v85 D36) --
   // same category as 'scan' above: a figure and the numbers explaining it,
@@ -320,6 +313,8 @@ const NOT_CONTROL_ROWS = new Set([
   // layout audit (v227 results) measured these as baseline-clean; bottom-aligning a switch with a
   // hint line is the regression sb-control-row would introduce.
   'kind', 'voice-controls', 'rate-row',
+  // Versions timeline legend: a colour swatch beside its wording, no control in it.
+  'legend-item',
 ]);
 
 describe('no workspace hand-rolls a control row', () => {
@@ -345,42 +340,39 @@ describe('no workspace hand-rolls a control row', () => {
 });
 
 /**
- * v195 §1.1: the Graphite palette (supersedes v167 §2's Arctic Navy). Tier 2
+ * v277 §1.2: the Trading desk palette (supersedes v195 §1.1's Graphite). Tier 2
  * holds no colour, it references a tier-1 palette entry in styles/_palette.scss.
  * Two assertions per token -- the reference as written (the tier contract) and
  * the value it resolves to (the spec's table) -- so a palette edit that keeps
  * the names but drifts a value fails here as well as in contrast.spec.ts.
  */
-describe('v195 §1.1: the Graphite palette', () => {
+describe('v277 §1.2: the Trading desk palette', () => {
   const EXPECTED: [token: string, palette: string, value: string][] = [
-    ['--bg', '--graphite-950', '#0d0f12'],
-    ['--surface', '--graphite-900', '#15181d'],
-    ['--surface-raised', '--graphite-850', '#1c2128'],
-    ['--surface-overlay', '--graphite-800', '#1f242b'],
-    ['--overlay-dim', '--graphite-950-a72', 'rgba(13, 15, 18, 0.72)'],
-    ['--scrim-blur', '--graphite-950-a45', 'rgba(13, 15, 18, 0.45)'],
-    ['--border', '--graphite-750', '#23272e'],
-    ['--border-strong', '--graphite-700', '#2d333b'],
-    ['--text', '--grey-100', '#e6e8eb'],
-    ['--text-secondary', '--grey-300', '#c9d1d9'],
-    ['--text-muted', '--grey-400', '#9aa4b2'],
-    ['--text-faint', '--graphite-500', '#6b7280'],
-    ['--accent', '--steel-400', '#6ea8fe'],
-    ['--accent-fill', '--steel-600', '#2563c4'],
-    ['--accent-fill-hi', '--steel-500', '#2d6cd3'],
-    ['--on-accent', '--white', '#ffffff'],
-    ['--pos', '--green-500', '#3fb68b'],
-    // Spec table said #e5534b; amended to #f06e66 for WCAG AA on the raised
-    // and overlay surfaces and on its own tint (V195-2).
-    ['--neg', '--red-500', '#f06e66'],
-    ['--warn', '--amber-500', '#d29922'],
-    // Spec table said #b392f0; amended to #c193ed to clear OKLab dE 10 from
-    // the accent entry line in the Discord image (V195-2).
+    ['--bg', '--desk-950', '#0b0c0e'],
+    ['--surface', '--desk-900', '#121417'],
+    ['--surface-raised', '--desk-850', '#1a1d21'],
+    ['--surface-overlay', '--desk-800', '#1f2328'],
+    ['--overlay-dim', '--desk-950-a72', 'rgba(11, 12, 14, 0.72)'],
+    ['--scrim-blur', '--desk-950-a45', 'rgba(11, 12, 14, 0.45)'],
+    ['--border', '--desk-800', '#1f2328'],
+    ['--border-strong', '--desk-700', '#31363e'],
+    ['--control-border', '--desk-500', '#656d7a'],
+    ['--text', '--desk-100', '#e7e9ec'],
+    ['--text-secondary', '--desk-300', '#b4bac3'],
+    ['--text-muted', '--desk-400', '#8b939e'],
+    ['--text-faint', '--desk-510', '#666e79'],
+    ['--accent', '--desk-amber-400', '#eabf3a'],
+    ['--accent-fill', '--desk-100', '#e7e9ec'],
+    ['--accent-fill-hi', '--white', '#ffffff'],
+    ['--on-accent', '--desk-950', '#0b0c0e'],
+    ['--pos', '--desk-green-500', '#37b982'],
+    ['--neg', '--desk-red-400', '#ee5d5d'],
+    ['--warn', '--desk-orange-500', '#fd8706'],
     ['--info', '--violet-400', '#c193ed'],
-    ['--pos-soft', '--green-500-a12', 'rgba(63, 182, 139, 0.12)'],
-    ['--neg-soft', '--red-500-a12', 'rgba(240, 110, 102, 0.12)'],
-    ['--warn-soft', '--amber-500-a12', 'rgba(210, 153, 34, 0.12)'],
-    ['--accent-soft', '--steel-400-a18', 'rgba(110, 168, 254, 0.18)'],
+    ['--pos-soft', '--desk-green-500-a14', 'rgba(55, 185, 130, 0.14)'],
+    ['--neg-soft', '--desk-red-400-a10', 'rgba(238, 93, 93, 0.10)'],
+    ['--warn-soft', '--desk-orange-500-a14', 'rgba(253, 135, 6, 0.14)'],
+    ['--accent-soft', '--desk-amber-400-a14', 'rgba(234, 191, 58, 0.14)'],
     ['--info-soft', '--violet-400-a14', 'rgba(193, 147, 237, 0.14)'],
   ];
 
@@ -403,7 +395,7 @@ describe('v195 §1.1: the Graphite palette', () => {
 
   /* #c97a22 sat OKLab dE 8.0 from the new --warn, and the Discord price pane
    * draws current price (warn) beside the strategy target line (chart-2). */
-  it('re-derives --chart-2 off the amber warn for the Graphite ground', () => {
+  it('keeps --chart-2 re-derived off the v195 amber warn', () => {
     expect(resolveToken('--chart-2')).toBe('#bd6c18');
   });
 
@@ -413,14 +405,22 @@ describe('v195 §1.1: the Graphite palette', () => {
       expect(source).not.toMatch(/--(?:navy|slate|sky|teal)-\d/);
     }
   });
+
+  it('deletes the Graphite, grey, steel and v195 valence entries: nothing reads them', () => {
+    const PALETTE = readFileSync(join(process.cwd(), 'src/styles/_palette.scss'), 'utf8');
+    const OLD = /--(?:graphite|grey|steel)-\d|--(?:green|red|amber)-500\b/;
+    for (const source of [stripComments(CSS), stripComments(PALETTE)]) expect(source).not.toMatch(OLD);
+    for (const { name, source } of allSources()) expect(stripComments(source), name).not.toMatch(OLD);
+  });
 });
 
 /**
- * v225, v240: Dark blue (Navy) beside Graphite. One tier-2 block,
+ * v225, v240, v277: Dark blue (Navy) beside Trading desk. One tier-2 block,
  * `:root[data-theme="navy"]`, re-points exactly NAVY_TOKENS -- the ground,
  * ink, accent, control border and P&L tokens -- to the doctena-* palette
- * (spec v240 §1). Every other colour is shared, so a warning, an info chip
- * or a chart series reads the same in both themes.
+ * (spec v240 §1). A warning takes each theme's own orange (v277 §1.2); every
+ * other colour is shared, so an info chip or a chart series reads the same in
+ * both themes.
  */
 describe('v240: the Navy block (doctena night)', () => {
   const NAVY: [token: string, palette: string, value: string][] = [
@@ -440,22 +440,25 @@ describe('v240: the Navy block (doctena night)', () => {
     ['--accent-fill', '--doctena-blue-600', '#0072b0'],
     ['--accent-fill-hi', '--doctena-blue-700', '#005b8c'],
     ['--accent-soft', '--doctena-blue-500-a24', 'rgba(50, 142, 192, 0.24)'],
-    ['--control-border', '--doctena-blue-600', '#0072b0'],
+    ['--on-accent', '--white', '#ffffff'],
+    ['--control-border', '--doctena-blue-550', '#2283c2'],
     ['--pos', '--doctena-mint-400', '#53ceb5'],
     ['--neg', '--doctena-coral-400', '#f07a7a'],
     ['--pos-soft', '--doctena-mint-400-a14', 'rgba(83, 206, 181, 0.14)'],
     ['--neg-soft', '--doctena-coral-400-a14', 'rgba(240, 122, 122, 0.14)'],
+    ['--warn', '--doctena-orange-400', '#fe9d4a'],
+    ['--warn-soft', '--doctena-orange-400-a14', 'rgba(254, 157, 74, 0.14)'],
   ];
   /* Shared by both themes. --quality-3 is absent on purpose: it is
    * var(--text-secondary), so it follows the ink. */
   const SHARED = [
-    '--on-accent', '--warn', '--info', '--warn-soft', '--info-soft',
-    '--quality-2', '--quality-4',
+    '--info', '--info-soft', '--quality-4',
     '--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6',
     '--scrim-soft', '--shadow-overlay',
   ];
   /* var() of a re-pointed token, so they follow it into Navy untouched. */
   const FOLLOWERS: [token: string, source: string][] = [
+    ['--quality-2', '--warn'],
     ['--quality-1', '--neg'], ['--quality-5', '--pos'],
     ['--flash-up-text', '--pos'], ['--flash-down-text', '--neg'],
     ['--btn-fill', '--accent-fill'], ['--btn-fill-hover', '--accent-fill-hi'],
@@ -469,7 +472,7 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(NAVY_SELECTOR).toBe(':root[data-theme="navy"]');
     expect(stripComments(CSS).match(/:root\[data-theme="navy"\]/g)).toHaveLength(1);
     const at = CSS.search(NAVY_OPEN);
-    expect(at).toBeGreaterThan(CSS.search(/^\s*--text-faint:\s*var\(--graphite-500\);/m));
+    expect(at).toBeGreaterThan(CSS.search(/^\s*--text-faint:\s*var\(--desk-510\);/m));
     expect(at).toBeLessThan(CSS.indexOf(TIER3_BANNER));
   });
 
@@ -485,8 +488,8 @@ describe('v240: the Navy block (doctena night)', () => {
       expect(resolveTokenIn('navy', name)).toBe(value);
     });
 
-    it(`${name} stays Graphite outside the Navy block`, () => {
-      expect(resolveTokenIn('graphite', name)).toBe(resolveToken(name));
+    it(`${name} stays Trading desk outside the Navy block`, () => {
+      expect(resolveTokenIn('desk', name)).toBe(resolveToken(name));
       expect(resolveToken(name)).not.toBe(value);
     });
   }
@@ -504,9 +507,9 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(resolveTokenIn('navy', name)).toBe(resolveTokenIn('navy', source));
   });
 
-  it('gives Black a --control-border equal to its strong hairline, so Black controls look as before', () => {
-    expect(CSS).toMatch(/^\s*--control-border:\s*var\(--border-strong\);/m);
-    expect(resolveToken('--control-border')).toBe(resolveToken('--border-strong'));
+  it('gives Trading desk a control border of its own, not the hairline (v277 §1.2)', () => {
+    expect(CSS).toMatch(/^\s*--control-border:\s*var\(--desk-500\);/m);
+    expect(resolveToken('--control-border')).not.toBe(resolveToken('--border-strong'));
   });
 
   it('carries tier-3 tokens built on the ground over to Navy', () => {
@@ -535,16 +538,19 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(header).toContain('data-theme');
     expect(header).toContain('v225');
     expect(header).toContain('v240');
+    expect(header).toContain('data-theme="desk"');
+    expect(header).toMatch(/v277 makes Trading desk the default look/);
+    expect(header).not.toMatch(/"graphite"|Navy the default/);
     expect(header).toContain('--control-border');
-    expect(header).toMatch(/twenty-one tokens/i);
+    expect(header).toMatch(/twenty-four tokens/i);
     expect(header).toContain('--scrim-blur');
     expect(header).toMatch(/no light theme/i);
   });
 });
 
 describe('v80 D3: type, shape and touch', () => {
-  it('sets the headline figure to 28px', () => {
-    expect(CSS).toMatch(/^\s*--text-metric:\s*calc\(28px \* var\(--text-scale\)\);/m);
+  it('sets the headline figure to 22px', () => {
+    expect(CSS).toMatch(/^\s*--text-metric:\s*calc\(22px \* var\(--text-scale\)\);/m);
   });
 
   it('offers a hero size above the primary metric size', () => {
@@ -554,22 +560,28 @@ describe('v80 D3: type, shape and touch', () => {
     // the zoom control reaches it too. Asserted on the source: the jsdom
     // document carries flattened literals (spec v167, Amendment 1), where
     // var(--text-scale) has already been replaced by its value.
-    expect(CSS).toMatch(/^\s*--text-hero:\s*calc\(44px \* var\(--text-scale\)\);/m);
+    expect(CSS).toMatch(/^\s*--text-hero:\s*calc\(38px \* var\(--text-scale\)\);/m);
   });
 
   /* v167 §3 supersedes v80 D3's single 2px: four targets, all in tier 3,
    * and the two old tokens are gone so no unclassified corner survives.
-   * v240 §3 keeps the four targets and moves them to doctena's shapes:
-   * 14px panels (12px below 1024px, v252 §2.1), 8px controls
-   * (--panel-inner-radius, v252 §2.1), pill chips, 6px cells; --pill-radius is
-   * the round end chips and thin bars read. */
+   * v277 §1.4 flattens them: 3px panels, nested panels, controls and chips,
+   * 2px cells; --pill-radius stays for switches, bars and status dots. */
   it('defines the four radius targets', () => {
-    expect(TIER3).toMatch(/^\s*--panel-radius:\s*14px;/m);
-    expect(TIER3).toMatch(/^\s*--panel-inner-radius:\s*8px;/m);
+    expect(TIER3).toMatch(/^\s*--panel-radius:\s*3px;/m);
+    expect(TIER3).toMatch(/^\s*--panel-inner-radius:\s*3px;/m);
     expect(TIER3).toMatch(/^\s*--pill-radius:\s*999px;/m);
-    expect(TIER3).toMatch(/^\s*--chip-radius:\s*var\(--pill-radius\);/m);
-    expect(TIER3).toMatch(/^\s*--radius-sm:\s*6px;/m);
+    expect(TIER3).toMatch(/^\s*--chip-radius:\s*3px;/m);
+    expect(TIER3).toMatch(/^\s*--radius-sm:\s*2px;/m);
     expect(CSS).not.toMatch(/^\s*--radius(?:-chip)?:/m);
+  });
+
+  it('resolves a chip, a panel and a nested panel to 3px, a cell to 2px, and keeps the pill (v277 §1.4)', () => {
+    expect(resolveToken('--chip-radius')).toBe('3px');
+    expect(resolveToken('--panel-radius')).toBe('3px');
+    expect(resolveToken('--panel-inner-radius')).toBe('3px');
+    expect(resolveToken('--radius-sm')).toBe('2px');
+    expect(resolveToken('--pill-radius')).toBe('999px');
   });
 
   it('has retired --control-radius (v252 §2.1)', () => {
@@ -577,16 +589,9 @@ describe('v80 D3: type, shape and touch', () => {
     expect(() => resolveToken('--control-radius')).toThrow();
   });
 
-  it('resolves a chip corner to the pill and a nested panel to 8px (v240 §3)', () => {
-    expect(resolveToken('--chip-radius')).toBe('999px');
-    expect(resolveToken('--pill-radius')).toBe('999px');
-    expect(resolveToken('--panel-inner-radius')).toBe('8px');
-  });
-
-  /* v195 §1.4: the one row height is the dense 28px on desktop; the touch
-   * block and the comfortable density raise it to 44px. */
+  /* v277 §1.4: the one row height is the dense 34px on desktop; the touch block and the comfortable density raise it to 44px. */
   it('defines one row height and one form-control text size', () => {
-    expect(CSS).toMatch(/^\s*--row-h:\s*28px;/m);
+    expect(CSS).toMatch(/^\s*--row-h:\s*34px;/m);
     expect(CSS).toMatch(/^\s*--text-control:\s*calc\(14px \* var\(--text-scale\)\);/m);
   });
 
@@ -603,38 +608,39 @@ describe('v80 D3: type, shape and touch', () => {
 /**
  * v167 §3: the component tokens. Values are asserted as DECLARED (whitespace
  * collapsed), because tier 3 is the contract components read; one resolved
- * case proves the gradient reaches the Graphite fill blues through tier 2.
+ * case proves the gradient reaches the Trading desk fill through tier 2.
  */
 describe('v167 §3: the tier-3 component tokens', () => {
   const declared = (name: string) =>
     TIER3.match(new RegExp(`^\\s*${name}:\\s*([^;]+);`, 'm'))?.[1].replace(/\s+/g, ' ').trim();
 
   const VALUES: Record<string, string> = {
-    '--panel-radius': '14px',
+    '--panel-radius': '3px',
     '--pill-radius': '999px',
-    '--chip-radius': 'var(--pill-radius)',
-    '--radius-sm': '6px',
+    '--chip-radius': '3px',
+    '--radius-sm': '2px',
     '--panel-bg': 'var(--surface)',
     '--panel-border': '1px solid var(--border)',
     '--panel-shadow': 'none',
     '--panel-inner-bg': 'var(--surface-raised)',
-    '--panel-inner-radius': '8px',
+    '--panel-inner-radius': '3px',
     '--shadow-overlay': '0 16px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4)',
     '--btn-fill': 'var(--accent-fill)',
     '--btn-fill-hover': 'var(--accent-fill-hi)',
     '--scrim-soft': 'rgb(0 0 0 / 0.5)',
   };
 
-  it('sits in one :root block after every other block, under its banner, followed only by the tablet-down corner', () => {
+  it('sits in one :root block after every other block, under its banner, with nothing after it', () => {
     expect(TIER3).not.toBe('');
     const code = TIER3.replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(code.match(/@media[^{]*\{/g)).toEqual(['@media (max-width: 1023px) {']);
-    expect(code).toMatch(/\n\}\s*@media \(max-width: 1023px\) \{\s*:root \{\s*--panel-radius: 12px;\s*\}\s*\}\s*$/);
-    expect(code.replace(/@media[\s\S]*$/, '').match(/:root\s*\{/g)).toHaveLength(1);
+    expect(code).not.toMatch(/@media/);
+    expect(code.match(/:root\s*\{/g)).toHaveLength(1);
+    expect(code).toMatch(/\n\}\s*$/);
   });
 
-  it('resolves the panel corner to the 14px desktop default (v252 §2.1)', () => {
-    expect(resolveToken('--panel-radius')).toBe('14px');
+  it('rounds a panel 3px at every width: one --panel-radius, no width override (v277 §1.4)', () => {
+    expect(CSS.match(/^\s*--panel-radius:/gm)).toHaveLength(1);
+    expect(resolveToken('--panel-radius')).toBe('3px');
   });
 
   for (const [name, value] of Object.entries(VALUES)) {
@@ -643,10 +649,10 @@ describe('v167 §3: the tier-3 component tokens', () => {
     });
   }
 
-  /* v195 §1.2: the primary button is one flat fill, no gradient. */
-  it('resolves the flat button fill to the two Graphite fill blues', () => {
-    expect(resolveToken('--btn-fill')).toBe('#2563c4');
-    expect(resolveToken('--btn-fill-hover')).toBe('#2d6cd3');
+  /* v277 §1.2: the primary button is one flat light fill under dark ink. */
+  it('resolves the flat button fill to the Trading desk light fill and its white hover', () => {
+    expect(resolveToken('--btn-fill')).toBe('#e7e9ec');
+    expect(resolveToken('--btn-fill-hover')).toBe('#ffffff');
   });
 
   /* A gradient is an image: as background-color it is invalid and the
@@ -670,7 +676,7 @@ describe('v167 §3: the tier-3 component tokens', () => {
  * --motion-scale so the in-app Off mode could zero them; v253 removed the
  * mode (the OS setting is honoured by one block in _motion.scss, which
  * changes what animates, not how long), so every duration is a plain value
- * and --motion-scale is gone. --dur-count and --dur-draw stay in tier 3
+ * and --motion-scale is gone. --dur-draw stays in tier 3
  * (amendment 9: dump_tokens.py reads every top-level :root).
  */
 describe('v168 §1, v253 §1: motion tokens', () => {
@@ -681,12 +687,10 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     '--dur-instant': '90ms',
     '--dur-ui': '120ms',
     '--dur-base': '160ms',
-    '--dur-slow': '260ms',
-    '--dur-enter': '450ms',
-    '--dur-glow': '1600ms',
-    '--stagger': '60ms',
-    '--dur-count': '900ms',
-    '--dur-draw': '1200ms',
+    '--dur-draw': '700ms',
+    '--dur-flash': '900ms',
+    '--dur-overlay': '200ms',
+    '--dur-hold': '1200ms',
   };
 
   it('declares every duration once, as a plain value', () => {
@@ -694,12 +698,6 @@ describe('v168 §1, v253 §1: motion tokens', () => {
       expect(declared(CSS, name), name).toBe(ms);
       expect([...CSS.matchAll(new RegExp(`^\\s*${name}:`, 'gm'))], name).toHaveLength(1);
     }
-  });
-
-  it('fits the 5-step stagger cap (300ms) inside the entrance (spec §1)', () => {
-    const ms = (name: string) => Number(declared(CSS, name)!.replace('ms', ''));
-    expect(5 * ms('--stagger')).toBe(300);
-    expect(5 * ms('--stagger')).toBeLessThan(ms('--dur-enter'));
   });
 
   it('deletes --motion-scale: declared nowhere, read nowhere', () => {
@@ -710,25 +708,54 @@ describe('v168 §1, v253 §1: motion tokens', () => {
     expect([...new Set(readers)]).toEqual([]);
   });
 
+  it('deletes --dur-count with count-up: declared nowhere, read nowhere (v277 §2.6)', () => {
+    expect(CSS).not.toMatch(/^\s*--dur-count:/m);
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes('--dur-count'))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
+  it.each(['--dur-enter', '--stagger'])('deletes %s with the page enter: declared nowhere, read nowhere (v277 §2.6)', (name) => {
+    expect(CSS).not.toMatch(new RegExp(`^\\s*${name}:`, 'm'));
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes(name))
+      .map(({ name: file }) => file);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
   it('reaches jsdom as plain values, and the scale not at all', () => {
     expect(resolveToken('--dur-base')).toBe('160ms');
-    expect(resolveToken('--dur-enter')).toBe('450ms');
-    expect(resolveToken('--dur-glow')).toBe('1600ms');
-    expect(resolveToken('--stagger')).toBe('60ms');
     expect(() => resolveToken('--motion-scale')).toThrow(/not a token/);
   });
 
+  it('has no --dur-glow: the halo it timed is gone (v277 §2.6)', () => {
+    expect(() => resolveToken('--dur-glow')).toThrow(/not a token/);
+    expect(readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8')).not.toContain('--dur-glow');
+  });
+
   it('puts every new v168 token inside the tier-3 block', () => {
-    const NEW = ['--dur-count', '--dur-draw', '--flash-up-text', '--flash-down-text'];
+    const NEW = ['--dur-draw', '--flash-up-text', '--flash-down-text'];
     for (const name of NEW) {
       expect(TIER3, name).toMatch(new RegExp(`^\\s*${name}:`, 'm'));
       expect([...CSS.matchAll(new RegExp(`^\\s*${name}:`, 'gm'))], name).toHaveLength(1);
     }
   });
 
-  it('keeps both easings exactly as they were', () => {
+  it('keeps --ease-out and deletes --ease-spring: declared nowhere, read nowhere (v277 §2.6)', () => {
     expect(declared(CSS, '--ease-out')).toBe('cubic-bezier(0.2, 0.8, 0.3, 1)');
-    expect(declared(CSS, '--ease-spring')).toBe('cubic-bezier(0.34, 1.4, 0.64, 1)');
+    expect(CSS).not.toMatch(/^\s*--ease-spring:/m);
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes('--ease-spring'))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
+  it('times §2.6 in tier 3: flash 900ms, overlays 200ms, chart draw 700ms, hold 1200ms (v277, correction 7)', () => {
+    const SECTION_2_6: Record<string, string> = {
+      '--dur-flash': '900ms', '--dur-overlay': '200ms', '--dur-draw': '700ms', '--dur-hold': '1200ms',
+    };
+    for (const [name, ms] of Object.entries(SECTION_2_6)) expect(declared(TIER3, name), name).toBe(ms);
   });
 
   it('gives the flash text its spec values', () => {
@@ -738,72 +765,53 @@ describe('v168 §1, v253 §1: motion tokens', () => {
 });
 
 /**
- * v179 §3.4 / §6b.6, raised by v195 §1.3 (correction 12): the smallest two
- * size tokens, micro and chip, are 12px and floored there inside the token,
- * as max(12px, ...), so the 90% zoom preference (shell.ts ZOOM_CHOICES)
- * cannot push them below it. Every other size token scales freely: at 90%
- * --text-table is 11.7px, which stays above the 11px rendered floor the
- * layout audit measures (MIN_TEXT_PX).
+ * v277 §1.3 (after v179 §6b.6 and v195 §1.3): the scale at 100% is micro and
+ * chip 12.5, table 13.5, body and control 14, subhead 15, title 20, metric 22
+ * and hero 38. Micro, chip and table carry a 12.5px floor inside the token,
+ * so the 90% step (shell.ts ZOOM_CHOICES) cannot push them below it;
+ * type-gates.spec.ts holds every size token, in every block, at every step.
  */
-describe('v195: the 12px micro and chip floor', () => {
-  /** Every size token: a --text-* declaration whose value reads --text-scale
-   *  (the colour tokens --text-muted/--text-secondary/... never do). */
-  const SIZE = /^\s*(--text-[a-z]+):\s*(.*var\(--text-scale\).*);/gm;
-  const sizes = [...CSS.matchAll(SIZE)].map((m) => ({ name: m[1], value: m[2].trim() }));
+describe('v277 §1.3: the type scale', () => {
+  const SCALE: [name: string, value: string, resolved: string][] = [
+    ['--text-micro', 'max(12.5px, calc(12.5px * var(--text-scale)))', 'max(12.5px, calc(12.5px * 1))'],
+    ['--text-chip', 'max(12.5px, calc(12.5px * var(--text-scale)))', 'max(12.5px, calc(12.5px * 1))'],
+    ['--text-table', 'max(12.5px, calc(13.5px * var(--text-scale)))', 'max(12.5px, calc(13.5px * 1))'],
+    ['--text-body', 'calc(14px * var(--text-scale))', 'calc(14px * 1)'],
+    ['--text-control', 'calc(14px * var(--text-scale))', 'calc(14px * 1)'],
+    ['--text-subhead', 'calc(15px * var(--text-scale))', 'calc(15px * 1)'],
+    ['--text-title', 'calc(20px * var(--text-scale))', 'calc(20px * 1)'],
+    ['--text-metric', 'calc(22px * var(--text-scale))', 'calc(22px * 1)'],
+    ['--text-hero', 'calc(38px * var(--text-scale))', 'calc(38px * 1)'],
+  ];
+  /** The first declaration of `name`: the bare :root comes before every override block. */
+  const first = (name: string) => CSS.match(new RegExp(`^\\s*${name}:\\s*([^;]+);`, 'm'))?.[1].trim();
 
-  /** Pixels at `scale` for `calc(Npx * var(--text-scale))`, optionally
-   *  wrapped in `max(Fpx, ...)`. */
-  function px(value: string, scale: number): number {
-    const base = Number(value.match(/calc\((\d+(?:\.\d+)?)px \* var\(--text-scale\)\)/)![1]) * scale;
-    const floor = value.match(/^max\((\d+)px,/);
-    return floor ? Math.max(Number(floor[1]), base) : base;
-  }
-
-  const sizeOf = (name: string, scale: number) => px(sizes.find((s) => s.name === name)!.value, scale);
-
-  it('finds the size tokens', () => {
-    expect(sizes.map((s) => s.name)).toEqual(expect.arrayContaining(['--text-micro', '--text-chip', '--text-table']));
+  it.each(SCALE)('declares %s as %s in the bare :root', (name, value) => {
+    expect(first(name)).toBe(value);
   });
 
-  it.each([1, 1.1, 1.25])('keeps every size token at or above 12px at scale %s', (scale) => {
-    const below = sizes
-      .filter((s) => px(s.value, scale) < 12)
-      .map((s) => `${s.name}=${px(s.value, scale)}px`);
-    expect(below).toEqual([]);
+  it.each(SCALE)('reaches jsdom through the regenerated fixture: %s', (name, _value, resolved) => {
+    expect(resolveToken(name)).toBe(resolved);
   });
 
-  it('keeps micro and chip at 12px and every other token at or above 11px at the 90% step', () => {
-    expect(sizeOf('--text-micro', 0.9)).toBe(12);
-    expect(sizeOf('--text-chip', 0.9)).toBe(12);
-    const below = sizes
-      .filter((s) => px(s.value, 0.9) < 11)
-      .map((s) => `${s.name}=${px(s.value, 0.9)}px`);
-    expect(below).toEqual([]);
+  it('floors micro, chip and table only, in :root and in the comfortable override', () => {
+    const floored = [...CSS.matchAll(/^\s*(--text-[a-z]+):\s*max\(12\.5px,/gm)].map((m) => m[1]);
+    expect(floored).toEqual(['--text-micro', '--text-chip', '--text-table', '--text-table']);
   });
 
-  it('floors the two smallest tokens at 12px, inside the token', () => {
-    expect(CSS).toMatch(/^\s*--text-micro:\s*max\(12px, calc\(12px \* var\(--text-scale\)\)\);/m);
-    expect(CSS).toMatch(/^\s*--text-chip:\s*max\(12px, calc\(12px \* var\(--text-scale\)\)\);/m);
-  });
-
-  it('still grows a floored token above 100%', () => {
-    expect(sizeOf('--text-micro', 1.25)).toBeCloseTo(15);
-  });
-
-  it('reaches jsdom through the regenerated fixture', () => {
-    expect(resolveToken('--text-micro')).toBe('max(12px, calc(12px * 1))');
-    expect(resolveToken('--text-chip')).toBe('max(12px, calc(12px * 1))');
+  it('keeps 14px table text in the comfortable density, floored like the rest', () => {
+    expect(CSS).toMatch(/html\[data-density=comfortable\]\s*\{[^}]*--text-table:\s*max\(12\.5px, calc\(14px \* var\(--text-scale\)\)\);/);
   });
 });
 
-/** v179 §3.3: every numeric value uses one tabular face, named once. */
-/** v179 §3.3: every numeric value uses one face, named once. v240 §2: that
- *  face is Jost through --font-mono, which is now an alias of --font-sans. */
+/** v179 §3.3: every numeric value uses one face, named once. v277 §1.3: that
+ *  face is SB Desk Mono, through --font-mono; words are set in SB Desk Sans. */
 describe('v179: one numeric face', () => {
-  it('declares --font-num through --font-mono, which resolves to --font-sans', () => {
+  it('declares --font-num through --font-mono, which is SB Desk Mono, not the words face', () => {
     expect(CSS).toMatch(/^\s*--font-num:\s*var\(--font-mono\);/m);
     expect(resolveToken('--font-num')).toBe(resolveToken('--font-mono'));
-    expect(resolveToken('--font-mono')).toBe(resolveToken('--font-sans'));
+    expect(resolveToken('--font-mono')).toMatch(/^"SB Desk Mono", /);
+    expect(resolveToken('--font-mono')).not.toBe(resolveToken('--font-sans'));
   });
 });
 
@@ -815,7 +823,7 @@ describe('v179: one numeric face', () => {
 describe('v186: the display-figure tokens', () => {
   const TIER2 = TIER3 ? CSS.slice(0, CSS.indexOf(TIER3_BANNER)) : CSS;
   const FIGURE: Record<string, string> = {
-    '--font-figure': 'var(--font-sans)',
+    '--font-figure': 'var(--font-mono)',
     '--figure-weight': '600',
     '--figure-tracking': '-0.02em',
   };
@@ -848,7 +856,7 @@ describe('v186: the display-figure tokens', () => {
   });
 
   it('reaches jsdom through the regenerated fixture', () => {
-    expect(resolveToken('--font-figure')).toBe(resolveToken('--font-sans'));
+    expect(resolveToken('--font-figure')).toBe(resolveToken('--font-mono'));
     expect(resolveToken('--figure-weight')).toBe('600');
     expect(resolveToken('--figure-tracking')).toBe('-0.02em');
   });
@@ -862,7 +870,6 @@ describe('v186: the display-figure tokens', () => {
  */
 describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
   const MOTION_CSS = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-  // --dur-enter came back in v253 §1.
   const DELETED = ['--glow-ambient', '--glow-accent', '--panel-shadow-lift'];
 
   it.each(DELETED)('declares no %s', (name) => {
@@ -888,7 +895,7 @@ describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
 });
 
 /**
- * v195 §1.4 (corrections 11, 15): row density. Dense is the :root default,
+ * v195 §1.4 (corrections 11, 15), v277 §1.4: row density. Dense is the :root default,
  * so the fixture and a cold load are dense. Comfortable lives in one block,
  * gated to a desktop-width window with a fine pointer, outside every :root
  * (the resolver reads only top-level :root) and before tier 3 (no @media
@@ -903,17 +910,17 @@ describe('v195 §1.4: row density', () => {
     CSS.match(/@media \(min-width: 1024px\) and \(pointer: fine\)\s*\{\s*html\[data-density=comfortable\]\s*\{([^}]*)\}\s*\}/)?.[1] ?? '';
   const touch = () => CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
-  it('defaults to dense in :root: 28px rows, 6x10px cells, 16px panel padding, 24px section gap (v252 §2.1)', () => {
-    expect(declared(CSS, '--row-h')).toBe('28px');
+  it('defaults to dense in :root: 34px rows, 6x8px cells, 14px panel padding, 12px section gap (v277 §1.4)', () => {
+    expect(declared(CSS, '--row-h')).toBe('34px');
     expect(declared(CSS, '--cell-pad-y')).toBe('var(--space-6)');
-    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-10)');
-    expect(declared(CSS, '--panel-pad')).toBe('var(--space-16)');
-    expect(declared(CSS, '--section-gap')).toBe('var(--space-24)');
-    expect(resolveToken('--row-h')).toBe('28px');
+    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-8)');
+    expect(declared(CSS, '--panel-pad')).toBe('var(--space-14)');
+    expect(declared(CSS, '--section-gap')).toBe('var(--space-12)');
+    expect(resolveToken('--row-h')).toBe('34px');
     expect(resolveToken('--cell-pad-y')).toBe('6px');
-    expect(resolveToken('--cell-pad-x')).toBe('10px');
-    expect(resolveToken('--panel-pad')).toBe('16px');
-    expect(resolveToken('--section-gap')).toBe('24px');
+    expect(resolveToken('--cell-pad-x')).toBe('8px');
+    expect(resolveToken('--panel-pad')).toBe('14px');
+    expect(resolveToken('--section-gap')).toBe('12px');
   });
 
   it('switches to comfortable only on a desktop-width window with a fine pointer', () => {
@@ -924,7 +931,7 @@ describe('v195 §1.4: row density', () => {
       '--cell-pad-y': 'var(--space-12)',
       '--cell-pad-x': 'var(--space-16)',
       '--panel-pad': 'var(--space-20)',
-      '--text-table': 'calc(14px * var(--text-scale))',
+      '--text-table': 'max(12.5px, calc(14px * var(--text-scale)))',
     };
     for (const [name, value] of Object.entries(EXPECTED)) expect(declared(body, name), name).toBe(value);
   });
@@ -949,14 +956,21 @@ describe('v195 §1.4: row density', () => {
     expect(declared(body, '--hit-min')).toBe('44px');
     expect(declared(body, '--cell-pad-y')).toBe('var(--space-10)');
     expect(declared(body, '--cell-pad-x')).toBe('var(--space-10)');
-    expect(declared(body, '--panel-pad')).toBe('var(--space-14)');
-    expect(declared(body, '--section-gap')).toBe('var(--space-20)');
+    expect(declared(body, '--panel-pad')).toBeUndefined();
+    expect(declared(body, '--section-gap')).toBeUndefined();
+  });
+
+  it('declares --section-gap once: 12px at every width, and phone moves only the panel padding (v277 §1.4)', () => {
+    expect(CSS.match(/^\s*--section-gap:/gm)).toHaveLength(1);
+    const phone = CSS.match(/@media \(max-width: 639px\)\s*\{\s*:root\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(declared(phone, '--panel-pad')).toBe('var(--space-12)');
+    expect([...phone.matchAll(/^\s*(--[a-z-]+):/gm)].map((m) => m[1])).toEqual(['--panel-pad']);
   });
 
   it('never moves the body step, so order figures stay at 14px or larger in both densities', () => {
     expect(declared(CSS, '--text-body')).toBe('calc(14px * var(--text-scale))');
     expect(comfortable()).not.toContain('--text-body');
     expect(touch()).not.toContain('--text-body');
-    expect(declared(CSS, '--text-table')).toBe('calc(13px * var(--text-scale))');
+    expect(declared(CSS, '--text-table')).toBe('max(12.5px, calc(13.5px * var(--text-scale)))');
   });
 });

@@ -48,8 +48,8 @@ document.head.appendChild(style);
 
 /**
  * Motion is off in every spec unless the spec asks (spec v253 §1.1):
- * `MotionService.animate()` is false, so count-up text is final after one
- * detectChanges(), draw-in never clips, exits close at once. Opt in with
+ * `MotionService.animate()` is false, so draw-in
+ * never clips and exits close at once. Opt in with
  * provideMotion(true), or provideMotion('live') for the OS media query.
  *
  * A global, not a TestBed provider: under `ng test` this file is a separate

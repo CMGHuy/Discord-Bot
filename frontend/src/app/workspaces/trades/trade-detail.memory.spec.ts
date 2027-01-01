@@ -1,12 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { vi } from 'vitest';
 
 import { ChartStore } from '../../stores/chart.store';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
 import { goldenProviders, respondWith } from '../../testing/page-memory-golden';
-import { AttentionService } from '../../ui/attention/attention.service';
 import { TradeDetail } from './trade-detail';
 import { describePageMemoryContract } from '../../../testing/page-memory.contract';
 
@@ -31,9 +29,6 @@ const TRADE = {
 
 describePageMemoryContract('TradeDetail', () => ({
   configure: () => {
-    // The halo plays once per page load, so only the fresh visit could carry it: an
-    // animation, not the page.
-    vi.spyOn(AttentionService.prototype, 'requestHalo').mockImplementation(() => undefined);
     TestBed.configureTestingModule({ providers: goldenProviders() });
   },
   golden: {

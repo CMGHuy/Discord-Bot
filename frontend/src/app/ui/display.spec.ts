@@ -171,6 +171,11 @@ describe('display components', () => {
     expect(dot().className).toContain('loss');
   });
 
+  it('names an open trade in words beside a still dot (v277 §2.6)', () => {
+    expect(dot().className).toContain('open');
+    expect(el().querySelector('sb-status-indicator .label')!.textContent!.trim()).toBe('open');
+  });
+
   it('greys out a cancelled or expired plan rather than colouring it', () => {
     host.status.set('cancelled');
     fixture.detectChanges();

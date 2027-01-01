@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, untracked,
   viewChild,
 } from '@angular/core';
 import { AreaSeries, BaselineSeries, CandlestickSeries, LineStyle, createChart } from 'lightweight-charts';
@@ -8,11 +8,9 @@ import type {
   IChartApi, IPriceLine, ISeriesApi, SeriesType, SingleValueData, Time,
 } from 'lightweight-charts';
 
-import { HALO_MS } from '../attention/attention.directive';
 import { DrawIn } from '../motion/draw-in';
-import { MotionService } from '../motion/motion.service';
 import { ThemeService } from '../theme.service';
-import { ChartPalette, applyChartTheme, chartPalette, pctFormat, priceFormat, rFormat, themedToken } from './chart-theme';
+import { ChartPalette, applyChartTheme, candleTimeScale, chartPalette, pctFormat, priceFormat, rFormat, themedToken } from './chart-theme';
 import { TimeScaleSync } from './time-scale-sync';
 
 export type TimeSeriesKind = 'area' | 'baseline' | 'candles';
@@ -49,20 +47,6 @@ function rows(kind: TimeSeriesKind, points: readonly TimeSeriesDatum[]): Row[] {
   return collapseByDay(points.filter((datum) => plottable(kind, datum))).map((datum) => isCandle(datum)
     ? { time: datum.time as Time, open: datum.open, high: datum.high, low: datum.low, close: datum.close }
     : { time: datum.time as Time, value: datum.value });
-}
-
-const rowValue = (row: Row): number => ('close' in row ? row.close : row.value);
-const sameRow = (a: Row, b: Row): boolean => a.time === b.time && rowValue(a) === rowValue(b);
-
-/** v255 §2.1: the latest point arrived -- a new day, or a new close on the
- *  last day, over an unchanged history. A first load, a scope change and a
- *  unit toggle rewrite the history and are not arrivals. */
-export function lastPointMoved(prev: readonly Row[], next: readonly Row[]): boolean {
-  const head = prev.length - 1;
-  if (head < 0 || next.length < prev.length) return false;
-  if (!prev.slice(0, head).every((row, i) => sameRow(row, next[i]))) return false;
-  if (prev[head].time !== next[head].time) return false;
-  return next.length > prev.length || !sameRow(prev[head], next[head]);
 }
 
 /** One point is a marker with no line (v246 edge states); two or more draw the line. */
@@ -107,11 +91,7 @@ function addSeries(chart: IChartApi, kind: TimeSeriesKind): ISeriesApi<SeriesTyp
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'img', '[attr.aria-label]': 'label()', '[style.height.px]': 'height()' },
   imports: [DrawIn],
-  template: `<div class="plot" #plot [sbDrawIn]="drawKey()" drawShape="canvas" [drawReady]="points().length > 0"></div>
-    @if (halo(); as at) {
-      <span class="halo-point att-new att-halo" aria-hidden="true" [style.left.px]="at.x" [style.top.px]="at.y"
-            (animationend)="endHalo()"></span>
-    }`,
+  template: `<div class="plot" #plot [sbDrawIn]="drawKey()" drawShape="canvas" [drawReady]="points().length > 0"></div>`,
   styleUrl: './time-series.component.scss',
 })
 export class TimeSeries {
@@ -127,9 +107,6 @@ export class TimeSeries {
   /** v246 §A3: charts bound to one TimeScaleSync scroll together (Overview's equity and drawdown). */
   readonly sync = input<TimeScaleSync | null>(null);
 
-  /** v255 §2.1: v253's halo on the latest point when it changes. */
-  readonly haloLast = input(false);
-
   private readonly plot = viewChild.required<ElementRef<HTMLDivElement>>('plot');
   private chart: IChartApi | null = null;
   private series: ISeriesApi<SeriesType> | null = null;
@@ -140,21 +117,6 @@ export class TimeSeries {
   private pendingFit = false;
   private linked: TimeScaleSync | null = null;
   private releaseSync: (() => void) | null = null;
-  private readonly motion = inject(MotionService);
-  protected readonly halo = signal<{ x: number; y: number } | null>(null);
-  private drawn: readonly Row[] = [];
-  private drawnFormat: TimeSeriesFormat | null = null;
-  private haloing = false;
-  private haloTimer: ReturnType<typeof setTimeout> | undefined;
-
-  /** Follows the point through a resize, a pan and a zoom. */
-  private readonly placeHalo = (): void => {
-    const last = this.drawn.at(-1);
-    if (!this.haloing || !this.chart || !this.series || !last) return this.halo.set(null);
-    const x = this.chart.timeScale().timeToCoordinate(last.time);
-    const y = this.series.priceToCoordinate(rowValue(last));
-    this.halo.set(x === null || y === null ? null : { x, y });
-  };
 
   constructor() {
     effect(() => {
@@ -187,11 +149,12 @@ export class TimeSeries {
     if (!this.chart) {
       this.chart = createChart(element, { width: element.clientWidth, height: this.height() });
       this.observe(element);
-      this.chart.timeScale().subscribeVisibleLogicalRangeChange(this.placeHalo);
       this.link(this.sync());
     }
     if (this.series) this.chart.removeSeries(this.series);
     this.series = addSeries(this.chart, kind);
+    // 0 is the library's "no cap": a curve of few points still spans the plot.
+    this.chart.applyOptions({ timeScale: kind === 'candles' ? candleTimeScale() : { maxBarSpacing: 0 } });
     this.zeroLine = kind === 'candles' ? null : this.series.createPriceLine({
       price: 0, color: chartPalette().axis, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '',
     });
@@ -221,36 +184,11 @@ export class TimeSeries {
 
   private render(data: Row[]): void {
     if (!this.chart || !this.series) return;
-    const moved = this.arrived(data);
     this.series.setData(data);
     this.count = data.length;
     this.restyle();
     this.pendingFit = true;
     this.resize(this.height());
-    if (moved) this.startHalo();
-  }
-
-  /** Remembers what is drawn; true when the halo is due. */
-  private arrived(data: Row[]): boolean {
-    const format = this.valueFormat();
-    const moved = format === this.drawnFormat && lastPointMoved(this.drawn, data);
-    this.drawn = data;
-    this.drawnFormat = format;
-    return moved && this.haloLast() && this.motion.animate();
-  }
-
-  private startHalo(): void {
-    this.endHalo();
-    this.haloing = true;
-    this.haloTimer = setTimeout(() => this.endHalo(), HALO_MS);
-    // The price scale settles on the next paint; the point has no place before it.
-    requestAnimationFrame(this.placeHalo);
-  }
-
-  protected endHalo(): void {
-    this.haloing = false;
-    clearTimeout(this.haloTimer);
-    this.halo.set(null);
   }
 
   private restyle(): void {
@@ -273,13 +211,10 @@ export class TimeSeries {
       this.pendingFit = false;
       chart.timeScale().fitContent();
     }
-    if (this.haloing) this.placeHalo();
   }
 
   /** Observer, then the sync group, then the chart: nothing may call into a removed chart. */
   private teardown(): void {
-    clearTimeout(this.haloTimer);
-    this.haloing = false;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.releaseSync?.();

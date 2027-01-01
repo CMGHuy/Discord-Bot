@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { FreshRequestService } from '../api/fresh-request.service';
 import { PageMemoryService } from '../routing/page-memory.service';
 import { EmptyStateComponent } from './empty-state';
+import { Icon } from './icon';
 import { Spinner } from './spinner';
 import { LoadBar } from './load-bar';
 
@@ -90,9 +91,9 @@ export function barWidth(col: number): string {
  * reader starts reading. A spinner swapped for a table moves every element on
  * the page. `shape` (required, v253 §3) picks the outline — a table, a
  * panel, a single figure or a row of stat tiles — and `size` its rows and
- * cols or its tile count; thin bars shimmer under a 3px top
- * bar (sb-load-bar) to mark it as loading (spec v253 §3); under OS reduced
- * motion the bars rest as a static tint and the bar as a still strip
+ * cols or its tile count; thin static bars (v277 §2.5) sit under a 3px top
+ * bar (sb-load-bar) that marks it as loading (spec v253 §3); under OS reduced
+ * motion the bar rests as a still strip
  * (styles/_motion.scss).
  *
  * Branch order is error > loading > empty > content, so a refetch that fails
@@ -106,7 +107,7 @@ export function barWidth(col: number): string {
 @Component({
   selector: 'sb-async',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyStateComponent, LoadBar, Spinner],
+  imports: [EmptyStateComponent, Icon, LoadBar, Spinner],
   host: { '[attr.aria-busy]': 'loading() || showRefreshing() ? "true" : null' },
   template: `
     <!-- One region per sb-async, and therefore one per fetch-backed surface.
@@ -145,7 +146,7 @@ export function barWidth(col: number): string {
       }
     } @else if (empty()) {
       <!-- v195 Phase 2: the one empty style, reason included. -->
-      <sb-empty-state [title]="emptyTitle()" [hint]="emptyHint()" [reason]="emptyReason()" />
+      <sb-empty-state [title]="emptyTitle()" [hint]="emptyHint()" [kind]="emptyReason()" [reason]="emptyWhen()" />
     } @else {
       @if (showRefreshing() || showStale()) {
         <p class="refresh-chip" [class.stale]="showStale()">
@@ -157,7 +158,7 @@ export function barWidth(col: number): string {
       }
       @if (showStale()) {
         <div class="retry-bar" role="alert">
-          <p class="retry-text">Refresh failed. Showing the last data.</p>
+          <p class="retry-text"><sb-icon class="glyph" name="risk" title="" />Refresh failed. Showing the last data.</p>
           <button class="retry" type="button" (click)="onRetry()">Retry</button>
         </div>
       }
@@ -176,6 +177,9 @@ export class Async {
   readonly emptyReason = input.required<AsyncEmptyReason>();
   readonly emptyTitle = input.required<string>();
   readonly emptyHint = input<string | undefined>(undefined);
+  /** v277 §2.5: when the data will appear, one sentence for sb-empty-state's `reason`. Required, like
+   *  emptyReason: a call site that has not said when its rows arrive does not compile. */
+  readonly emptyWhen = input.required<string>();
   /** v253 §3: refresh in place — asyncInputs().refreshing / .stale / .asOf (price time). */
   readonly refreshing = input(false);
   readonly stale = input(false);

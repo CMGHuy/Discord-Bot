@@ -6,7 +6,6 @@ import { IfAdminDirective } from '../../auth/if-admin.directive';
 import { AnalyticsStore } from '../../stores/analytics.store';
 import { SessionStore } from '../../stores/session.store';
 import { Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { Page } from '../../ui/page';
 import { ScopeBar, fxMissingOf } from './scope-bar';
 import { scopeToQueryParams } from './scope-url';
@@ -63,7 +62,7 @@ const UNSCOPED_TABS: ReadonlySet<string> = new Set(['cancels', 'rth-cf']);
   // the tabs are projected into this host, and a register declared six times
   // is six chances for two tabs to disagree about their own density.
   host: { class: 'register-instrument' },
-  imports: [Page, TabBar, TabSlide, ScopeBar, OverviewTab, AttributionTab, ExecutionTab, EdgeTab, PipelineTab, TuningTab, PartialsTab, CancelsTab, RthCfTab, BenchmarkTab, IfAdminDirective],
+  imports: [Page, TabBar, ScopeBar, OverviewTab, AttributionTab, ExecutionTab, EdgeTab, PipelineTab, TuningTab, PartialsTab, CancelsTab, RthCfTab, BenchmarkTab, IfAdminDirective],
   template: `
     <!-- v195 Phase 4: the route title is the page's one h1. The tab strip
          and the one scope bar are the page's scope (filters and tabs only);
@@ -79,8 +78,7 @@ const UNSCOPED_TABS: ReadonlySet<string> = new Set(['cancels', 'rth-cf']);
           (scopeChange)="onScope($event)" (unitChange)="onUnit($event)" (cleared)="store.clearScope()" />
         }
       </div>
-      <!-- v256 §1: only the body slides; the strip and the scope bar stay put. -->
-      <div page-primary class="tab-body" [sbTabSlide]="store.tab()" [slideOrder]="tabOrder()">
+      <div page-primary class="tab-body">
         @switch (store.tab()) {
           @case ('overview') { <sb-overview-tab /> }
           @case ('attribution') { <sb-attribution-tab /> }
@@ -107,9 +105,6 @@ export class Analytics {
   protected readonly session = inject(SessionStore);
   protected readonly tabs = computed(() => visibleAnalyticsTabs(this.session.isAdmin()));
   protected readonly unscoped = computed(() => UNSCOPED_TABS.has(this.store.tab()));
-  /** The visible strip's keys in order: the tab body slides from the side
-   *  the reader moved towards (spec v256 §1). */
-  protected readonly tabOrder = computed(() => this.tabs().map((tab) => tab.id));
 
   constructor() {
     const requested = this.router.parseUrl(this.router.url).queryParamMap.get('tab');

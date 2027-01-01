@@ -1,9 +1,9 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { ApplicationRef, Component, provideZonelessChangeDetection, signal, Provider, TemplateRef } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, RouterOutlet, withComponentInputBinding } from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { readFileSync } from 'node:fs';
@@ -18,6 +18,8 @@ import {
 import { TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
+import { provideRouteFocus } from '../../shell/route-focus';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
@@ -26,7 +28,10 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { isInline } from '../../ui/priority';
 import { ToolbarControl } from '../../ui/toolbar';
+import { ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
+import { ColumnPickerComponent as ColumnPicker } from '../../ui/column-picker';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
@@ -35,10 +40,9 @@ import { LEG_HINT_TEXT } from './leg-label';
 import { numText } from './trades.columns';
 import { partialOpenTitle } from '../../ui/status-cell';
 import { fxMissingText } from '../analytics/scope-bar';
-import { ROW_COUNT_NOTE, EXPORT_HINT, Trades, TRADES_CONTROLS } from './trades';
+import { ROW_COUNT_NOTE, EXPORT_HINT, Trades, TRADES_CONTROLS, TRADES_FILTER_RESET } from './trades';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
-import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 /** V253-15: the seen-store. null = a first run (the default, so older tests see their first answer seeded, no cues). */
@@ -122,7 +126,14 @@ interface FooterFixture {
  *  chips" need -- neither reads the URL. Passing `footer` additionally seeds
  *  the store's pagination for the count-footer tests below; every earlier
  *  call site here omits it and is unaffected. */
-function render(footer?: FooterFixture): ComponentFixture<Trades> {
+/** v277 §2.2: the two sb-select modes, stated by the tests that read a select. */
+const NATIVE_SELECT: Provider = { provide: ViewportService, useValue: viewportStub('md') };
+const LISTBOX_SELECT: Provider = {
+  provide: ViewportService,
+  useValue: viewportStub('md', { finePointer: true, listboxSelect: true }),
+};
+
+function render(footer?: FooterFixture, providers: Provider[] = []): ComponentFixture<Trades> {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -135,6 +146,7 @@ function render(footer?: FooterFixture): ComponentFixture<Trades> {
       { provide: ATTENTION_STORAGE, useValue: seenStore },
       { provide: ConnectionStore, useValue: connectionStub },
       { provide: PreferencesStore, useValue: preferencesStub },
+      ...providers,
     ],
   });
   signInAs(role);
@@ -186,12 +198,17 @@ describe('Trades — the promoted status/outcome/direction lane', () => {
     expect(el.querySelector('.chip')!.classList).toContain('active');
   });
 
-  it('keeps a persistent Clear-all summary now that its filters live in the toolbar', () => {
-    // v95 C1: sb-filter-bar no longer wraps the eight field filters (they
-    // moved into sb-toolbar's sheet) -- it keeps only its own
-    // activeCount/Clear-all summary, distinct from the toolbar's own
-    // per-control Guard-1 badge.
-    expect((render().nativeElement as HTMLElement).querySelector('sb-filter-bar')).not.toBeNull();
+  it('ends the toolbar row with "N active" and Clear all once a filter is on (v277 §2.3)', () => {
+    const fixture = render();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-filter-bar')).toBeNull();
+    expect(el.querySelector('sb-toolbar > .toolbar-summary')).toBeNull();
+    fixture.componentRef.setInput('ticker', 'AAPL');
+    fixture.detectChanges();
+    fixture.detectChanges();
+    const summary = el.querySelector('sb-toolbar > .toolbar-summary')!;
+    expect(summary.querySelector('.toolbar-active')!.textContent!.trim()).toBe('1 active');
+    expect(summary.querySelector('.toolbar-clear')!.textContent!.trim()).toBe('Clear all');
   });
 
   /*
@@ -262,7 +279,7 @@ describe('Trades — the opened-at range', () => {
    * real `change` event on the mounted native input, assert the exact patch.
    */
   it('translates a date-range change into opened_from/opened_to and navigates', () => {
-    const f = render();
+    const f = render(undefined, [NATIVE_SELECT]);
     const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     const to = (f.nativeElement as HTMLElement).querySelector(
@@ -271,6 +288,93 @@ describe('Trades — the opened-at range', () => {
     to.value = '2026-04-28';
     to.dispatchEvent(new Event('change'));
 
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      queryParams: { opened_from: null, opened_to: '2026-04-28', page: null },
+      queryParamsHandling: 'merge',
+    });
+  });
+});
+
+/* -- v277 V277-53 -- picking a date must not move focus off the panel ------- */
+
+@Component({ imports: [RouterOutlet], template: '<main class="workspace"><router-outlet /></main>' })
+class RoutedHost {}
+
+describe('Trades — the range panel with the router wired (V277-53)', () => {
+  it('stays open when From changes the query', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([{ path: 'trades', component: Trades }], withComponentInputBinding()),
+        provideRouteFocus(),
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        TradesStore,
+        { provide: ATTENTION_STORAGE, useValue: seenStore },
+        { provide: ConnectionStore, useValue: connectionStub },
+        { provide: PreferencesStore, useValue: preferencesStub },
+        NATIVE_SELECT,
+      ],
+    });
+    signInAs(role);
+    const fixture = TestBed.createComponent(RoutedHost);
+    const router = TestBed.inject(Router);
+    const settle = async () => {
+      TestBed.inject(ApplicationRef).tick();
+      await fixture.whenStable();
+    };
+    await router.navigateByUrl('/trades');
+    await settle();
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('sb-toolbar [slot=dates] button.date-trigger')!;
+    trigger.click();
+    await settle();
+    const from = el.querySelector<HTMLInputElement>('sb-toolbar [slot=dates] input.from')!;
+    from.focus();
+    from.value = '2026-04-01';
+    from.dispatchEvent(new Event('change'));
+    await settle();
+    await settle();
+    expect(router.url).toContain('opened_from=2026-04-01');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(from);
+  });
+});
+
+/* -- v277 §2.2 -- Trades turns the date presets on -------------------------- */
+
+describe('Trades — date presets and the narrow range (v277 §2.2)', () => {
+  /** Below 1024px: the toolbar's sheet holds the range, drawn inline. */
+  const NARROW: Provider = { provide: ViewportService, useValue: viewportStub('sm') };
+  afterEach(() => vi.useRealTimers());
+
+  it('offers Today, This week, This month and All in the panel from 1024px, and navigates on one', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 17, 10, 0));
+    const f = render(undefined, [NATIVE_SELECT]);
+    const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const dates = (f.nativeElement as HTMLElement).querySelector('sb-toolbar [slot=dates]') as HTMLElement;
+    (dates.querySelector('button.date-trigger') as HTMLButtonElement).click();
+    f.detectChanges();
+    const presets = [...dates.querySelectorAll<HTMLButtonElement>('.date-panel button.date-preset')];
+    expect(presets.map((b) => b.textContent!.trim())).toEqual(['Today', 'This week', 'This month', 'All']);
+    presets[2].click();
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      queryParams: { opened_from: '2026-12-01', opened_to: null, page: null },
+      queryParamsHandling: 'merge',
+    });
+  });
+
+  it('draws the two inputs inline in the filter sheet below 1024px, never a second sheet', () => {
+    const f = render(undefined, [NARROW]);
+    const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-toolbar .date-trigger, sb-toolbar .date-panel')).toBeNull();
+    expect(el.querySelectorAll('.toolbar-sheet [slot=dates] .date-inline button.date-preset')).toHaveLength(4);
+    const to = el.querySelector('.toolbar-sheet [slot=dates] .date-inline input.to') as HTMLInputElement;
+    to.value = '2026-04-28';
+    to.dispatchEvent(new Event('change'));
     expect(navigateSpy).toHaveBeenCalledWith([], {
       queryParams: { opened_from: null, opened_to: '2026-04-28', page: null },
       queryParamsHandling: 'merge',
@@ -311,7 +415,7 @@ describe('Trades toolbar fields (v246 §A2)', () => {
   });
 
   it('names every wrapped control from its field', () => {
-    const el = render().nativeElement as HTMLElement;
+    const el = render(undefined, [NATIVE_SELECT]).nativeElement as HTMLElement;
     for (const [id, label] of FIELDS.filter(([id]) => id !== 'density' && id !== 'dates')) {
       expect(slot(el, id).querySelector('select, input')!.getAttribute('aria-label'), id).toBe(label);
     }
@@ -319,11 +423,24 @@ describe('Trades toolbar fields (v246 §A2)', () => {
     expect(slot(el, 'dates').querySelector('input.to')!.getAttribute('aria-label')).toBe('Opened to');
   });
 
+  it('names every wrapped control from its field when the select is a listbox (v277 §2.2)', () => {
+    const el = render(undefined, [LISTBOX_SELECT]).nativeElement as HTMLElement;
+    for (const [id, label] of FIELDS.filter(([id]) => id !== 'density' && id !== 'dates')) {
+      expect(slot(el, id).querySelector('select'), id).toBeNull();
+      expect(slot(el, id).querySelector('button.select-trigger, input')!.getAttribute('aria-label'), id).toBe(label);
+    }
+  });
+
   it('gives the date range the whole row: flex row on a phone, grid row in the sheet', () => {
     const dates = slot(render().nativeElement as HTMLElement, 'dates');
     expect(dates.classList).toContain('full-row');
     expect(dates.classList).toContain('range-field');
-    expect(ruleBody(SOURCE_CSS, '.range-field')).toBe('grid-column: 1/-1;');
+    // flex-end: the date trigger's text baseline is not a select's, so on the inline row its box lines up instead.
+    expect(ruleBody(SOURCE_CSS, '.range-field')).toBe('grid-column: 1/-1; align-self: flex-end;');
+  });
+
+  it('keeps the leg name 44px tall on touch without adding height to the ticker line', () => {
+    expect(SOURCE_CSS).toMatch(/max-width: 1023px\)\s*\{\s*\.leg\s*\{\s*margin-block: calc\(\(1lh - var\(--control-h\)\) \/ 2\);/);
   });
 
   it('wraps every select, text input, date range and segmented in the template in a field', () => {
@@ -511,6 +628,13 @@ describe('Trades - price age and Refresh (v201)', () => {
   const priced = (id: string, ticker: string, status: string) =>
     row({ id, ticker, status, pnl_pct: 1, current_price: 100, price_as_of: AT });
 
+  it('prints the stop and the target as figures in the Plan column (v277 §2.4)', () => {
+    const el = renderRows([row({ status: 'ACTIVE', entry: 100, target: 110, target1: 110, stop_loss: 96 })]);
+    const plan = el.querySelector('tbody tr.row sb-plan-cell')!;
+    expect(plan.querySelector('.target')!.textContent).toContain('110');
+    expect(plan.querySelector('.stop')!.textContent).toContain('96');
+  });
+
   it('the Now column shows price and age', () => {
     const el = renderPriced([priced('a', 'MSFT', 'ACTIVE'), priced('b', 'AAPL', 'ACTIVE')]);
     const cells = el.querySelectorAll('tbody sb-market-value');
@@ -568,14 +692,14 @@ describe('Trades — the Plan cell for runners (v177)', () => {
 
   it('reads the open runner on two lines', () => {
     const runner = renderRows(RUNNER_ROWS).querySelectorAll('sb-plan-cell')[1];
-    expect(cellText(runner.querySelector('.l1')!)).toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%)');
+    expect(cellText(runner.querySelector('.l1')!)).toBe('60.67 → 58.33 / 61.85');
     expect(cellText(runner.querySelector('.l2')!)).toBe('Trail 49.94 → 52.44 (+17.7% / +13.6%)');
   });
 
   it('keeps the closed runner leg\'s own target and shows its exit after the icon', () => {
     const closed = renderRows(RUNNER_ROWS).querySelectorAll('sb-plan-cell')[2];
     // Target 58.33 is the leg's own; 52.44 is where it actually closed.
-    expect(cellText(closed)).toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%) · 52.44');
+    expect(cellText(closed)).toBe('60.67 → 58.33 / 61.85 · 52.44');
     expect(closed.querySelector('.closed-icon')).not.toBeNull();
     expect(closed.querySelector('[title]')!.getAttribute('title')).toContain('Target 58.33');
   });
@@ -662,7 +786,7 @@ describe('Trades on a phone (v179 §3.1)', () => {
 });
 
 
-describe('Trades row click vs the # link', () => {
+describe('Trades row click vs the ticker link', () => {
   const desktopRows = () => {
     const el = renderLegRows([row({ id: 'plan-aaa111' })]);
     return el;
@@ -736,9 +860,9 @@ describe('Trades row click vs the # link', () => {
     expect(page.detail().querySelector('[role="menu"]')).not.toBeNull();
   });
 
-  it('keeps the # link pointing at the trade page, and a click on it opens no drawer', () => {
+  it('keeps the ticker link pointing at the trade page, and a click on it opens no drawer', () => {
     const el = desktopRows();
-    const link = el.querySelector('sb-row-link a') as HTMLAnchorElement;
+    const link = el.querySelector('tbody td.pin sb-row-link a') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/trades/plan-aaa111');
     // RouterLink navigates asynchronously on click; stub it so nothing runs
     // after the TestBed is torn down (NG0205 in CI).
@@ -778,8 +902,7 @@ describe('Trades page-size URL precedence (v194 B2)', () => {
 
 /* -- v194 B3 -- leg rows say which part of the plan they are ------------- */
 
-/** Mount Trades with `items` as the loaded page, in full density so the
- *  `#` column (and its `#numCell` template) is inline at jsdom's width. */
+/** Mount Trades with `items` as the loaded page, in full density. */
 function renderLegRows(items: TradeRow[]): HTMLElement {
   const fixture = render();
   (fixture.componentInstance as unknown as { setDensity(d: 'full' | 'compact'): void }).setDensity('full');
@@ -791,7 +914,75 @@ function renderLegRows(items: TradeRow[]): HTMLElement {
   return fixture.nativeElement as HTMLElement;
 }
 
+describe('Trades — the # column stays when picked (v277 §2.4)', () => {
+  afterEach(() => preferencesStub.values.set({}));
+  const shown = (f: ComponentFixture<Trades>) => (f.componentInstance as unknown as { visible: () => string[] }).visible();
+
+  it('keeps # from a saved arrangement', () => {
+    preferencesStub.values.set({ 'tables.trades.compact.columns': ['num', 'ticker'] });
+    const fixture = render();
+    expect(shown(fixture).slice(0, 2)).toEqual(['num', 'ticker']);
+  });
+
+  it('keeps # ticked in the picker once the saved preference reads back', () => {
+    const stub = preferencesStub as unknown as { update: (fn: (prefs: object) => object) => void };
+    const original = stub.update;
+    stub.update = (fn) => preferencesStub.values.set(fn(preferencesStub.values()));
+    try {
+      const fixture = render();
+      const picker = fixture.debugElement.query(By.directive(ColumnPicker)).componentInstance;
+      (picker as unknown as { toggle(key: string): void }).toggle('num');
+      TestBed.tick();
+      fixture.detectChanges();
+      expect(shown(fixture)).toContain('num');
+    } finally {
+      stub.update = original;
+    }
+  });
+});
+
+describe('Trades — the open share on a phone (v277 §2.4)', () => {
+  it('reads the share still open as text in the row drawer', () => {
+    const fixture = renderPhone([row({ status: 'PARTIAL', status_label: 'PARTIAL', banked_fraction: 0.5 })]);
+    openRowDrawer(tradesTable(fixture));
+    fixture.detectChanges();
+    expect(tradesTable(fixture).querySelector('.drawer-expansion .open-share-detail dd')!.textContent)
+      .toContain('50% still open');
+  });
+
+  it('adds no open-share line to a row that is not partial', () => {
+    const fixture = renderPhone([row({})]);
+    openRowDrawer(tradesTable(fixture));
+    fixture.detectChanges();
+    expect(tradesTable(fixture).querySelector('.open-share-detail')).toBeNull();
+  });
+});
+
 describe('Trades — leg rows (v194 B3)', () => {
+  it('puts the leg label and the partial icon in the ticker cell, on the ticker\'s line (v277 §2.4)', () => {
+    const el = renderLegRows([row({ status: 'PARTIAL', banked_fraction: 0.5, leg_index: 1, leg_total: 2, leg_exit_reason: 'stop' })]);
+    const pin = el.querySelector('tbody tr.row td.pin')!;
+    expect(pin.querySelector('sb-row-link')!.textContent).toContain(row({}).ticker);
+    expect(pin.querySelector('.leg sb-leg-name')).not.toBeNull();
+    expect(pin.querySelector('sb-row-link .leg-icon')).not.toBeNull();
+    // One wrapper holds link, hint and leg: on its own the link's anchor is a block box.
+    for (const part of ['sb-row-link', 'sb-hint', '.leg']) {
+      expect(pin.querySelector(`.ticker-cell > ${part}`)).not.toBeNull();
+    }
+    const css = componentCss('app/workspaces/trades/trades.ts');
+    expect(css).toMatch(/\.ticker-cell \{[^}]*display:\s*inline-flex/);
+    // Beside the ticker the label's 44px touch box centres its text; its default is the bottom edge (v253).
+    expect(css).toMatch(/\.ticker-cell \{[^}]*--leg-name-align:\s*center/);
+    expect(css).toMatch(/\.leg \{[^}]*display:\s*inline-flex/);
+  });
+
+  it('shows no # column by default: the symbol is the first column', () => {
+    const el = renderLegRows([row({})]);
+    const headers = [...el.querySelectorAll('thead th:not(.expander-cell)')].map((th) => th.textContent!.trim());
+    expect(headers[0]).toMatch(/^Ticker/);
+    expect(headers).not.toContain('#');
+  });
+
   it('labels both legs of a two-leg plan with their exit reason', () => {
     const el = renderLegRows([
       row({ id: 'plan-aaaaaa', leg_index: 0, leg_total: 2, leg_exit_reason: 'tp1' }),
@@ -914,16 +1105,15 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
   function mountPage(): ComponentFixture<Trades> {
     installDialogPolyfill();
     const fixture = render({ total: 0, page: 1, perPage: 12 });
-    TestBed.inject(RouteTitleService).set('Trades', 'Every plan, filled or not');
+    TestBed.inject(RouteTitleService).set('Trades');
     fixture.detectChanges();
     return fixture;
   }
   const el = (fixture: ComponentFixture<Trades>) => fixture.nativeElement as HTMLElement;
 
-  it('renders the route title as the one h1, from sb-page', () => {
-    const page = el(mountPage());
-    expect(page.querySelectorAll('h1')).toHaveLength(1);
-    expect(page.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Trades');
+  it('heads the page with the route title, through RouteTitleService', () => {
+    mountPage();
+    expect(routeHeading()).toBe('Trades');
   });
 
   it('holds the trade, bulk-clear and force-reset confirms (v254 §2)', () => {
@@ -968,7 +1158,7 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
     const scope = el(mountPage()).querySelector('sb-page [page-scope]')!;
     expect(scope.querySelector('sb-toolbar [slot="status"]')).toBeTruthy();
     expect(scope.querySelector('sb-toolbar [slot="columns"]')).toBeTruthy();
-    expect(scope.querySelector('sb-filter-bar')).toBeTruthy();
+    expect(scope.querySelector('sb-filter-bar')).toBeNull();
     expect(scope.querySelector('[slot^="clear"]')).toBeNull();
     expect(scope.querySelector('.danger, .danger-quiet')).toBeNull();
   });
@@ -1169,13 +1359,13 @@ describe('Trades attention cues (V253-15)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('rings an unseen fill with its chip; a row click marks it seen and the ring drops', () => {
+  it('cues an unseen fill with its label; a row click marks it seen and the cue drops', () => {
     seenRaw = '[]';
     const f = mounted();
     const el = answer(f, [active('a')]);
     const tr = el.querySelector<HTMLElement>('tbody tr.row')!;
-    expect([...tr.classList]).toEqual(expect.arrayContaining(['att', 'att-filled', 'att-ring']));
-    expect(tr.querySelector('.att-chip')!.textContent).toBe('FILLED');
+    expect([...tr.classList]).toEqual(expect.arrayContaining(['att', 'att-filled']));
+    expect(tr.querySelector('.att-chip')!.textContent).toBe('Filled');
     tr.querySelector('td')!.click();
     f.detectChanges();
     expect(JSON.parse(seenRaw!)).toEqual(['filled:a']);
@@ -1197,7 +1387,7 @@ describe('Trades attention cues (V253-15)', () => {
     expect(el.querySelectorAll('tbody .att, tbody .att-chip').length).toBe(0);
   });
 
-  it('puts MARKET CLOSED and the off-screen count in the page header', () => {
+  it('puts Market closed and the off-screen count in the page header', () => {
     const f = mounted();
     const el = answer(f, [active('a')]);
     const header = () => el.querySelector('sb-page [page-actions]')!;
@@ -1206,15 +1396,10 @@ describe('Trades attention cues (V253-15)', () => {
       stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as never);
     TestBed.inject(AttentionService).setOffscreen('filled:x', el.querySelector('.table-body sb-data-table')!);
     f.detectChanges();
-    expect(header().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
+    expect(header().querySelector('sb-market-chip')!.textContent!.trim()).toBe('Market closed');
     expect(header().querySelector('.att-count')!.textContent).toContain('1 new');
   });
 });
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describeRowMotionContract('Trades', () => ({
-  source: readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trades.ts'), 'utf8'),
-}));
 
 describe('Trades — the close window of a day link (v257)', () => {
   const from = '2026-11-20T00:00:00+00:00';
@@ -1264,7 +1449,7 @@ describe('Trades — the close window of a day link (v257)', () => {
       queryParams: { closed_from: null, closed_to: null, page: null }, queryParamsHandling: 'merge',
     }]);
     fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('sb-filter-bar .summary button')!.click();
+    el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
     expect(navigate.mock.lastCall![1]!.queryParams).toMatchObject({ status: null, closed_from: null, closed_to: null });
   });
 
@@ -1277,5 +1462,78 @@ describe('Trades — the close window of a day link (v257)', () => {
   it('still shows an unknown status as no chip', () => {
     const { fixture } = withWindow({ status: 'expired' });
     expect(chip(fixture, 'All').getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('Trades — hidden filters as removable chips (v277 §2.3)', () => {
+  const SM: Provider = { provide: ViewportService, useValue: viewportStub('sm') };
+  /** At sm the row keeps status, columns and density; every filter after them is hidden. */
+  function narrowWith(inputs: Record<string, string>) {
+    const fixture = render(undefined, [SM]);
+    for (const [key, value] of Object.entries(inputs)) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const chips = () => [...el.querySelectorAll<HTMLButtonElement>('sb-toolbar .toolbar-chips .filter-chip')];
+    return { fixture, el, chips, words: () => chips().map((c) => c.textContent!.trim()) };
+  }
+
+  it('names each hidden filter that is on, in the words its control shows', () => {
+    const { words } = narrowWith({
+      opened_from: '2026-04-01', ticker: 'AAPL', origin: 'plan', horizon: '4w', confidence: '3', tier: 'A', badge: 'WEAK', has_note: '1',
+    });
+    expect(words()).toEqual([
+      'Opened: From 2026-04-01', 'Ticker: AAPL', 'Origin: Plan', 'Horizon: 4w', 'Confidence: Lv3', 'Tier: A', 'Badge: Weak', 'Note: Has a note',
+    ]);
+  });
+
+  it('counts hidden actives on More filters and every active at the row end', () => {
+    const { el, words } = narrowWith({ status: 'open', strategy: 'RSI' });
+    expect(words()).toEqual(['Strategy: RSI']);
+    expect(el.querySelector('.toolbar-sheet-button')!.textContent!.trim()).toBe('More filters (1)');
+    expect(el.querySelector('sb-toolbar > .toolbar-summary .toolbar-active')!.textContent!.trim()).toBe('2 active');
+  });
+
+  it('removes one filter from the URL with its chip and leaves the others', () => {
+    const { chips } = narrowWith({ ticker: 'AAPL', strategy: 'RSI' });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    chips().find((chip) => chip.textContent!.includes('Ticker'))!.click();
+    expect(navigate.mock.lastCall).toEqual([[], { queryParams: { ticker: null, page: null }, queryParamsHandling: 'merge' }]);
+  });
+
+  it('resets the whole status lane and both date bounds as one filter each, and ignores a non-filter', () => {
+    const fixture = render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.componentInstance.onFilterRemoved('status');
+    expect(navigate.mock.lastCall![1]!.queryParams).toEqual({ status: null, outcome: null, direction: null, page: null });
+    fixture.componentInstance.onFilterRemoved('dates');
+    expect(navigate.mock.lastCall![1]!.queryParams).toEqual({ opened_from: null, opened_to: null, page: null });
+    fixture.componentInstance.onFilterRemoved('columns');
+    expect(navigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives every filter control a reset, and Clear all resets each of them', () => {
+    const notFilters = ['columns', 'density', 'export'];
+    expect(Object.keys(TRADES_FILTER_RESET)).toEqual(
+      TRADES_CONTROLS.map((c) => c.id).filter((id) => !notFilters.includes(id)),
+    );
+    const { el } = narrowWith({ ticker: 'AAPL' });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    el.querySelector<HTMLButtonElement>('sb-toolbar > .toolbar-summary .toolbar-clear')!.click();
+    expect(navigate.mock.lastCall![1]!.queryParams).toMatchObject(Object.assign({}, ...Object.values(TRADES_FILTER_RESET)));
+  });
+});
+
+describe('Trades — what left the cells is in the row detail (v277 width decision)', () => {
+  it('says the distances and the position words in the expansion, and Held is not a default column', () => {
+    const past = { status: 'ACTIVE' as const, direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, target: 110, current_price: 94 };
+    const fixture = renderPhone([row(past)]);
+    const component = fixture.componentInstance as unknown as { visible(): string[]; expansionTemplate(): TemplateRef<unknown> };
+    expect(component.visible()).not.toContain('held');
+    const view = component.expansionTemplate().createEmbeddedView({ $implicit: row(past) });
+    view.detectChanges();
+    const text = view.rootNodes.map((n: Node) => n.textContent).join(' ').replace(/\s+/g, ' ');
+    expect(text).toContain('To target - stop10.0% - 4.0%');
+    expect(text).toContain('PositionPast stop');
   });
 });

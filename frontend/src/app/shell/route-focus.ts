@@ -8,22 +8,26 @@ import {
   provideEnvironmentInitializer,
 } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { filter } from 'rxjs';
+import { distinctUntilChanged, filter, map } from 'rxjs';
 
-import { focusHeading } from '../ui/focus-heading';
+import { BAR_HEADING_SELECTOR, focusHeading } from '../ui/focus-heading';
+import { pathOf } from '../ui/popover-panel';
+
+export { BAR_HEADING_SELECTOR } from '../ui/focus-heading';
 
 /**
- * Move focus to the new workspace's heading after a route change.
+ * Move focus to the page's heading after a route change: the top bar's h1
+ * (v277 §3.1), which names the new page.
  *
  * In an SPA nothing moves focus on navigation: it stays on the nav link that
  * was just activated, so a screen-reader user is told nothing about the page
  * that replaced the one they were on, and a keyboard user's next Tab
- * continues through the sidebar rather than into the content.
+ * continues through the rail rather than into the content.
  *
  * The focus step (`tabindex="-1"`, not a tab stop) lives in `focusHeading`.
  */
 export function focusWorkspaceHeading(doc: Document): void {
-  focusHeading(doc.querySelector<HTMLElement>('.workspace h1'));
+  focusHeading(doc.querySelector<HTMLElement>(BAR_HEADING_SELECTOR));
 }
 
 /**
@@ -47,6 +51,10 @@ export function createHeadingFocuser(doc: Document): () => void {
 /**
  * Wires `focusWorkspaceHeading` to every route change after the first.
  *
+ * A route change is a change of path (V277-53). A filter, tab or page written
+ * to the ?query or #fragment keeps the user on the same page, so focus stays
+ * on the control they are using.
+ *
  * The heading does not exist yet at `NavigationEnd` itself -- the new
  * workspace has not rendered. `afterNextRender` waits for that render before
  * looking for it, one call at a time via an explicit `injector` since the
@@ -60,7 +68,11 @@ export function provideRouteFocus(): EnvironmentProviders {
       const injector = inject(Injector);
       const focusAfterRender = createHeadingFocuser(doc);
       router.events
-        .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+        .pipe(
+          filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+          map((event) => pathOf(event.urlAfterRedirects)),
+          distinctUntilChanged(),
+        )
         .subscribe(() => {
           afterNextRender(focusAfterRender, { injector });
         });

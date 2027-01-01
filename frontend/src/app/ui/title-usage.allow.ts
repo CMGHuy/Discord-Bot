@@ -27,10 +27,7 @@ export const TITLE_INPUT_ELEMENTS: readonly string[] = ['sb-panel-header', 'sb-e
 export const TITLE_ALLOW: readonly TitleSite[] = [
   { file: 'workspaces/dashboard/panels/intraday-flips.ts', binding: '[attr.title]="row.detail"', kind: 'echo', note: "same SPY numbers as the row's visually hidden span (v259)" },
   // -- shell ---------------------------------------------------------------
-  { file: 'shell/shock-pill.ts', binding: '[attr.title]="summary()"', kind: 'echo', note: 'same sentence as its aria-label: the market-shock summary (v210)' },
-  { file: 'shell/tape/tape.ts', binding: '[attr.title]="shockTitle()"', kind: 'echo', note: 'same sentence as its aria-label: the market-shock summary (v210)' },
   { file: 'shell/read-only-badge.ts', binding: '[attr.title]="spoken()"', kind: 'echo', note: 'full sentence the badge says in its visually hidden span (v207)' },
-  { file: 'shell/profile-menu.ts', binding: '[attr.title]="haloTitle()"', kind: 'control-name', note: 'the avatar menu button: bot up/down beside its aria-label' },
   { file: 'shell/tape/tape.ts', binding: "[attr.title]=\"asOfTime() === ABSENT ? null : 'Tape data as of ' + asOfTime()\"", kind: 'echo', note: 'as-of time; each tile shows its own age' },
   // -- ui primitives ---------------------------------------------------------
   { file: 'ui/age-hint.ts', binding: "[attr.title]=\"'Price is ' + t.replace(' ago', '') + ' old'\"", kind: 'echo', note: 'restates the visible age' },
@@ -44,7 +41,6 @@ export const TITLE_ALLOW: readonly TitleSite[] = [
   { file: 'ui/position-price.ts', binding: '[title]="prevTitle()"', kind: 'echo', note: 'spells out the visible "prev MM-DD" tag: previous close, not live (v248)' },
   { file: 'ui/position-price.ts', binding: "[title]=\"'No live quote -- last close, ' + (row().last_close_date ?? 'date unknown')\"", kind: 'echo', note: 'restates the greyed "close MM-DD" tag the cell prints; moved from trades.ts (v248)' },
   { file: 'ui/plan-cell.ts', binding: '[title]="tooltip()"', kind: 'echo', note: 'the levels the trade detail plan card shows, spelled out' },
-  { file: 'ui/status-cell.ts', binding: '[title]="b.title"', kind: 'echo', note: 'same text as the progress bar aria-label: the status label, or the previous-close label (v248)' },
   // -- calendar --------------------------------------------------------------
   // -- cancels / dashboard ---------------------------------------------------
   { file: 'workspaces/dashboard/panels/equity-candles.ts', binding: 'title="Back to today: chart and figures"', kind: 'control-name', note: 'reset button, beside its aria-label' },

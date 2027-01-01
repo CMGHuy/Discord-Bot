@@ -70,6 +70,34 @@ def test_skip_sets_stale_frame_advances_progress_and_not_data_quality(monkeypatc
             in [r.getMessage() for r in caplog.records])
 
 
+def _holed() -> pd.DataFrame:
+    """Bars to Wed the 14th, then only today's forming bar: the 15th and 16th are missing."""
+    return pd.concat([_ending("2026-01-14"), _ending("2026-01-20", n=1)])
+
+
+def test_a_history_with_missing_days_is_skipped_although_its_last_bar_is_today(monkeypatch, caplog):
+    monkeypatch.setattr(config, "STALE_FRAME_GUARD", "on")
+    monkeypatch.setattr(analyze.universe, "liquidity_reason", lambda df, symbol=None: None)
+    monkeypatch.setattr(analyze.universe, "data_quality_issues", lambda df, symbol: [])
+    stats = {"data_quality_failed": False}
+    with caplog.at_level(logging.INFO, logger=analyze.log.name):
+        assert analyze._skip_new_signals("AAPL", _holed(), ["2w"], None, stats, NOW)
+    assert stats == {"data_quality_failed": False, "stale_frame": True}
+    assert ("AAPL: skipping new-signal scan -- daily history misses 2 session(s), first 2026-01-15"
+            in [r.getMessage() for r in caplog.records])
+
+
+def test_missing_days_follow_the_guard_switch_and_the_live_lane(monkeypatch, caplog):
+    monkeypatch.setattr(config, "STALE_FRAME_GUARD", "off")
+    assert analyze._missing_days("AAPL", _holed(), NOW) == []
+    monkeypatch.setattr(config, "STALE_FRAME_GUARD", "on")
+    assert analyze._missing_days("AAPL", _holed(), None) == []
+    monkeypatch.setattr(config, "STALE_FRAME_GUARD", "log")
+    with caplog.at_level(logging.WARNING, logger=analyze.log.name):
+        assert analyze._missing_days("AAPL", _holed(), NOW) == []
+    assert "STALE_FRAME_GUARD=log" in caplog.text
+
+
 def test_a_fresh_frame_is_not_skipped_and_stats_stay_untouched(monkeypatch):
     monkeypatch.setattr(config, "STALE_FRAME_GUARD", "on")
     monkeypatch.setattr(analyze.universe, "liquidity_reason", lambda df, symbol=None: None)

@@ -12,7 +12,7 @@ export const VIEWPORTS = Object.freeze([
   Object.freeze({ name: 'desktop', width: 1440, height: 900 }),
 ]);
 
-/** Calendar day: its heading (the long date) is the longest a workspace shows. */
+/** Calendar day: its heading (the long date, in the bar since v277) is the longest one; the mark sits in the page under it. */
 export const DAY_API = '/api/v1/calendar/pnl/day';
 /** Wednesday + September + two digits: the longest heading (traded or not). */
 export const LONGEST_DAY = '2026-09-30';
@@ -21,6 +21,9 @@ export const NO_TRADE_DAY = '2026-09-27';
 /** The in-app hop between visits: a cheap page with a fixed title. */
 export const HOP = '/versions';
 export const DEGRADED_WORDS = 'Live updates paused (polling)';
+
+/** v277 §3.1: the page's one h1 is the top bar's; sb-page keeps only the as-of line. */
+export const BAR_TITLE = 'header.topbar h1.bar-title';
 
 /** The background read held or failed: exactly this path, never a sibling. */
 export const isHeld = (url) => url.pathname === DAY_API;
@@ -34,15 +37,18 @@ export function longDateText(date) {
 
 const MARK = /^as of \d{2}:\d{2} · (updating|refresh failed)$/;
 
-/** `m` from measureHeading: { viewport, h1, mark (boxes), text, hit, failed }. Empty = pass. */
+/**
+ * `m` from measureHeading: { viewport, heading, mark (boxes), lineHeight, text, hit, failed }. Empty = pass.
+ * v277: the h1 moved to the bar, so the mark is judged against the heading block it is the only
+ * child of -- inside it, on one line, inside the viewport, unclipped -- never against a title.
+ */
 export function markProblems(m, state) {
   const problems = [];
   const words = state === 'failed' ? 'refresh failed' : 'updating';
   const shown = (m.text ?? '').trim();
   if (MARK.exec(shown)?.[1] !== words) problems.push(`mark reads "${shown}", expected "as of HH:MM · ${words}"`);
-  if (m.h1.scrollWidth > m.h1.clientWidth + 1) problems.push(`title truncated (${m.h1.scrollWidth} > ${m.h1.clientWidth})`);
-  if (m.h1.right > m.viewport + 0.5) problems.push(`title runs past the viewport (${Math.round(m.h1.right)} > ${m.viewport})`);
-  if (m.mark.top < m.h1.bottom - 1) problems.push('mark is not on its own line under the title');
+  if (m.mark.top < m.heading.top - 1 || m.mark.bottom > m.heading.bottom + 1) problems.push('mark is not inside the page heading');
+  if (m.mark.height >= 2 * m.lineHeight) problems.push('mark wraps onto a second line');
   if (m.mark.right > m.viewport + 0.5) problems.push(`mark runs past the viewport (${Math.round(m.mark.right)} > ${m.viewport})`);
   if (m.mark.scrollWidth > m.mark.clientWidth + 1) problems.push('mark text is clipped');
   return state === 'failed' ? [...problems, ...retryProblems(m)] : problems;
@@ -65,14 +71,12 @@ export function reflowVerdict(heights) {
   return `heading height moves by ${spread.toFixed(1)}px (${Object.entries(heights).map(([s, h]) => `${s}=${h}`).join(', ')})`;
 }
 
-/**
- * The preferences read minus the stored Live dock choice: /dashboard then docks open (its
- * default) whatever this database holds, so the panel can be read without writing a preference.
- */
-export function withoutDockChoice(body) {
-  const { 'shell.dock': _stored, ...preferences } = body.preferences ?? {};
-  return { ...body, preferences };
-}
+/** v277 §3.2: the Live panel opens from the status menu's "Open activity" at every width. */
+export const ACTIVITY_SELECTORS = Object.freeze({
+  trigger: 'header.topbar button.status-trigger',
+  activity: 'button.status-activity',
+  panel: 'sb-drawer.activity-drawer dialog',
+});
 
 export function degradedVerdict(text) {
   return (text ?? '').includes(DEGRADED_WORDS) ? null : `the Live panel does not say "${DEGRADED_WORDS}"`;

@@ -10,13 +10,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { errorInterceptor } from '../../api/interceptors';
 import { Credit } from '../../api/models';
+import { RouteTitleService } from '../../routing/route-title.service';
 import { ToastService } from '../../shell/toast.service';
 import { SessionStore } from '../../stores/session.store';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { viewportStub } from '../../ui/testing/viewport-stub';
 import { date } from '../../ui/format';
-import { CREDIT_DESCRIPTION, CREDIT_SAVED, CV_UPLOADED, CreditPage, EMPTY_TITLE } from './credit';
+import { CREDIT_SAVED, CV_UPLOADED, CreditPage, EMPTY_TITLE } from './credit';
 
 const URL = '/api/v1/credit';
 const UPLOADED = '2026-12-15T10:00:00+00:00';
@@ -84,11 +85,13 @@ async function mount(answer: Credit | readonly [string, number], opts: MountOpti
 afterEach(() => backend.verify());
 
 describe('CreditPage: states (spec v274 B2)', () => {
-  it('titles itself without a route, and shows a skeleton while the profile loads', async () => {
+  it('leaves its heading to the route, and shows a skeleton while the profile loads', async () => {
     const req = start();
     await settle();
-    expect(text('h1')).toBe('Credit');
-    expect(el().textContent).toContain(CREDIT_DESCRIPTION);
+    // In the shell the route's title (CREDIT_TITLE, app.routes.spec) heads the
+    // page; the anonymous page draws its own h1 (PublicCredit, V277-58).
+    expect(TestBed.inject(RouteTitleService).detail()).toBeNull();
+    expect(q('sb-page header.bar .heading > p')).toBeNull();
     expect(q('sb-async')!.getAttribute('aria-busy')).toBe('true');
     expect(q('[data-testid="credit-identity"]')).toBeNull();
     req.flush(FILLED);

@@ -37,6 +37,16 @@
 .speaker {
   flex: none;
 }
+/* v277 §2.6: speaking is shown by colour, not a pulse; the label already reads "Voice on". */
 .busy .waves {
-  animation: sb-pulse-dim 1.2s ease-in-out infinite;
+  stroke: var(--accent);
+}
+/* v277 §3.2: icon only in a compact bar; the word is still read out. */
+.voice-chip.icon-only .text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

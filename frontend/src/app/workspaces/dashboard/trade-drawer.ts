@@ -15,6 +15,8 @@ import { ABSENT, dateTime, elapsedHours, held, money, num, pct, text } from '../
 import { Hint } from '../../ui/hint';
 import { legExplanation, legLabel } from '../trades/leg-label';
 import { LegName } from '../trades/leg-name';
+import { rowPlanMoves } from '../../ui/runner-cell';
+import { partialOpenTitle, statusWords } from '../../ui/status-cell';
 import { sideLabel } from '../trades/trade-figures';
 import { PlanChart, partialTime } from '../trades/why/plan-chart';
 import { livePnlPct, liveUnrealizedAmount } from './dashboard.helpers';
@@ -98,12 +100,31 @@ function closedField(row: TradeRow): TradeDrawerField[] {
     : [];
 }
 
+/** v277 §2.4: the share of a partial position still open. The ticker cell's hint cannot be tapped on a phone. */
+function openShareField(row: TradeRow): TradeDrawerField[] {
+  const title = partialOpenTitle(row);
+  return title === null ? [] : [field('open_share', 'Open share', title)];
+}
+
+/** v277 width decision: what the table's Plan and Status cells no longer print. */
+function movesField(row: TradeRow): TradeDrawerField[] {
+  const moves = rowPlanMoves(row);
+  return moves === null ? [] : [field('moves', 'To target - stop', moves, true)];
+}
+
+function positionField(row: TradeRow): TradeDrawerField[] {
+  const words = statusWords(row);
+  return words === null ? [] : [field('position', 'Position', words)];
+}
+
 /** Everything the drawer shows, from the loaded row alone (spec §3.2: no
  *  fetch). Absent values are the em dash, never NaN or an empty cell. */
 export function tradeDrawerFields(row: TradeRow, currency: string, nowMs: number): TradeDrawerField[] {
   return [
     field('direction', 'Direction', sideLabel(row.direction) ?? ABSENT),
     field('status', 'Status', text(row.status_label || row.status)),
+    ...openShareField(row),
+    ...positionField(row),
     ...legFields(row),
     field('pnl', 'P&L', pnlText(row, currency), true, toneOf(drawerPnl(row).pct)),
     entryField(row),
@@ -111,6 +132,7 @@ export function tradeDrawerFields(row: TradeRow, currency: string, nowMs: number
     field('tp1', 'TP1', num(row.target1 ?? row.target), true),
     field('tp2', 'TP2', num(row.target2), true),
     ...closedField(row),
+    ...movesField(row),
     field('rr', 'R:R', num(row.risk_reward), true),
     field('opened', 'Opened', dateTime(row.opened_at)),
     field('held', 'Held', held(row.held_hours ?? elapsedHours(row.opened_at, nowMs)), true),

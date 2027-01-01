@@ -159,7 +159,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
     </ng-template>
 
     @if (store.performance() === null && !store.performanceError()) {
-      <sb-async class="pending" [loading]="true" shape="tiles" emptyReason="no-data-yet" emptyTitle="Loading" />
+      <sb-async class="pending" [loading]="true" shape="tiles" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
     } @else {
       <sb-stat-strip class="kpis">@for (tile of kpiTiles(); track tile.label) {
         <sb-stat-tile [label]="tile.label" [value]="tile.value" [secondary]="tile.money"
@@ -175,9 +175,9 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.equityCurveError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('equityCurve')" />
         } @else if (store.equityCurve() === null) {
-          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" [emptyWhen]="emptyScopeReason" emptyReason="measured-zero" />
         } @else if (!points().length) {
-          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+          <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
         } @else {
           <div class="equity-bar">
             <div class="equity-head" [class.thin]="header().smallN">
@@ -187,7 +187,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-chart-toolbar (fullscreen)="fullscreen.set(true)" />
           </div>
           <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()" [height]="200"
-            [label]="equityLabel()" [sync]="timeSync" [haloLast]="true" />
+            [label]="equityLabel()" [sync]="timeSync" />
           <div class="pane-head"><h4 class="pane-label">Drawdown</h4></div>
           <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r" [height]="120"
             [label]="drawdownLabel" [sync]="timeSync" />
@@ -207,7 +207,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
                 <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r"
                   [height]="fsHeights().drawdown" [label]="drawdownLabel" [sync]="fsSync" />
               } @else {
-                <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+                <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
               }
             </div>
           </ng-template>
@@ -224,7 +224,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.performanceError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('performance')" />
         } @else if (store.performance() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-share-bar label="Outcome" [segments]="outcomeSegments()" />
           <dl class="pairs">
@@ -248,14 +248,14 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.rHistogramError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('rHistogram')" />
         } @else if (store.rHistogram() === null) {
-          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" [emptyWhen]="emptyScopeReason" emptyReason="measured-zero" />
         } @else if (rDist(); as dist) {
           <p class="chart-caption" [class.thin]="dist.smallN">
             <span class="num">{{ dist.caption }}</span>
             @if (dist.exTop; as exTop) { <span class="ex-top num">{{ exTop }}</span> }
           </p>
           <div class="r-chart" role="group" [attr.aria-label]="dist.summary">
-            <sb-histogram [bins]="dist.bins" [isNegative]="isLossBin" [markers]="dist.markers" [showCounts]="true" />
+            <sb-histogram unit="trades" [bins]="dist.bins" [isNegative]="isLossBin" [markers]="dist.markers" [showCounts]="true" />
             <table class="sr-only">
               <caption>{{ dist.summary }}</caption>
               <thead><tr><th scope="col">R range</th><th scope="col">Trades</th></tr></thead>
@@ -270,7 +270,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-data-table [rows]="rRows()" [columns]="rColumns" [visible]="rVisible" [rowKey]="rRowKey" clientPaging="analytics-r-buckets" />
           }
         } @else {
-          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+          <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
         }
       </sb-panel>
 
@@ -278,7 +278,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         <sb-panel-header title="By month" [n]="store.scopeN()" [tableable]="true" [(tableOpen)]="monthTableOpen"
           [hint]="monthHint" />
         @if (store.performance() === null && !store.performanceError()) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" emptyWhen="This panel fills in as soon as its data loads." />
         } @else {
           <sb-bar-list [rows]="monthBars()" mode="signed" [format]="monthFormat" />
         }
@@ -300,10 +300,10 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-daily-r-heatmap [days]="daily.days" [closingDays]="daily.closing_days" [label]="head.summary"
               (daySelected)="openDayPanel($event)" />
           } @else {
-            <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+            <sb-empty-state [title]="emptyScopeText" kind="measured-zero" [reason]="emptyScopeReason" />
           }
         } @else {
-          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" [emptyWhen]="emptyScopeReason" emptyReason="measured-zero" />
         }
         <sb-daily-r-day-panel [day]="openDay()" (closed)="closeDayPanel()" />
       </sb-panel>
@@ -374,6 +374,7 @@ export class OverviewTab {
   });
   readonly equityFormat = computed<TimeSeriesFormat>(() => EQUITY_FORMAT[this.store.unit()]);
   protected readonly emptyScopeText = EMPTY_SCOPE_TEXT;
+  protected readonly emptyScopeReason = 'Figures appear here once a trade in this scope closes.';
   /** v255 §2.1: the line over the pair. The ledger is the payload's own, so
    *  it never names a scope whose figures have not arrived. */
   protected readonly header = computed(() => {

@@ -19,14 +19,14 @@ describe('ReadOnlyBadge (v207)', () => {
   const visible = (el: HTMLElement) => el.querySelector('[aria-hidden="true"]')!.textContent!.trim();
   const spoken = (el: HTMLElement) => el.querySelector('.sr-only')!.textContent!.trim();
 
-  it('reads "Read-only · <name>" on a tablet or desktop', () => {
+  it('reads "Read-only · <name>" where the bar has room (from 1920px)', () => {
     const el = render('viewer1');
     expect(visible(el)).toBe('Read-only · viewer1');
     expect(spoken(el)).toBe('Read-only account, signed in as viewer1');
     expect(el.querySelector('.badge')!.getAttribute('title')).toBe('Read-only account, signed in as viewer1');
   });
 
-  it('drops the name from the visible text on a phone, never from the spoken one', () => {
+  it('drops the name from the visible text when compact, never from the spoken one', () => {
     const name = 'a'.repeat(64);
     const el = render(name, true);
     expect(visible(el)).toBe('Read-only');

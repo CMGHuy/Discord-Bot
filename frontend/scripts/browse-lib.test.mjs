@@ -1,7 +1,7 @@
 // node --test frontend/scripts/browse-lib.test.mjs
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { CLIP_MARGIN_PX, clipBox, parseArgs } from './browse-lib.mjs';
+import { CLIP_MARGIN_PX, clipBox, pageReady, parseArgs } from './browse-lib.mjs';
 
 const PAGE = { width: 1440, height: 2000 };
 
@@ -80,4 +80,69 @@ test('parseArgs rejects --clip without a selector', () => {
 
 test('parseArgs still rejects an unknown flag', () => {
   assert.throws(() => parseArgs(['shots', '--nope', 'x']), /unknown flag --nope/);
+});
+
+/** The few DOM calls pageReady makes. `outlet` is a router-outlet inside <main>, `routed` the component beside it. */
+function fakeDocument({ text, bodyText = text, skeleton = false, outlet = true, routed = true }) {
+  const main = {
+    innerText: text,
+    querySelector: (selector) => {
+      if (selector === 'router-outlet') return outlet ? {} : null;
+      return selector === 'router-outlet ~ *' && outlet && routed ? {} : null;
+    },
+  };
+  return { body: { innerText: bodyText }, querySelector: (selector) => (selector === 'main' ? main : skeleton ? {} : null) };
+}
+
+/** pageReady() against `doc` at time `at`, as waitForFunction would call it in the page. */
+function readyAt(t, doc, at) {
+  globalThis.document = doc;
+  t.mock.method(performance, 'now', () => at);
+  return pageReady();
+}
+
+const fresh = (t) => {
+  delete globalThis.sbShortPage;
+  t.after(() => { delete globalThis.document; delete globalThis.sbShortPage; });
+};
+
+test('pageReady takes a long page at once', (t) => {
+  fresh(t);
+  assert.equal(readyAt(t, fakeDocument({ text: 'x'.repeat(201) }), 0), true);
+});
+
+test('pageReady takes a short page once its text has held still for a second', (t) => {
+  fresh(t);
+  const doc = fakeDocument({ text: 'Credit: nothing here yet' });
+  assert.equal(readyAt(t, doc, 0), false);
+  assert.equal(readyAt(t, doc, 999), false);
+  assert.equal(readyAt(t, doc, 1000), true);
+});
+
+test('pageReady restarts the wait when a short page changes', (t) => {
+  fresh(t);
+  readyAt(t, fakeDocument({ text: 'Users' }), 0);
+  assert.equal(readyAt(t, fakeDocument({ text: 'Users admin' }), 1200), false);
+  assert.equal(readyAt(t, fakeDocument({ text: 'Users admin' }), 2200), true);
+});
+
+test('pageReady takes a short page with no outlet in main (the public credit page)', (t) => {
+  fresh(t);
+  const doc = fakeDocument({ text: 'Credit', outlet: false });
+  readyAt(t, doc, 0);
+  assert.equal(readyAt(t, doc, 1000), true);
+});
+
+test('pageReady never takes an empty page, a bare shell, a skeleton or a loading one', (t) => {
+  fresh(t);
+  const cases = [
+    { text: '   ' },
+    { text: 'Trades Cancels', routed: false },
+    { text: 'x'.repeat(300), skeleton: true },
+    { text: 'x'.repeat(300), bodyText: 'Loading trades' },
+  ];
+  for (const facts of cases) {
+    readyAt(t, fakeDocument(facts), 0);
+    assert.equal(readyAt(t, fakeDocument(facts), 5000), false, JSON.stringify(facts).slice(0, 60));
+  }
 });

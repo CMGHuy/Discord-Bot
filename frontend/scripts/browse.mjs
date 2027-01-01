@@ -35,7 +35,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { clipBox, parseArgs } from './browse-lib.mjs';
+import { clipBox, pageReady, parseArgs } from './browse-lib.mjs';
 
 const PROFILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'swingbot-playwright', 'profile');
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
@@ -140,12 +140,9 @@ async function shots(page, opts) {
       // network never idles. A fixed settle lets the stores render.
       // Lazy routes and stores show "Loading…" until they answer; wait them out.
       await page.goto(`${opts.base}${path}`, { waitUntil: 'load' });
-      // The bare shell has no "Loading" text either, so also require the page
-      // body (main) to have rendered real content.
-      await page.waitForFunction(() => {
-        const main = document.querySelector('main') ?? document.body;
-        return main.innerText.trim().length > 200 && !/Loading/.test(document.body.innerText);
-      }, null, { timeout: 30_000 })
+      // The bare shell has no "Loading" text either: pageReady also requires
+      // the routed page to have rendered.
+      await page.waitForFunction(pageReady, null, { timeout: 30_000 })
         .catch(() => console.error(`still loading after 30s: ${path}`));
       await page.waitForTimeout(opts.settle);
       for (const selector of opts.clicks) await clickFirst(page, selector, path);

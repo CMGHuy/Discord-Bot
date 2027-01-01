@@ -34,7 +34,7 @@ function reducedMotionList(): MediaQueryList | null {
 /**
  * The one TS source of "may this browser animate?" (spec v253 §1.1, D1): true
  * unless the OS asks for reduced motion, following a change live. No in-app
- * switch, no stored preference. Count-up, draw-in and the exit helper read it;
+ * switch, no stored preference. Draw-in and the exit helper read it;
  * CSS honours the same query in styles/_motion.scss. No matchMedia: animates.
  */
 @Injectable({ providedIn: 'root' })

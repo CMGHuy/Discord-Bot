@@ -14,7 +14,7 @@ import { StyleRule, styleRules } from './testing/style-rules';
  *      selector names the rail, brand, wordmark, nav or a tab.
  */
 const NAV_FILES: readonly string[] = [
-  'app/shell/breadcrumb.component.scss',
+  'app/shell/parent-link.component.scss',
   'app/shell/more-sheet.component.scss',
   'app/shell/phone-tab-bar.component.scss',
   'app/shell/section-tabs.component.scss',
@@ -34,6 +34,11 @@ const STATUS_STATES: [file: string, selector: string, why: string][] = [
     'app/ui/button.component.scss',
     ':host(.danger-icon:not([disabled]):hover), :host(.danger-icon:not([disabled]):focus-visible)',
     'the delete icon turns red on hover or focus: danger status; the ring stays :host(:focus-visible) accent',
+  ],
+  [
+    'app/ui/button.component.scss',
+    ':host(.danger-quiet:not([disabled]):hover), :host(.danger-quiet:not([disabled]):focus-visible)',
+    'an irreversible action turns red on hover or focus: danger status; the ring stays :host(:focus-visible) accent',
   ],
 ];
 
@@ -65,7 +70,7 @@ describe('v240: the money-colour scan, on fixtures', () => {
   });
 
   it('flags every --pos/--neg rule in a nav file, and only rail/brand/nav/tab rules in shell.css', () => {
-    expect(moneyOffenders('app/shell/breadcrumb.component.scss', '.sep { color: var(--neg); }')).toEqual(['.sep']);
+    expect(moneyOffenders('app/shell/parent-link.component.scss', '.parent-link { color: var(--neg); }')).toEqual(['.parent-link']);
     const shell = '.rail-link { color: var(--pos); }\n.killswitch-strip { color: var(--neg); }';
     expect(moneyOffenders(SHELL_CSS, shell)).toEqual(['.rail-link']);
   });
@@ -94,7 +99,7 @@ describe('v240: navigation, brand, active and focus never read --pos/--neg', () 
     const shell = SOURCES.find(({ name }) => name === SHELL_CSS)!;
     const navRules = styleRules(SHELL_CSS, shell.source).filter((rule) => SHELL_NAV_SELECTOR.test(rule.selector));
     expect(navRules.map((rule) => rule.selector)).toContain('.rail-link.active');
-    expect(navRules.map((rule) => rule.selector)).toContain('.brand .word');
+    expect(navRules.map((rule) => rule.selector)).toContain('.rail-brand');
   });
 
   for (const [file, selector, why] of STATUS_STATES) {

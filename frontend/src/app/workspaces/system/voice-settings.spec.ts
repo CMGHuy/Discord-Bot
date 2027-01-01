@@ -8,7 +8,9 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { FeedKindFamily } from '../../api/models';
+import { ViewportService } from '../../ui/breakpoints';
 import { componentCss } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { FakeSpeech, fakeUtterance } from '../../voice/fake-speech';
 import { VOICE_STORAGE, VOICE_STORAGE_KEY } from '../../voice/voice-prefs';
 import { SPEECH, UTTERANCE, VoiceSpeaker } from '../../voice/voice-speaker';
@@ -49,6 +51,7 @@ function mount(stored: string | null = null, speech: FakeSpeech | null = new Fak
       provideHttpClientTesting(),
       { provide: SPEECH, useValue: speech },
       { provide: UTTERANCE, useValue: fakeUtterance },
+      { provide: ViewportService, useValue: viewportStub('md') },
       {
         provide: VOICE_STORAGE,
         useValue: {
@@ -355,5 +358,14 @@ describe('VoiceSettings voice, rate and Test voice (v227)', () => {
     expect(sourceCss).toMatch(/\.kind\s*\{[^}]*align-items:\s*center;/);
     expect(sourceCss).toMatch(/\.voice-controls\s*\{[^}]*align-items:\s*flex-start;/);
     expect(sourceCss).toMatch(/\.voice-controls > button\s*\{[^}]*align-self:\s*flex-end;/);
+  });
+});
+
+describe('VoiceSettings slider (v277 §1.4)', () => {
+  it('draws both slider tracks with fully round ends', () => {
+    const css = componentCss('app/workspaces/system/voice-settings.ts');
+    const radii = [...css.matchAll(/-(?:webkit-slider-runnable|moz-range)-track\s*\{[^}]*border-radius:\s*([^;]+);/g)]
+      .map(([, radius]) => radius.trim());
+    expect(radii).toEqual(['var(--pill-radius)', 'var(--pill-radius)']);
   });
 });

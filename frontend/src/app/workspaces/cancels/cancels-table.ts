@@ -39,7 +39,8 @@ export class CancelsTable {
   protected readonly rowKey = (row: CancelPlanRow): string => `${row.plan_id}:${row.entry_model}`;
   protected readonly empty: EmptyState = {
     title: 'No cancelled plans match this filter',
-    hint: 'Clear the filter, or wait for the bot to cancel a plan.',
+    reason: 'A plan appears here once the bot cancels it and it matches the filter.',
+    hint: 'Clear any filter to see every row.',
   };
   protected readonly visible = [
     'ticker', 'strategy', 'badge', 'horizon', 'reason', 'cancel_date', 'verdict', 'r', 'cap_size',

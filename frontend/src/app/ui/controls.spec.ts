@@ -5,15 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from './button';
 import { ARM_MS, ConfirmDialog, HOLD_MS, HOLD_STEPS, armedLabel } from './confirm-dialog';
-import { FilterBar, FilterChip, FilterChips } from './filter-bar';
+import { FilterChip, FilterChips } from './filter-bar';
 import { Checkbox, Select, TextInput } from './form-controls';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ControlRow, Drawer, Tab, TabBar } from './layout';
 import { EXIT_FALLBACK_MS } from './motion/exit';
 import { provideMotion } from './motion/motion.service';
+import { ViewportService } from './breakpoints';
 import { SelectionModel } from './selection';
 import { componentCss } from './testing/component-css';
 import { compileScssFile } from './testing/compile-scss';
+import { viewportStub } from './testing/viewport-stub';
+
+/** v277 §2.2: sb-select's mode is stated, never left to jsdom's missing matchMedia. */
+const NATIVE_SELECT = { provide: ViewportService, useValue: viewportStub('md') };
 
 /* NG41 — input and layout.
  *
@@ -38,7 +43,6 @@ const TABS: Tab[] = [
   imports: [
     Button,
     ConfirmDialog,
-    FilterBar,
     FilterChips,
     Select,
     TextInput,
@@ -50,13 +54,13 @@ const TABS: Tab[] = [
   template: `
     <button sb-button [variant]="variant()" [loading]="working()" (click)="onClick()">Go</button>
 
-    <sb-filter-bar [activeCount]="activeCount()" (cleared)="onCleared()">
+    <div class="filters">
       <sb-select [(value)]="strategy" [options]="[{ value: 'rsi', label: 'RSI' }]" label="Strategy" />
       <sb-text-input [(value)]="ticker" label="Ticker" />
       <sb-checkbox [(checked)]="noted" label="Has note" />
-    </sb-filter-bar>
+    </div>
 
-    <!-- Placed AFTER the filter bar on purpose: the existing checkbox
+    <!-- Placed AFTER the filters on purpose: the existing checkbox
          assertions use querySelector, which takes the first match in document
          order, so the bare checkbox above stays the one they mean. -->
     <sb-checkbox label="Only changed" topLabel="Filter" [(checked)]="flagged" />
@@ -86,7 +90,6 @@ const TABS: Tab[] = [
 class Host {
   readonly variant = signal<'primary' | 'danger'>('primary');
   readonly working = signal(false);
-  readonly activeCount = signal(0);
   readonly chips = CHIPS;
   readonly tabs = TABS;
   readonly status = signal<string | null>(null);
@@ -102,7 +105,6 @@ class Host {
   readonly query = signal('');
 
   clicks = 0;
-  cleared = 0;
   confirmed = 0;
   cancelled = 0;
 
@@ -110,9 +112,6 @@ class Host {
   // so the counters are bumped through methods.
   onClick(): void {
     this.clicks += 1;
-  }
-  onCleared(): void {
-    this.cleared += 1;
   }
   onConfirmed(): void {
     this.confirmed += 1;
@@ -131,7 +130,7 @@ describe('input and layout components', () => {
     // jsdom has no showModal()/close(); see the polyfill for why `<dialog>`
     // stays anyway.
     installDialogPolyfill();
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), NATIVE_SELECT] });
     fixture = TestBed.createComponent(Host);
     host = fixture.componentInstance;
     fixture.detectChanges();
@@ -162,24 +161,6 @@ describe('input and layout components', () => {
   });
 
   /* -- filters ------------------------------------------------------------ */
-
-  it('says nothing about filters when none are on', () => {
-    expect(el().textContent).not.toContain('active');
-    expect(el().textContent).not.toContain('Clear all');
-  });
-
-  it('states how many filters are on and offers one click to clear them', () => {
-    // A filtered table that looks like an empty one is the main way a list
-    // tool wastes an afternoon.
-    host.activeCount.set(3);
-    fixture.detectChanges();
-
-    expect(q('.active').textContent).toContain('3 active');
-    [...el().querySelectorAll('button')]
-      .find((b) => b.textContent!.includes('Clear all'))!
-      .click();
-    expect(host.cleared).toBe(1);
-  });
 
   it('always offers a route back to unfiltered', () => {
     host.status.set('open');
@@ -252,10 +233,10 @@ describe('input and layout components', () => {
 
   /* -- control row -------------------------------------------------------- */
 
-  /* Scoped to the host's OWN rows. sb-filter-bar and sb-confirm-dialog are
-     themselves sb-control-row consumers now, and their rows come first in
-     document order -- an unscoped querySelector would assert against the
-     filter bar instead of the two rows this block declares. */
+  /* Scoped to the host's OWN rows. sb-confirm-dialog is itself an
+     sb-control-row consumer, and its rows come first in document order -- an
+     unscoped querySelector would assert against the dialog instead of the two
+     rows this block declares. */
   const ownRows = (): Element[] =>
     Array.from(fixture.nativeElement.children as HTMLCollection).filter(
       (el) => el.tagName.toLowerCase() === 'sb-control-row',
@@ -374,6 +355,28 @@ describe('input and layout components', () => {
 
     expect(host.drawerOpen()).toBe(false);
     expect(drawer.open).toBe(false);
+  });
+});
+
+describe('input and layout components with the listbox select (v277 §2.2)', () => {
+  it('binds the listbox select two ways and keeps its label element', () => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: ViewportService, useValue: viewportStub('md', { finePointer: true, listboxSelect: true }) },
+      ],
+    });
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-select select')).toBeNull();
+    expect(el.querySelector('sb-select label')).not.toBeNull();
+    (el.querySelector('sb-select button.select-trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (el.querySelector('sb-select li.select-option') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.strategy()).toBe('rsi');
   });
 });
 
@@ -1052,12 +1055,13 @@ describe('ConfirmDialog requireHold: pointer hold (v254 §2)', () => {
     expect(plain.defaultPrevented).toBe(false);
   });
 
-  it('runs the fill over --dur-draw, which is HOLD_MS, and adds no reduced-motion block', () => {
+  it('runs the fill over --dur-hold, which is HOLD_MS, and adds no reduced-motion block (v277 §2.6)', () => {
     const css = componentCss('app/ui/confirm-dialog.ts').replace(/\s+/g, ' ');
     expect(HOLD_MS).toBe(1200);
-    expect(compileScssFile('styles/_tokens.scss')).toMatch(/--dur-draw: 1200ms/);
+    expect(compileScssFile('styles/_tokens.scss')).toContain(`--dur-hold: ${HOLD_MS}ms`);
     expect(css).toMatch(/\.hold-fill[^{]*\{[^}]*transform: scaleX\(var\(--hold, 0\)\)/);
-    expect(css).toMatch(/\.holding[^{]*\.hold-fill[^{]*\{[^}]*transition: transform var\(--dur-draw\) linear/);
+    expect(css).toMatch(/\.holding[^{]*\.hold-fill[^{]*\{[^}]*transition: transform var\(--dur-hold\) linear/);
+    expect(css).not.toContain('--dur-draw');
     expect(css).not.toContain('prefers-reduced-motion');
   });
 });

@@ -48,7 +48,7 @@ import { ColumnPickerComponent } from '../../ui/column-picker';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { DataTable } from '../../ui/data-table/data-table';
 import { ColumnDef, DetailLink, SortSpec } from '../../ui/data-table/data-table.types';
-import { FilterBar, FilterChips } from '../../ui/filter-bar';
+import { FilterChips } from '../../ui/filter-bar';
 import { Flash } from '../../ui/flash';
 import { dateTime, money, text } from '../../ui/format';
 import { figureTone } from '../../ui/position-format';
@@ -64,10 +64,11 @@ import { SegmentOption, Segmented } from '../../ui/segmented';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
 import { DirectionArrow } from '../../ui/direction-arrow';
 import { PlanCell, bankedLegAmount, bankedLegPct } from '../../ui/plan-cell';
-import { runnerCellInputs } from '../../ui/runner-cell';
-import { StatusCell, partialOpenTitle } from '../../ui/status-cell';
+import { rowPlanMoves, runnerCellInputs } from '../../ui/runner-cell';
+import { StatusCell, partialOpenTitle, statusWords } from '../../ui/status-cell';
 import { Hint } from '../../ui/hint';
 import { CLOSED_WINDOW_INVALID, RawParam, closedWindowLabel, closedWindowQuery, readClosedWindow } from './closed-window';
+import { rangeSummary } from '../../ui/date-presets';
 import { fxMissingText } from '../analytics/scope-bar';
 import { legExplanation, legLabel } from './leg-label';
 import { LegName } from './leg-name';
@@ -83,7 +84,7 @@ import {
   runTradeAction,
 } from './trade-actions';
 import {
-  baselineColumns,
+  tradesBaselineColumns,
   PINNED_COLUMNS,
   TRADES_TABLE_ID,
   openedAt,
@@ -140,12 +141,42 @@ export const TRADES_CONTROLS: ToolbarControl[] = [
   { id: 'note', label: 'Note', inlineFrom: 'md' },
 ];
 
+/** v277 §2.3: the URL parameters each filter control owns; its chip's remove
+ *  resets them, and `clearFilters()` resets every one (pinned in the spec).
+ *  The status lane is one filter over three parameters (`onLaneChip`). */
+export const TRADES_FILTER_RESET: Readonly<Record<string, Readonly<Record<string, null>>>> = {
+  status: { status: null, outcome: null, direction: null },
+  dates: { opened_from: null, opened_to: null },
+  ticker: { ticker: null },
+  origin: { origin: null },
+  strategy: { strategy: null },
+  horizon: { horizon: null },
+  confidence: { confidence: null },
+  tier: { tier: null },
+  badge: { badge: null },
+  note: { has_note: null },
+};
+
+/** v277 §2.3: what a hidden filter's chip calls it (the field captions). */
+const CHIP_NAME: Readonly<Record<string, string>> = {
+  status: 'Status', dates: 'Opened', ticker: 'Ticker', origin: 'Origin', strategy: 'Strategy',
+  horizon: 'Horizon', confidence: 'Confidence', tier: 'Tier', badge: 'Badge', note: 'Note',
+};
+
+/** The label a filter's option shows for `value`, or the raw value if none does. */
+function optionWords(options: readonly { value: string; label: string }[], value: string | undefined): string | null {
+  return value ? options.find((o) => o.value === value)?.label ?? value : null;
+}
+
 /** v194 B3: what the Trades total counts. The API expands every plan
  *  into one row per realised leg plus its open remainder
  *  (`swingbot/admin/api_v1/trades.py` `_expand_plan_row`) before it
  *  counts, so the pager's "1–50 of 120" is rows. */
 export const EXPORT_HINT = 'Downloads the entire trade log. The filters above do not narrow it.';
 export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts lists one row per leg.';
+
+/** Every column the picker offers: a saved arrangement keeps any of them, not only the density's defaults. */
+const PICKABLE_KEYS = tradeColumns().map((column) => column.key);
 
 /**
  * The Trades workspace — the entity that Plans, Journal and the dashboard's
@@ -184,7 +215,6 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
     Field,
     Segmented,
     ColumnPickerComponent,
-    FilterBar,
     FilterChips,
     Select,
     TextInput,
@@ -220,7 +250,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
            danger-quiet and open the bulk confirm below; the result and the
            error read beside the buttons that sent them. -->
       <div page-actions class="page-actions">
-        <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+        <!-- v253 §2: the market phase once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
         <sb-market-chip />
         @if (tableScope(); as scope) { <sb-attention-count [scope]="scope" /> }
         <!-- v201: how fresh the prices on screen are, what a total left out,
@@ -284,8 +314,14 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
            the sheet below its declared floor. sb-filter-chips (not deprecated
            sb-segmented: this lane needs the "All" leading chip and the
            three-key write onLaneChip already provides) still owns the chip
-           markup; only its data and handler changed. -->
-      <sb-toolbar [controls]="toolbarControls()">
+           markup; only its data and handler changed.
+           v277 §2.3: "N active" and Clear all end the toolbar row whenever a filter is on. -->
+      <sb-toolbar
+        [controls]="toolbarControls()"
+        [activeTotal]="store.activeFilterCount()"
+        (removed)="onFilterRemoved($event)"
+        (clearedAll)="clearFilters()"
+      >
         <sb-filter-chips
           slot="status"
           [chips]="laneChips"
@@ -328,6 +364,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
           <sb-date-range
             [from]="opened_from() ?? null"
             [to]="opened_to() ?? null"
+            [presets]="true"
             (changed)="onDateRange($event)"
           />
         </sb-field>
@@ -399,13 +436,6 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
           />
         </sb-field>
       </sb-toolbar>
-
-      <!-- What sb-filter-bar keeps after C1: no projected controls (those all
-           moved into sb-toolbar above), just the "N active / Clear all"
-           summary -- a persistent, always-inline affordance distinct from the
-           toolbar's own per-control Guard-1 badge, which counts only DEMOTED
-           actives. -->
-      <sb-filter-bar [activeCount]="store.activeFilterCount()" (cleared)="clearFilters()" />
       @if (closedNote(); as note) {
         <p class="close-window" role="note">
           <span>{{ note }}</span>
@@ -430,6 +460,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         [emptyTitle]="store.activeFilterCount() > 0 ? 'No trades match this filter' : 'No trades yet'"
+        [emptyWhen]="store.activeFilterCount() > 0 ? 'A trade appears here once one matches the filters.' : 'Trades appear here once the bot posts its first plan.'"
         [emptyHint]="store.activeFilterCount() > 0 ? 'Clear the filters to see the full log.' : undefined"
         shape="table" [size]="{ rows: 12, cols: 8 }"
         [announce]="announce()"
@@ -441,7 +472,6 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
           [columns]="allColumns()"
           [visible]="visible()"
           [rowKey]="rowKey"
-          [rowMotion]="true"
           [sort]="store.sort()"
           [pagination]="store.pagination()"
           [expansion]="expansionTemplate()"
@@ -480,7 +510,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
       }
       </div>
       <!-- A row click or Enter opens this overview; a phone tap opens the
-           table's own row drawer (phoneTap="drawer"). The "#" link (and "Open
+           table's own row drawer (phoneTap="drawer"). The ticker link (and "Open
            full trade") is what goes to the trade page. -->
       <ng-template sbSplitHeader>
         @if (drawerTrade(); as trade) { <sb-trade-drawer-header [row]="trade" /> }
@@ -501,26 +531,32 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         <sb-position-price [row]="row" />
       </ng-template>
 
+      <!-- v277 §2.4: the symbol is the first column and the row's link, the keyboard route into a row (row clicks are
+           mouse-only by design). The partial and trailing icons, the open-share hint and the leg label (v194 B3: a
+           leg row says which part it is; the hint sits outside the link, a button cannot nest in an anchor) moved
+           here from the short id, which is a picker column now. The wrapper keeps them on one line. -->
+      <ng-template #tickerCell let-row>
+        <span class="ticker-cell">
+          <sb-row-link [link]="['/trades', row.id]">
+            {{ row.ticker }}
+            @if (partialOpenTitle(row)) {
+              <sb-icon name="partial" class="leg-icon" />
+            }
+            @if (row.bar_kind === 'trailing') {
+              <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
+            }
+          </sb-row-link>
+          @if (partialOpenTitle(row); as openTitle) {
+            <sb-hint [text]="openTitle" label="About this partial position" align="left" />
+          }
+          @if (legLabel(row); as leg) {
+            <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
+          }
+        </span>
+      </ng-template>
+
       <ng-template #numCell let-row>
-        <sb-row-link [link]="['/trades', row.id]">
-          {{ shortId(row) }}
-          @if (partialOpenTitle(row)) {
-            <sb-icon name="partial" class="leg-icon" />
-          }
-          @if (row.bar_kind === 'trailing') {
-            <sb-icon name="trailing" class="leg-icon" title="Trailing stop" />
-          }
-        </sb-row-link>
-        @if (partialOpenTitle(row); as openTitle) {
-          <sb-hint [text]="openTitle" label="About this partial position" align="left" />
-        }
-        <!-- v79 split a scaled-out position into one row per leg, all
-             carrying the same id. v194 B3: every leg says which part it
-             is, and the hint (outside the link: a button cannot sit in an
-             anchor) says what a leg row's P&L and the page's N mean. -->
-        @if (legLabel(row); as leg) {
-          <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(row)" /></span>
-        }
+        <sb-row-link [link]="['/trades', row.id]">{{ shortId(row) }}</sb-row-link>
       </ng-template>
 
       <ng-template #statusCell let-row>
@@ -536,6 +572,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
              closed runner's exit on row.status -- identical in dashboard.ts. -->
         @let rc = runnerCellInputs(row);
         <sb-plan-cell
+          [moves]="false"
           [entry]="row.entry"
           [target]="row.target"
           [stop]="row.stop_loss"
@@ -639,6 +676,17 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
             <div><dt>Badge</dt><dd>{{ fmtText(row.badge) }}</dd></div>
             <div><dt>Quality</dt><dd class="num">{{ fmtNum(row.quality_score, 0) }}</dd></div>
             <div><dt>Note</dt><dd>{{ row.has_note ? 'Yes' : 'No' }}</dd></div>
+            <!-- v277 width decision: what the Plan and Status cells no longer print. -->
+            @if (rowPlanMoves(row); as moves) {
+              <div><dt>To target - stop</dt><dd class="num">{{ moves }}</dd></div>
+            }
+            @if (statusWords(row); as words) {
+              <div><dt>Position</dt><dd>{{ words }}</dd></div>
+            }
+            <!-- v277 §2.4: a phone's compact line is inert, so the ticker cell's hint cannot be tapped there. -->
+            @if (partialOpenTitle(row); as openTitle) {
+              <div class="open-share-detail"><dt>Open share</dt><dd>{{ openTitle }}</dd></div>
+            }
             @if (legLabel(row); as leg) {
               <div class="leg-detail">
                 <dt>Leg</dt>
@@ -710,7 +758,7 @@ export class Trades {
   /** Handoff 35: the count's scope is the element holding the table. */
   protected readonly tableScope = computed<Element | null>(() => this.tableBody()?.nativeElement ?? null);
   /** Handoff 16: on a first run each query's first answer is history. A component effect runs
-   *  before this view's template, so seeded rows never draw, halo or speak. */
+   *  before this view's template, so seeded rows never draw or speak. */
   private readonly seedFirstLoad = effect(() => {
     if (this.store.empty()) return;
     const rows = this.store.rows();
@@ -783,7 +831,7 @@ export class Trades {
 
   /** What "Reset to default" restores, for whichever density is showing. */
   protected readonly defaultColumns = computed(() =>
-    baselineColumns(this.density(), this.viewport.isPhone()),
+    tradesBaselineColumns(this.density(), this.viewport.isPhone()),
   );
   protected readonly rowKey = (row: TradeRow) => `${row.id}:${row.leg_index}`;
 
@@ -835,7 +883,8 @@ export class Trades {
       this.preferences.values(),
       TRADES_TABLE_ID,
       readTableDensity(this.preferences.values(), TRADES_TABLE_ID),
-      baselineColumns(readTableDensity(this.preferences.values(), TRADES_TABLE_ID), this.viewport.isPhone()),
+      tradesBaselineColumns(readTableDensity(this.preferences.values(), TRADES_TABLE_ID), this.viewport.isPhone()),
+      PICKABLE_KEYS,
     ),
   );
 
@@ -861,7 +910,7 @@ export class Trades {
       this.density.set(density);
       this.visible.set(
         readTableColumns(prefs, TRADES_TABLE_ID, density,
-                         baselineColumns(density, this.viewport.isPhone())),
+                         tradesBaselineColumns(density, this.viewport.isPhone()), PICKABLE_KEYS),
       );
     });
   });
@@ -873,7 +922,7 @@ export class Trades {
     // Load the other density's saved arrangement, not this one's.
     this.visible.set(
       readTableColumns(this.preferences.values(), TRADES_TABLE_ID, next,
-                       baselineColumns(next, this.viewport.isPhone())),
+                       tradesBaselineColumns(next, this.viewport.isPhone()), PICKABLE_KEYS),
     );
   }
 
@@ -920,6 +969,7 @@ export class Trades {
   protected readonly bulk = signal<'open' | 'history' | null>(null);
 
   private readonly numCell = viewChild.required<TemplateRef<unknown>>('numCell');
+  private readonly tickerCell = viewChild.required<TemplateRef<unknown>>('tickerCell');
   private readonly statusCell = viewChild.required<TemplateRef<unknown>>('statusCell');
   private readonly directionCell = viewChild.required<TemplateRef<unknown>>('directionCell');
   private readonly planCell = viewChild.required<TemplateRef<unknown>>('planCell');
@@ -940,6 +990,7 @@ export class Trades {
   protected readonly allColumns = computed<ColumnDef<TradeRow>[]>(() => {
     const cells: Record<string, TemplateRef<{ $implicit: TradeRow }>> = {
       num: this.numCell(),
+      ticker: this.tickerCell(),
       status: this.statusCell(),
       direction: this.directionCell(),
       plan: this.planCell(),
@@ -1109,6 +1160,8 @@ export class Trades {
   }
 
   protected readonly partialOpenTitle = partialOpenTitle;
+  protected readonly rowPlanMoves = rowPlanMoves;
+  protected readonly statusWords = statusWords;
 
   /** v194 B3: "Leg N of M[ · reason]" for a leg row, null otherwise. */
   protected readonly legLabel = legLabel;
@@ -1153,8 +1206,39 @@ export class Trades {
     TRADES_CONTROLS.map((control) => ({
       ...control,
       active: this.isFilterEngaged(control.id),
+      chip: this.filterChip(control.id),
     })),
   );
+
+  /** v277 §2.3: a hidden filter's chip, "<caption>: <value in the control's words>"; null when off. */
+  private filterChip(id: string): string | null {
+    const value = this.filterWords[id]?.() ?? null;
+    return value === null ? null : `${CHIP_NAME[id]}: ${value}`;
+  }
+
+  /** Each filter's value in its control's words, by toolbar control id.
+   *  Tier reads its value: the option label "Tier A" would say Tier twice. */
+  private readonly filterWords: Readonly<Record<string, () => string | null>> = {
+    status: () => this.laneWords(),
+    dates: () => this.dateWords(),
+    ticker: () => this.ticker() || null,
+    strategy: () => this.strategy() || null,
+    tier: () => this.tier() || null,
+    origin: () => optionWords(this.originOptions, this.origin()),
+    horizon: () => optionWords(this.horizonOptions, this.horizon()),
+    confidence: () => optionWords(this.confidenceOptions, this.confidence()),
+    badge: () => optionWords(this.badgeOptions, this.badge()),
+    note: () => optionWords(this.noteOptions, this.has_note()),
+  };
+
+  private laneWords(): string | null {
+    const lane = this.laneSelected();
+    return lane === null ? null : this.laneChips.find((c) => c.value === lane)?.label ?? lane;
+  }
+
+  private dateWords(): string | null {
+    return this.isFilterEngaged('dates') ? rangeSummary(this.opened_from() || null, this.opened_to() || null) : null;
+  }
 
   /** `columns`, `density` and `export` are not
    *  filters -- they have nothing to report here, and stay at the default
@@ -1205,6 +1289,12 @@ export class Trades {
     this.navigate({ opened_from: range.from, opened_to: range.to });
   }
 
+  /** v277 §2.3: a chip's remove resets that one filter, through the URL like every other filter. */
+  onFilterRemoved(id: string): void {
+    const reset = TRADES_FILTER_RESET[id];
+    if (reset) this.navigate({ ...reset });
+  }
+
   protected clearFilters(): void {
     this.navigate({
       status: null,
@@ -1238,7 +1328,7 @@ export class Trades {
   });
 
   /** A tablet/desktop row click opens the overview; going to the trade page
-   *  is the `#` link's job. */
+   *  is the ticker link's job. */
   protected open(row: TradeRow): void {
     this.selection.select(this.rowKey(row));
   }

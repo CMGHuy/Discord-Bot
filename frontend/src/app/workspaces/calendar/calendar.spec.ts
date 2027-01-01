@@ -28,7 +28,9 @@ import { pageMemoryInterceptor } from '../../routing/page-memory.interceptor';
 import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { ViewportService } from '../../ui/breakpoints';
 import { componentCss } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { Calendar } from './calendar';
 import { calendarRoutes } from './calendar.routes';
 import { CalendarStore } from '../../stores/calendar.store';
@@ -38,6 +40,7 @@ import { PAPER_CAPTION } from './day/day-copy';
 import { By } from '@angular/platform-browser';
 import { Async } from '../../ui/async';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
@@ -103,6 +106,8 @@ export function seed(payload: PnlCalendar = RESPONSE): ComponentFixture<Calendar
       provideHttpClientTesting(),
       { provide: LiveValuesStore, useClass: FakeLiveValues },
       CalendarStore,
+      // v277 §2.2: the month row's selects are driven as native selects.
+      { provide: ViewportService, useValue: viewportStub('md') },
     ],
   });
   const fixture = TestBed.createComponent(Calendar);
@@ -1007,7 +1012,6 @@ describe('Calendar totals: one stat tile (v179 §3.3)', () => {
     // A CSS rule starting a line; `store.metric()` in the class is not one.
     expect(SOURCE_CSS).not.toBe('');
     expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/^\s*\.metric\b/m);
-    expect(SOURCE).not.toContain('variant="segment"');
     const segmented = componentCss('app/ui/segmented.ts');
     expect(segmented).toMatch(/\.segment \{[^}]*min-width: var\(--hit-min\)/);
   });
@@ -1141,13 +1145,12 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
       .map((tile) => [tile.label(), tile] as const));
   }
 
-  it('renders the route title as the one h1, from sb-page', async () => {
+  it('heads the page with the route title, and draws no section head', async () => {
     const fixture = seed();
-    TestBed.inject(RouteTitleService).set('Calendar', 'P&L by day');
+    TestBed.inject(RouteTitleService).set('Calendar');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el(fixture).querySelectorAll('h1')).toHaveLength(1);
-    expect(el(fixture).querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Calendar');
+    expect(routeHeading()).toBe('Calendar');
     expect(el(fixture).querySelector('sb-section-head')).toBeNull();
   });
 
@@ -1224,6 +1227,15 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
     expect(rows).toHaveLength(RESPONSE.month_day_of_week.length);
     expect(rows[0].textContent).toContain('Mon');
     expect(rows[0].textContent).toContain('100%');
+  });
+
+  it('heads both weekday tables as typed, with the sample size as a capital N (v277 §1.3)', async () => {
+    const fixture = seed();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const heads = [...el(fixture).querySelectorAll('.weekday-panel thead tr')]
+      .map((row) => [...row.querySelectorAll('th')].map((th) => th.textContent!.trim()));
+    expect(heads).toEqual([['Day', 'Avg', 'Win rate', 'N'], ['Day', 'Avg', 'Win rate', 'N']]);
   });
 
   it('imports Page and no SectionHead', () => {

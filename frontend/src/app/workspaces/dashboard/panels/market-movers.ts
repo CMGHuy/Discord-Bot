@@ -4,7 +4,6 @@ import { PANEL_HELP } from './panel-help';
 import { TapeRow } from '../../../api/models';
 import { Panel, TabBar } from '../../../ui/layout';
 import { pct } from '../../../ui/format';
-import { TabSlide } from '../../../ui/motion/tab-slide';
 
 type MoverTab = 'gainers' | 'losers';
 
@@ -18,12 +17,11 @@ type MoverTab = 'gainers' | 'losers';
 @Component({
   selector: 'sb-market-movers',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, TabBar, TabSlide],
+  imports: [Panel, TabBar],
   template: `
     <sb-panel heading="Market movers" [description]="about" [divided]="true">
       <sb-tab-bar [tabs]="tabs" [active]="active()" (activeChange)="active.set($any($event))" />
-      <!-- v256 §1: the list slides from the side of travel; the strip stays put. -->
-      <div class="movers-pane" [sbTabSlide]="active()" [slideOrder]="tabOrder">
+      <div class="movers-pane">
         <ul class="movers">
           @for (row of visible(); track row.symbol) {
             <li>
@@ -51,8 +49,6 @@ export class MarketMovers {
     { id: 'gainers', label: 'Top gainers' },
     { id: 'losers', label: 'Top losers' },
   ];
-  /** The strip's keys in order, for the list's slide direction (spec v256 §1). */
-  protected readonly tabOrder = this.tabs.map((tab) => tab.id);
 
   /** Unpriced symbols are dropped, not sorted as 0: a symbol whose quote has
    *  not arrived is not a symbol that did not move.

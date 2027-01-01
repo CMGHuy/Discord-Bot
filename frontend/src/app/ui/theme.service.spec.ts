@@ -46,7 +46,7 @@ let meta: HTMLMetaElement;
 let navyStyle: HTMLStyleElement;
 
 beforeEach(() => {
-  // jsdom has no theme-color meta and resolves only the flat Graphite fixture:
+  // jsdom has no theme-color meta and resolves only the flat Trading desk fixture:
   // add the meta, and a Navy --bg the way _tokens.scss would supply it.
   meta = document.createElement('meta');
   meta.name = 'theme-color';
@@ -65,27 +65,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('readTheme (v225, v240: Navy is the default)', () => {
-  it('defaults to navy when nothing is stored', () => {
-    expect(readTheme(new MapStorage())).toBe('navy');
+describe('readTheme (v225, v277: Trading desk is the default)', () => {
+  it('defaults to desk when nothing is stored', () => {
+    expect(readTheme(new MapStorage())).toBe('desk');
   });
 
-  // Merged (v268) from "restores a stored graphite (Black) choice" and "restores a stored navy
-  // choice".
-  it.each(['graphite', 'navy'] as const)('restores a stored %s choice', (stored) => {
+  it('restores a stored navy choice', () => {
     const storage = new MapStorage();
-    storage.set(THEME_PREF_KEY, stored);
-    expect(readTheme(storage)).toBe(stored);
-  });
-
-  it.each(['GRAPHITE', 'graphite ', ' graphite', '', 'black', 'dark', '{"theme":"graphite"}'])('reads %j as navy', (value) => {
-    const storage = new MapStorage();
-    storage.set(THEME_PREF_KEY, value);
+    storage.set(THEME_PREF_KEY, 'navy');
     expect(readTheme(storage)).toBe('navy');
   });
 
-  it('falls back to navy when the storage throws', () => {
-    expect(readTheme(refusing)).toBe('navy');
+  // 'graphite' is the retired Black (v195-v276): those browsers move to Trading desk.
+  it.each(['desk', 'graphite', 'NAVY', 'navy ', ' navy', '', 'black', 'dark', '{"theme":"navy"}'])('reads %j as desk', (value) => {
+    const storage = new MapStorage();
+    storage.set(THEME_PREF_KEY, value);
+    expect(readTheme(storage)).toBe('desk');
+  });
+
+  it('falls back to desk when the storage throws', () => {
+    expect(readTheme(refusing)).toBe('desk');
   });
 
   it('stores under the per-browser key ui.theme', () => {
@@ -93,81 +92,79 @@ describe('readTheme (v225, v240: Navy is the default)', () => {
   });
 });
 
-describe('ThemeService (v225, v240)', () => {
-  it('writes data-theme="navy" at construction when nothing is stored, and paints the meta Navy', () => {
+describe('ThemeService (v225, v277)', () => {
+  it('writes data-theme="desk" at construction when nothing is stored, and paints the meta in the desk --bg', () => {
     serviceWith(new MapStorage());
-    expect(attribute()).toBe('navy');
-    expect(meta.content).toBe(resolveTokenIn('navy', '--bg'));
+    expect(attribute()).toBe('desk');
+    expect(meta.content).toBe(resolveToken('--bg'));
   });
 
-  it('restores a stored graphite choice onto <html> and the theme-color meta', () => {
+  it('restores a stored navy choice onto <html> and the theme-color meta', () => {
     const storage = new MapStorage();
-    storage.set(THEME_PREF_KEY, 'graphite');
+    storage.set(THEME_PREF_KEY, 'navy');
     const service = serviceWith(storage);
-    expect(service.theme()).toBe('graphite');
-    expect(attribute()).toBe('graphite');
-    expect(meta.content).toBe(resolveToken('--bg'));
+    expect([service.theme(), attribute()]).toEqual(['navy', 'navy']);
+    expect(meta.content).toBe(resolveTokenIn('navy', '--bg'));
   });
 
   it('set() moves the signal, the attribute, the stored key and the meta together', () => {
     const storage = new MapStorage();
     const service = serviceWith(storage);
-    service.set('graphite');
-    expect([service.theme(), attribute(), storage.map.get(THEME_PREF_KEY)]).toEqual(['graphite', 'graphite', 'graphite']);
-    expect(meta.content).toBe(resolveToken('--bg'));
     service.set('navy');
     expect([service.theme(), attribute(), storage.map.get(THEME_PREF_KEY)]).toEqual(['navy', 'navy', 'navy']);
     expect(meta.content).toBe(resolveTokenIn('navy', '--bg'));
+    service.set('desk');
+    expect([service.theme(), attribute(), storage.map.get(THEME_PREF_KEY)]).toEqual(['desk', 'desk', 'desk']);
+    expect(meta.content).toBe(resolveToken('--bg'));
   });
 
-  it('toggle() flips between the two themes, starting from Navy', () => {
+  it('toggle() flips between the two themes, starting from Trading desk', () => {
     const service = serviceWith(new MapStorage());
     service.toggle();
-    expect(service.theme()).toBe('graphite');
+    expect(service.theme()).toBe('navy');
     service.toggle();
-    expect(service.theme()).toBe('navy');
+    expect(service.theme()).toBe('desk');
   });
 
-  it('does not rewrite a junk stored value until the user chooses', () => {
+  it.each(['graphite', 'GRAPHITE'])('does not rewrite a stored %j until the user chooses', (value) => {
     const storage = new MapStorage();
-    storage.set(THEME_PREF_KEY, 'GRAPHITE');
+    storage.set(THEME_PREF_KEY, value);
     const service = serviceWith(storage);
-    expect(service.theme()).toBe('navy');
-    expect(storage.map.get(THEME_PREF_KEY)).toBe('GRAPHITE');
+    expect([service.theme(), attribute()]).toEqual(['desk', 'desk']);
+    expect(storage.map.get(THEME_PREF_KEY)).toBe(value);
   });
 
-  it('starts navy, and still switches for the page life, when storage refuses both calls', () => {
+  it('starts desk, and still switches for the page life, when storage refuses both calls', () => {
     const service = serviceWith(refusing);
-    expect(service.theme()).toBe('navy');
-    expect(() => service.set('graphite')).not.toThrow();
-    expect(service.theme()).toBe('graphite');
-    expect(attribute()).toBe('graphite');
+    expect(service.theme()).toBe('desk');
+    expect(() => service.set('navy')).not.toThrow();
+    expect([service.theme(), attribute()]).toEqual(['navy', 'navy']);
   });
 
   it('switches without a theme-color meta in the document', () => {
     meta.remove();
     const service = serviceWith(new MapStorage());
-    expect(() => service.set('graphite')).not.toThrow();
-    expect(attribute()).toBe('graphite');
+    expect(() => service.set('navy')).not.toThrow();
+    expect(attribute()).toBe('navy');
   });
 });
 
 describe('the default storage is localStorage, guarded', () => {
   it('reads and writes ui.theme through localStorage', () => {
-    localStorage.setItem(THEME_PREF_KEY, 'graphite');
+    localStorage.setItem(THEME_PREF_KEY, 'navy');
     const service = serviceWith();
-    expect(service.theme()).toBe('graphite');
-    service.set('navy');
-    expect(localStorage.getItem(THEME_PREF_KEY)).toBe('navy');
+    expect(service.theme()).toBe('navy');
+    service.set('desk');
+    expect(localStorage.getItem(THEME_PREF_KEY)).toBe('desk');
   });
 
-  it('falls back to navy and keeps working when localStorage throws', () => {
+  it('falls back to desk and keeps working when localStorage throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
     const service = serviceWith();
-    expect(service.theme()).toBe('navy');
-    service.set('graphite');
-    expect(attribute()).toBe('graphite');
+    expect(service.theme()).toBe('desk');
+    service.set('navy');
+    expect(attribute()).toBe('navy');
   });
 });
 

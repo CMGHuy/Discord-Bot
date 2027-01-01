@@ -7,6 +7,7 @@ import { LiveAwaiting, LiveEvent } from '../../api/models';
 import { LiveStore } from '../../stores/live.store';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
 import { LiveAwaitingSection, alertCue, alertedPlanIds, awaitingView, expiryDay } from './live-awaiting-section';
+import { componentCss } from '../../ui/testing/component-css';
 
 const NOW = new Date('2026-10-29T13:00:00Z');              // 14:00 Berlin
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -88,8 +89,18 @@ describe('LiveAwaitingSection', () => {
     expect(el.querySelector('.as-of')).toBeNull();
   });
 
-  it('tones a stale as-of line', () => {
-    expect(mount(awaiting({ as_of: ago(30) })).querySelector('.as-of')!.classList).toContain('warn');
+  it('v277: gives a stale list the warning glyph and words', () => {
+    const line = mount(awaiting({ as_of: ago(30) })).querySelector('.as-of')!;
+    expect(line.classList).toContain('warn');
+    expect(text(line)).toMatch(/^Stale · As of /);
+    expect(line.querySelector('sb-icon.glyph')).not.toBeNull();
+    expect(componentCss('app/shell/live/live-awaiting-section.ts')).toMatch(/\.as-of\.warn \{\s*color: var\(--warn\);/);
+  });
+
+  it('v277: leaves a fresh "As of" plain', () => {
+    const line = mount(awaiting()).querySelector('.as-of')!;
+    expect(text(line)).toMatch(/^As of /);
+    expect(line.querySelector('sb-icon')).toBeNull();
   });
 });
 
@@ -119,10 +130,10 @@ describe('LiveAwaitingSection attention (V253-15, Handoff 38)', () => {
   }
   const figure = (f: ReturnType<typeof mount>) => (f.nativeElement as HTMLElement).querySelector('.figure')!;
 
-  it('puts the NEW dot on the count while an alerted plan is unopened; opening the plan clears it', () => {
+  it('puts the New label on the count while an alerted plan is unopened; opening the plan clears it', () => {
     const f = mount([alerted('p1')]);
-    expect([...figure(f).classList]).toEqual(expect.arrayContaining(['att', 'att-new', 'att-dot']));
-    expect(figure(f).querySelector('.att-chip')!.textContent).toBe('NEW');
+    expect([...figure(f).classList]).toEqual(expect.arrayContaining(['att', 'att-new']));
+    expect(figure(f).querySelector('.att-chip')!.textContent).toBe('New');
     expect((f.nativeElement as HTMLElement).querySelector('.att-halo')).toBeNull();
     TestBed.inject(AttentionService).markSeen(alertCue('p1'));
     f.detectChanges();

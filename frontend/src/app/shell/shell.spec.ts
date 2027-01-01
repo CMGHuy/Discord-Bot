@@ -7,11 +7,12 @@ import {
   Component,
   Signal,
   WritableSignal,
+  computed,
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, Routes, provideRouter } from '@angular/router';
+import { Route, Router, Routes, TitleStrategy, provideRouter } from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Subject } from 'rxjs';
@@ -19,20 +20,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventStream } from '../api/event-stream';
 import { VoiceNotifier } from '../voice/voice-notifier';
-import { IntradayResponse, ScanEventProgress, TapeShock } from '../api/models';
+import { VoiceSpeaker, VoiceState } from '../voice/voice-speaker';
+import { ScanEventProgress, TapeShock } from '../api/models';
 import { RouteLoadingService } from '../routing/route-loading.service';
+import { HeadingTitleStrategy, RouteTitleService } from '../routing/route-title.service';
+import { routes as appRoutes } from '../app.routes';
+import { Page } from '../ui/page';
+import { viewportStub } from '../ui/testing/viewport-stub';
+import { viewportFor } from '../ui/breakpoints';
 import { PreferencesStore } from '../stores/preferences.store';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { intradayStoreStub } from '../stores/intraday-trend.fixture';
 import { IntradayTrendStore } from '../stores/intraday-trend.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
+import { ConnectionStore } from '../stores/connection.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
+import { CUE_LABEL } from '../ui/attention/attention';
 import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
 import { Viewport, ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
-import { FOLDED_LIVE_PX } from '../ui/split-host';
-import { SplitLayoutService } from '../ui/split-layout.service';
 import { DENSITY_STORAGE } from '../ui/density.service';
 import { THEME_STORAGE, ThemeStorage } from '../ui/theme.service';
 import { componentCss, ruleBody } from '../ui/testing/component-css';
@@ -42,6 +49,7 @@ import { LONG_PRESS_MS } from '../ui/long-press';
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 import { provideMotion } from '../ui/motion/motion.service';
 import { NAV_ENTRIES } from './nav';
+import { provideRouteFocus } from './route-focus';
 import { Shell } from './shell';
 import { TAB_BAR_STORAGE, TabBarStorage } from './tab-bar-prefs';
 import { AttentionToasts } from './attention-toasts';
@@ -105,6 +113,22 @@ const fakeLiveValues = () => ({ stalled: signal(false), status: signal(null) });
 @Component({ template: '' })
 class Blank {}
 
+@Component({ imports: [Page], template: '<sb-page><div page-primary>Body</div></sb-page>' })
+class PageHost {}
+
+/** v277 §3.1: every titled route of the real table, plus a calendar day and a guide
+ *  chapter (children of lazy routes), each rendering a real sb-page. */
+const SAMPLE: Readonly<Record<string, string>> = { ':id': '812', ':symbol': 'NVDA', ':date': '2026-10-01', ':slug': 'glossary' };
+const sampleUrl = (path: string): string => `/${path.split('/').map((part) => SAMPLE[part] ?? part).join('/')}`;
+const HEADED_ROUTES: Routes = [
+  ...appRoutes
+    .filter((route): route is Route & { path: string; title: string } =>
+      typeof route.path === 'string' && typeof route.title === 'string')
+    .map(({ path, title }) => ({ path, title, component: PageHost })),
+  { path: 'calendar/:date', title: 'Calendar', component: PageHost },
+  { path: 'guide/:slug', title: 'Guide', component: PageHost },
+];
+
 /** The shell as the admin sees it, unless a test already gave the session a
  *  role (v207). Called late so a test can still override providers first. */
 function createShell() {
@@ -124,7 +148,7 @@ function memoryTabBarStorage(map = new Map<string, string>()): TabBarStorage {
 }
 
 /** The providers every v195 shell describe uses: the same fakes as the
- *  `shell navigation` block, with a route table the breadcrumb can read. */
+ *  `shell navigation` block, with a route table the parent link can read. */
 function shellProviders(routes: Routes = []) {
   return [
     provideZonelessChangeDetection(),
@@ -177,18 +201,20 @@ describe('shell navigation', () => {
     });
   });
 
-  it('runs the tape as a strip under the top bar, not inside it (v195 Phase 3)', () => {
+  it('runs the tape as a strip under the top bar, not inside it (v195 Phase 3)', async () => {
+    TestBed.inject(Router).resetConfig([{ path: 'dashboard', component: Blank }]);
+    await TestBed.inject(Router).navigateByUrl('/dashboard');
     const fixture = createShell();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
 
     const main = el.querySelector('.main') as HTMLElement;
     expect(Array.from(main.children).map((c) => c.tagName.toLowerCase()))
-      .toEqual(['header', 'div', 'sb-regime-banner', 'sb-refresher-banner', 'div']);
-    // v203 Moved: the workspace now sits in .workspace-row beside the Live column.
-    expect(main.children[4].classList).toContain('workspace-row');
+      .toEqual(['header', 'sb-status-banners', 'div', 'sb-refresher-banner', 'sb-scan-progress', 'div']);
+    // v277: .workspace-row holds the workspace alone; the Live panel opens in the activity drawer.
+    expect(main.children[5].classList).toContain('workspace-row');
     expect(main.querySelector(':scope > .workspace-row > main.workspace')).not.toBeNull();
-    expect(main.children[1].classList).toContain('tape-strip');
+    expect(main.children[2].classList).toContain('tape-strip');
     expect(main.querySelector(':scope > .tape-strip > sb-tape')).not.toBeNull();
     expect(el.querySelector('header.topbar sb-tape')).toBeNull();
   });
@@ -230,9 +256,7 @@ describe('shell navigation', () => {
     expect(strip.getAttribute('role')).toBe('alert');
     expect(strip.textContent).toContain('KILLSWITCH ENGAGED');
     expect(strip.parentElement?.classList.contains('main')).toBe(true);
-    // v239: the regime banner (empty here) sits between the tape and the alarm.
-    expect(strip.previousElementSibling?.tagName.toLowerCase()).toBe('sb-regime-banner');
-    expect(strip.previousElementSibling?.previousElementSibling?.classList.contains('tape-strip')).toBe(true);
+    expect(strip.previousElementSibling?.tagName.toLowerCase()).toBe('sb-status-banners');
   });
 
   it('shows unknown shell state after a fresh failed read, with a stale observation', () => {
@@ -256,22 +280,24 @@ describe('shell navigation', () => {
     http.expectNone('/api/v1/risk/killswitch');
   });
 
-  it('hangs the scan progress from the top bar, out of the flow (v195 Phase 3)', () => {
+  it('hangs the scan progress below every banner, sticking under the bar, out of the flow (v277 r3)', () => {
     const f = createShell();
     f.detectChanges();
     const el = f.nativeElement as HTMLElement;
 
     const strip = el.querySelector('sb-scan-progress')!;
     expect(el.querySelectorAll('sb-scan-progress')).toHaveLength(1);
-    // In the sticky bar, so it shows on every route; the bar's last child,
-    // so it paints over its own siblings' edge rather than between them.
-    expect(strip.parentElement?.matches('header.topbar')).toBe(true);
-    expect(strip.nextElementSibling).toBeNull();
-    expect(el.querySelector('.workspace sb-scan-progress')).toBeNull();
-    // Absolute (its own :host), re-anchored under the bar's bottom edge: it
-    // never takes layout, so a scan every few minutes never shunts the page.
-    const css = SHELL_CSS;
-    expect(css.match(/^\.topbar > sb-scan-progress \{[^}]*\}/m)?.[0]).toContain('inset: 100% 0 auto 0;');
+    // After the last banner, so it cannot cover one; a child of .main, so it
+    // shows on every route and stays under the bar once the banners scroll off.
+    expect(strip.parentElement?.matches('.main')).toBe(true);
+    expect(strip.previousElementSibling?.tagName.toLowerCase()).toBe('sb-refresher-banner');
+    // Sticky and zero tall: it never takes layout, so a scan every few
+    // minutes never shunts the page.
+    const rule = ruleBody(SHELL_CSS, '.main > sb-scan-progress');
+    expect(rule).toContain('position: sticky;');
+    expect(rule).toContain('top: var(--topbar-h);');
+    expect(rule).toContain('height: 0;');
+    expect(rule).toContain('inset: auto;');
   });
 
   /* v195 §1.2: depth comes from surface steps and borders only. The ambient
@@ -312,7 +338,7 @@ describe('shell navigation', () => {
   });
 
   it('draws the route bar on the top bar while a route is pending, and dims the workspace (v253 §3)', () => {
-    const routeLoading = { visible: signal(false), label: signal('Loading Trades'), entering: signal(false) };
+    const routeLoading = { visible: signal(false), label: signal('Loading Trades') };
     TestBed.overrideProvider(RouteLoadingService, { useValue: routeLoading });
     const f = createShell();
     f.detectChanges();
@@ -332,33 +358,16 @@ describe('shell navigation', () => {
     expect(root.querySelector('.route-loading-overlay, .route-loading-mark')).toBeNull();
   });
 
-  it('marks the outlet host while a new route is entering, and only then (v256 §1)', () => {
-    const routeLoading = { visible: signal(false), label: signal(''), entering: signal(false) };
-    TestBed.overrideProvider(RouteLoadingService, { useValue: routeLoading });
-    const f = createShell();
-    f.detectChanges();
-    const content = () => (f.nativeElement as HTMLElement).querySelector('.workspace-content')!;
-    expect(content().hasAttribute('data-route-enter')).toBe(false);
-    routeLoading.entering.set(true);
-    f.detectChanges();
-    expect(content().getAttribute('data-route-enter')).toBe('');
-    // sb-section-tabs is chrome beside the routed page, not a stagger target.
-    expect(content().querySelector(':scope > sb-section-tabs')).not.toBeNull();
-    routeLoading.entering.set(false);
-    f.detectChanges();
-    expect(content().hasAttribute('data-route-enter')).toBe(false);
+  it('routes into the outlet host with no entrance attribute (v277 §2.6, source text)', () => {
+    expect(readFileSync(join(process.cwd(), 'src/app/shell/shell.html'), 'utf8')).not.toContain('data-route-enter');
   });
 
-  it('names the route bar for view transitions, on the edge opposite the scan strip (source text)', () => {
+  it('puts the route bar on the bottom edge and the scan strip under the bar layer, named for no transition (v277 correction 16)', () => {
     const css = componentCss('app/shell/shell.ts');
-    expect(ruleBody(css, '.topbar > .route-bar')).toMatch(/inset: 0 0 auto;[\s\S]*view-transition-name: route-bar;/);
-    expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
+    expect(ruleBody(css, '.topbar > .route-bar')).toContain('inset: auto 0 0;');
+    expect(ruleBody(css, '.main > sb-scan-progress')).toContain('z-index: 14;');
+    expect(css).not.toContain('view-transition-name');
     expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
-  });
-  it('lets the palette trigger give way before the breadcrumb: the crumb was ellipsised 10px at 1024 (v253 audit)', () => {
-    const css = componentCss('app/shell/shell.ts');
-    expect(ruleBody(css, '.palette-trigger')).toMatch(/flex: 0 20 260px/);
-    expect(ruleBody(css, '.topbar-lead')).toContain('flex: 0 1 auto');
   });
   it('tightens the top bar gaps below 1440 so the crumb and the search words are not ellipsised (v253 audit)', () => {
     const css = componentCss('app/shell/shell.ts').replace(/\s+/g, ' ');
@@ -459,14 +468,6 @@ describe('shell navigation', () => {
     expect(el.querySelector('.version-row')).toBeNull();
   });
 
-  it('drops the tape on a phone before it lets the bar overflow', () => {
-    const css = SHELL_CSS;
-    // v95 A2's declared breakpoint. The subtitle it used to drop at 1023px
-    // has left the bar (v195: the breadcrumb leads, sb-page carries the title).
-    expect(css).toMatch(/max-width:\s*639px[\s\S]*\.tape-strip[\s\S]*display:\s*none/);
-    expect(css).not.toContain('.page-subtitle');
-  });
-
   it('renders the brand as the mark alone, named for assistive tech and labelled on focus', () => {
     const f = createShell();
     f.detectChanges();
@@ -503,24 +504,6 @@ describe('shell.css breakpoints', () => {
 
     expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
-  });
-});
-
-describe('shell phone bar worst case (v210)', () => {
-  const css = SHELL_CSS;
-  const phone = css.slice(css.lastIndexOf('@media (max-width: 639px)'));
-
-  it('lets the chip cluster shrink so search and the profile avatar stay on screen', () => {
-    expect(phone).toMatch(/\.status-cluster \{[^}]*min-width: 0;/);
-  });
-
-  it('spends the wordmark on the shock pill: the diamond stays, the words go visually', () => {
-    expect(phone).toMatch(/\.topbar:has\(\.shock-pill\):has\(sb-read-only-badge\) \.brand \.word \{[^}]*clip-path: inset\(50%\);/);
-    expect(phone).not.toMatch(/\.brand \.word \{[^}]*display: none/);
-  });
-
-  it('collapses the wordmark only when the read-only badge shares the bar with the pill', () => {
-    expect(phone).not.toMatch(/\.topbar:has\(\.shock-pill\) \.brand/);
   });
 });
 
@@ -602,13 +585,6 @@ describe('live cues (v168 §3 #10)', () => {
     expect(ruleOf(css, '.shell')).not.toContain('isolation');
     expect(code).not.toMatch(/\.ambient\s*\{/);
     expect(code).not.toContain('--glow-ambient');
-  });
-
-  it('blinks a halo behind the avatar, green when the bot is live and red when offline', () => {
-    const profileCss = componentCss('app/shell/profile-menu.ts');
-    expect(profileCss).toMatch(/\.halo\.up\s*\{[^}]*var\(--pos\)[^}]*animation:\s*sb-halo-blink/s);
-    expect(profileCss).toMatch(/\.halo\.down\s*\{[^}]*var\(--neg\)[^}]*animation:\s*sb-halo-blink/s);
-    expect(profileCss).toMatch(/\.halo\.resting\s*\{\s*animation:\s*none;\s*\}/s);
   });
 
   it('sweeps the scan strip with an accent gradient, same keyframe and timing', () => {
@@ -736,8 +712,10 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     const { el } = await mount();
     const cluster = el.querySelector('.status-cluster')!;
     expect(cluster.firstElementChild!.tagName.toLowerCase()).toBe('sb-read-only-badge');
-    expect(cluster.querySelector('sb-read-only-badge')!.textContent).toContain('Read-only · viewer1');
-    expect(cluster.querySelector('sb-killswitch-chip')).not.toBeNull();
+    // jsdom is 1024px wide: words without the name; the hidden sentence names the account.
+    expect(cluster.querySelector('sb-read-only-badge [aria-hidden="true"]')!.textContent!.trim()).toBe('Read-only');
+    expect(cluster.querySelector('sb-read-only-badge .sr-only')!.textContent).toContain('signed in as viewer1');
+    expect(cluster.querySelector('sb-status-button')).not.toBeNull();
   });
 
   it('shows no badge to the admin (v207)', async () => {
@@ -979,37 +957,51 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
 
 describe('shell top bar (v195 Phase 3, correction 9)', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: shellProviders([{ path: 'trades', component: Blank }]) });
+    TestBed.configureTestingModule({
+      providers: shellProviders([{ path: 'trades', component: Blank }, { path: 'trades/:id', component: Blank }]),
+    });
   });
 
-  it('leads the bar with the wordmark, the divider and the breadcrumb, and renders no heading of its own', async () => {
+  async function barAt(url: string): Promise<HTMLElement> {
     const fixture = createShell();
     fixture.detectChanges();
-    await TestBed.inject(Router).navigateByUrl('/trades');
+    await TestBed.inject(Router).navigateByUrl(url);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('leads the bar with the parent link and the title, the link empty on a list page (v277 §3.1)', async () => {
+    const el = await barAt('/trades');
     const bar = el.querySelector('header.topbar')!;
-    // v203 Moved: the wordmark leads the bar; the breadcrumb follows the divider.
-    ['a.brand', 'span.topbar-divider', 'sb-breadcrumb.topbar-lead'].forEach((selector, index) =>
+    ['sb-parent-link', 'h1.bar-title'].forEach((selector, index) =>
       expect(bar.children[index].matches(selector), selector).toBe(true));
-    const crumbs = [...bar.querySelectorAll('nav[aria-label="Breadcrumb"] li')]
-      .map((li) => li.textContent!.replace('/', '').trim());
-    expect(crumbs).toEqual(['Trades']);
-    expect(el.querySelectorAll('h1')).toHaveLength(0);
+    expect(bar.querySelector('sb-parent-link a')).toBeNull();
+    expect(el.querySelector('sb-breadcrumb, nav[aria-label="Breadcrumb"]')).toBeNull();
     expect(el.querySelector('.page-title, .page-subtitle')).toBeNull();
+  });
+
+  it('links a detail page back to its list from the bar (v277 correction 18)', async () => {
+    const fixture = createShell();
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/trades/812');
+    TestBed.inject(RouteTitleService).setDetail('NVDA #812');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const back = (fixture.nativeElement as HTMLElement).querySelector('header.topbar sb-parent-link a.parent-link')!;
+    expect(back.textContent!.trim()).toBe('‹ Trades');
+    expect(back.getAttribute('href')).toBe('/trades');
   });
 
   it('sizes the rail and the bar from two shell tokens, with no animated width', () => {
     const css = SHELL_CSS;
     const shell = css.match(/^\.shell \{[^}]*\}/m)?.[0] ?? '';
     expect(shell).toContain('--rail-width: 64px;');
-    expect(shell).toContain('--topbar-h: 40px;');
+    expect(shell).toContain('--topbar-h: 48px;');
     expect(shell).toContain('grid-template-columns: var(--rail-width) 1fr;');
     expect(shell).not.toContain('transition');
-    // The touch rules win (spec §1.4): the bar grows to hold 44px controls.
-    expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{\s*\.shell \{\s*--topbar-h: 48px;\s*\}/);
   });
 });
 
@@ -1055,63 +1047,79 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     bot_session_active: true, bot_scan_paused: false, progress: null, ...overrides,
   });
 
-  it('keeps only the voice, alarm and killswitch chips in the cluster, hidden at no width', async () => {
+  it('keeps only the status button in the cluster while voice needs no tap, hidden at no width', async () => {
     // v203 Retired 'puts the killswitch and freshness chips in the cluster' and
     // 'ages the freshness chip …' (spec v202 D5: freshness, connection and the clock
     // live in the dock and strip; V203-4's botRows pins the freshness words).
-    // v227: the voice chip joins, before the alarm chip.
+    // v277 §3.2: the voice chip is in the bar only while voice waits for its tap;
+    // jsdom's real speaker has no voice to unlock.
     const { el } = await mount();
     const cluster = el.querySelector('header.topbar > .status-cluster')!;
     expect([...cluster.children].map((c) => c.tagName.toLowerCase()))
-      .toEqual(['sb-voice-chip', 'sb-alarm-chip', 'sb-killswitch-chip']);
+      .toEqual(['sb-status-button']);
     expect(el.querySelector('header.topbar sb-freshness-chip, header.topbar sb-connection-status')).toBeNull();
     const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(css).not.toMatch(/(sb-killswitch-chip|sb-alarm-chip|sb-voice-chip|\.status-cluster)[^{}]*\{[^}]*display:\s*none/);
+    expect(css).not.toMatch(/(sb-status-button|sb-voice-chip|\.status-cluster)[^{}]*\{[^}]*display:\s*none/);
   });
 
-  const alarmText = (el: HTMLElement) =>
-    el.querySelector('header.topbar > .status-cluster > sb-alarm-chip button.alarm-chip .text')?.textContent?.trim() ?? null;
+  const statusLabel = (el: HTMLElement) =>
+    el.querySelector('header.topbar > .status-cluster > sb-status-button .status-label')?.textContent?.trim() ?? null;
+  const bannerKinds = (el: HTMLElement) =>
+    [...el.querySelectorAll('.main > sb-status-banners .status-banner')].map((banner) => banner.getAttribute('data-kind'));
 
-  it('raises no alarm before /health answers, nor while all is well', async () => {
+  it('claims no market phase or killswitch state before the first answers, with no banner', async () => {
     const { fixture, el, backend } = await mount();
-    expect(alarmText(el)).toBeNull();                  // botAlive still null: a cold load is no alarm
+    expect(statusLabel(el)).toBe('Market unknown');            // botAlive still null: a cold load raises nothing
+    expect(fixture.componentInstance.killswitchState()).toBe('pending');
     for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scanStatus({}));
+    for (const request of backend.match((r) => r.url.endsWith('/risk/killswitch'))) request.flush({ killswitch: { on: false } });
     await settle(fixture);
-    expect(alarmText(el)).toBeNull();                  // last success 12 min ago, under the 900 s rule
+    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Market unknown', []]);
+    expect(fixture.componentInstance.killswitchState()).toBe('off');
   });
 
-  it.each([
-    ['the bot is not alive', { bot_alive: false }, 'Bot down'],
-    ['the last success is older than 900 s', { bot_last_success: '2026-10-27T11:40:00Z' }, 'Data stale 20 min'],
-    ['no tick ever succeeded', { bot_last_success: null }, 'Data stale'],
-  ])('raises the alarm chip when %s', async (_, overrides, text) => {
+  it.each<[string, Record<string, unknown>, string, string[]]>([
+    ['the bot is not alive', { bot_alive: false }, 'Bot down', ['bot-down']],
+    ['the last success is older than 900 s', { bot_last_success: '2026-10-27T11:40:00Z' }, 'Data stale', []],
+    ['no tick ever succeeded', { bot_last_success: null }, 'Data stale', []],
+  ])('reads the status when %s', async (_, overrides, label, banners) => {
     const { fixture, el, backend } = await mount();
     for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scanStatus(overrides));
     await settle(fixture);
-    expect(alarmText(el)).toBe(text);
+    expect([statusLabel(el), bannerKinds(el)]).toEqual([label, banners]);
   });
 
-  it('raises Disconnected when the event stream degrades', async () => {
+  it('reads Data stale for a degraded stream and Disconnected, with its banner, once the fallback fails too', async () => {
     class DegradedStream extends FakeEventStream {
       override state(): 'degraded' {
         return 'degraded';
       }
     }
     TestBed.overrideProvider(EventStream, { useValue: new DegradedStream() });
-    const { el } = await mount();
-    expect(alarmText(el)).toBe('Disconnected');
+    const { fixture, el } = await mount();
+    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Data stale', []]);
+    patchState(unprotected(TestBed.inject(ConnectionStore)), { unreachable: true });
+    await settle(fixture);
+    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Disconnected', ['disconnected']]);
   });
 
-  it('shows no killswitch state until the risk endpoint answers, then the answer', async () => {
+  it('raises no killswitch state until the risk endpoint answers, then Killswitch engaged and the strip', async () => {
     const { fixture, el, backend } = await mount();
-    const chip = () => el.querySelector('sb-killswitch-chip a');
-    expect(chip()).toBeNull();
+    expect(statusLabel(el)).toBe('Market unknown');
+    for (const request of backend.match((r) => r.url.endsWith('/risk/killswitch'))) request.flush({ killswitch: { on: true } });
+    await settle(fixture);
+    expect(statusLabel(el)).toBe('Killswitch engaged');
+    expect(el.querySelector('.killswitch-strip')).not.toBeNull();
+    expect(el.querySelector('sb-killswitch-chip, sb-alarm-chip')).toBeNull();
+  });
+
+  it('reads Killswitch unknown after a failed read', async () => {
+    const { fixture, el, backend } = await mount();
     for (const request of backend.match((r) => r.url.endsWith('/risk/killswitch'))) {
-      request.flush({ killswitch: { on: true } });
+      request.flush({}, { status: 503, statusText: 'unavailable' });
     }
     await settle(fixture);
-    expect(chip()!.textContent!.trim()).toBe('Halted');
-    expect(el.querySelector('.killswitch-strip')).not.toBeNull();
+    expect(statusLabel(el)).toBe('Killswitch unknown');
   });
 
   it('writes ui.density and data-density from the profile menu', async () => {
@@ -1130,63 +1138,9 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     expect(pressed.textContent!.trim()).toBe('Comfortable');
   });
 
-  const themeButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header.topbar > button.theme-toggle')!;
-
-  it('toggles Dark blue from the bar: aria-pressed, data-theme and ui.theme move together', async () => {
-    const { fixture, el } = await mount();
-    const button = themeButton(el);
-    expect(button.getAttribute('aria-label')).toBe('Dark blue theme');
-    // v240: Dark blue is the default, so the bar starts pressed.
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(html.dataset['theme']).toBe('navy');
-
-    button.click();
-    await settle(fixture);
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(html.dataset['theme']).toBe('graphite');
-    expect(stored.get('ui.theme')).toBe('graphite');
-    expect(button.getAttribute('aria-label')).toBe('Dark blue theme');
-
-    button.click();
-    await settle(fixture);
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(html.dataset['theme']).toBe('navy');
-    expect(stored.get('ui.theme')).toBe('navy');
-  });
-
-  // Merged (v268) from "starts pressed when this browser stored Dark blue" and
-  // "starts unpressed when this browser stored Black".
-  it.each([
-    { case: 'pressed when this browser stored Dark blue', theme: 'navy', pressed: 'true' },
-    { case: 'unpressed when this browser stored Black', theme: 'graphite', pressed: 'false' },
-  ])('starts $case', async ({ theme, pressed }) => {
-    stored.set('ui.theme', theme);
-    const { el } = await mount();
-    expect(themeButton(el).getAttribute('aria-pressed')).toBe(pressed);
-    expect(html.dataset['theme']).toBe(theme);
-  });
-
-  it('is a 44px-hit icon button with the theme glyph and an anchored "Dark blue theme" hint', async () => {
-    const { el } = await mount();
-    const button = themeButton(el);
-    expect(button.classList).toContain('sb-hit');
-    expect(button.classList).toContain('icon');
-    expect(button.querySelector('sb-icon')).not.toBeNull();
-    const tip = el.querySelector('header.topbar > sb-hint [role=tooltip]')!;
-    expect(tip.textContent!.trim()).toBe('Dark blue theme');
-    expect(button.getAttribute('aria-describedby')).toBe(tip.id);
-  });
-
-  it('shows the pressed state as the accent glyph on the accent tint', () => {
-    const css = SHELL_CSS;
-    const rule = css.match(/\.theme-toggle\[aria-pressed=true\][^{]*\{[^}]*\}/)?.[0] ?? '';
-    expect(rule).toContain('color: var(--accent);');
-    expect(rule).toContain('background: var(--accent-soft);');
-    expect(css).toMatch(/\.theme-toggle\[aria-pressed=true\]:not\(\[disabled\]\):hover/);
-  });
 });
 
-describe('v225: one theme across the bar button and the profile menu', () => {
+describe('the theme lives in the profile menu (v225, v277 §3.2)', () => {
   const NOW = Date.parse('2026-10-27T12:00:00Z');
   const html = document.documentElement;
   let stored: Map<string, string>;
@@ -1229,51 +1183,33 @@ describe('v225: one theme across the bar button and the profile menu', () => {
   };
   const themeSegments = (el: HTMLElement) =>
     Array.from(el.querySelectorAll<HTMLButtonElement>('sb-profile-menu .theme-control .segment'));
-  const segment = (el: HTMLElement, label: 'Black' | 'Dark blue') =>
+  const segment = (el: HTMLElement, label: 'Trading desk' | 'Dark blue') =>
     themeSegments(el).find((button) => button.textContent!.trim() === label)!;
   const pressedSegment = (el: HTMLElement) =>
     themeSegments(el).find((button) => button.getAttribute('aria-pressed') === 'true')!.textContent!.trim();
-  const barButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header.topbar button.theme-toggle');
-
-  it('writes ui.theme and data-theme from the menu row, and the bar button follows', async () => {
+  it.each<Viewport>(['xs', 'sm', 'lg'])('switches from the menu row, the only control in the frame, at %s', async (viewport) => {
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
     const { fixture, el } = await mount();
-    expect(html.dataset['theme']).toBe('navy');
+    expect(html.dataset['theme']).toBe('desk');
+    expect(el.querySelector('button.theme-toggle')).toBeNull();
     await openMenu(fixture, el);
-    segment(el, 'Black').click();
-    await settle(fixture);
-    expect(html.dataset['theme']).toBe('graphite');
-    expect(stored.get('ui.theme')).toBe('graphite');
-    expect(pressedSegment(el)).toBe('Black');
-    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('false');
-  });
-
-  it('moves the pressed segment when the bar button is clicked, and the bar when the menu is', async () => {
-    const { fixture, el } = await mount();
-    await openMenu(fixture, el);
-    expect(pressedSegment(el)).toBe('Dark blue');
-    barButton(el)!.click();
-    await settle(fixture);
-    expect(html.dataset['theme']).toBe('graphite');
-    // A click outside the menu closes it (ProfileMenu's document click); reopen to read it.
-    if (!el.querySelector('sb-profile-menu [role=menu]')) await openMenu(fixture, el);
-    expect(pressedSegment(el)).toBe('Black');
     segment(el, 'Dark blue').click();
     await settle(fixture);
-    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('true');
-    expect(stored.get('ui.theme')).toBe('navy');
+    expect([html.dataset['theme'], stored.get('ui.theme'), pressedSegment(el)]).toEqual(['navy', 'navy', 'Dark blue']);
+    segment(el, 'Trading desk').click();
+    await settle(fixture);
+    expect([html.dataset['theme'], stored.get('ui.theme')]).toEqual(['desk', 'desk']);
   });
 
-  it('keeps the Theme row on a phone, where it is the only switch', async () => {
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(true), isNarrow: signal(true), viewport: signal('xs') },
-    });
+  it.each([
+    { stored: 'navy', applied: 'navy', label: 'Dark blue' },
+    { stored: 'desk', applied: 'desk', label: 'Trading desk' },
+    { stored: 'graphite', applied: 'desk', label: 'Trading desk' },   // the retired Black, left as stored
+  ])('starts on $applied when this browser stored $stored', async (row) => {
+    stored.set('ui.theme', row.stored);
     const { fixture, el } = await mount();
-    expect(barButton(el)).toBeNull();
     await openMenu(fixture, el);
-    segment(el, 'Black').click();
-    await settle(fixture);
-    expect(html.dataset['theme']).toBe('graphite');
-    expect(stored.get('ui.theme')).toBe('graphite');
+    expect([html.dataset['theme'], pressedSegment(el), stored.get('ui.theme')]).toEqual([row.applied, row.label, row.stored]);
   });
 });
 
@@ -1314,26 +1250,6 @@ describe('shell on a phone (v195 Phase 3)', () => {
     expect(phoneBlock).toMatch(/\.rail \{\s*display: none;\s*\}/);
     expect(phoneBlock).toMatch(/\.shell \{\s*grid-template-columns: 1fr;\s*\}/);
     expect(phoneBlock).toMatch(/\.main \{\s*padding-bottom: calc\(56px \+ env\(safe-area-inset-bottom\)\);\s*\}/);
-  });
-
-  it('leads the phone bar with the diamond and the wordmark, then the cluster, the search icon and the avatar', async () => {
-    // v203 Retired 'collapses the bar to the title, the two chips, …' (spec v202 §3).
-    const { el } = await mount();
-    const bar = el.querySelector('header.topbar')!;
-    const order = ['a.brand', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu', 'sb-scan-progress'];
-    expect(bar.children).toHaveLength(order.length);
-    order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
-    const brand = bar.querySelector('a.brand')!;
-    expect(brand.firstElementChild!.matches('sb-icon')).toBe(true);
-    expect(brand.querySelectorAll('.word span')).toHaveLength(2);
-    expect(bar.querySelector('sb-breadcrumb, span.topbar-divider, button.palette-trigger')).toBeNull();
-    expect(bar.querySelector('button.theme-toggle')).toBeNull();
-    const search = bar.querySelector('button.search-trigger')!;
-    expect(search.getAttribute('aria-label')).toBe('Search or jump to a page');
-    // The magnifier: sb-icon's default label for 'search' (V195-14).
-    expect(search.querySelector('sb-icon')!.getAttribute('title')).toBe('Search');
-    expect(bar.querySelector('.status-cluster sb-killswitch-chip')).not.toBeNull();
-    expect(bar.querySelector('.status-cluster sb-alarm-chip')).not.toBeNull();
   });
 
   it('opens the More sheet from the More tab, and the tab closes it again', async () => {
@@ -1409,7 +1325,7 @@ describe('shell command palette (v195 §3.1)', () => {
     phone = signal(false);
     TestBed.configureTestingModule({ providers: shellProviders() });
     TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: phone, isNarrow: signal(false), viewport: signal('md') },
+      useValue: { isPhone: phone, isNarrow: phone, viewport: signal('md') },
     });
   });
 
@@ -1447,7 +1363,7 @@ describe('shell command palette (v195 §3.1)', () => {
     const trigger = el.querySelector<HTMLButtonElement>('header.topbar > button.palette-trigger')!;
     // v203 Moved (spec v202 §3): the Ctrl K trigger follows the cluster.
     expect(trigger.previousElementSibling!.matches('div.status-cluster')).toBe(true);
-    expect(trigger.nextElementSibling!.matches('button.theme-toggle')).toBe(true);   // v225: then the theme toggle, then the avatar
+    expect(trigger.nextElementSibling!.matches('sb-profile-menu')).toBe(true);
     expect(trigger.textContent).toContain('Search or jump…');
     expect(trigger.getAttribute('aria-keyshortcuts')).toBe('Control+K Meta+K /');
     expect(trigger.querySelector('kbd.shortcut')!.getAttribute('aria-hidden')).toBe('true');
@@ -1586,10 +1502,8 @@ describe('section tabs in the shell (v202 §1)', () => {
   });
 });
 
-describe('shell live dock (v203)', () => {
+describe('shell activity drawer (v277 §3.2, correction 9)', () => {
   const NOW = Date.parse('2026-10-29T13:00:00Z');
-  const narrow = signal(false);
-  const phone = signal(false);
   const viewport = signal<Viewport>('lg');
   const at = '2026-10-29T12:59:00Z';
   const SNAPSHOT = {
@@ -1599,19 +1513,21 @@ describe('shell live dock (v203)', () => {
     killswitch: { availability: 'ok', as_of: at, reason: null, engaged: false, since: null, detail: null },
     events: [], events_meta: { availability: 'ok', as_of: at, missing: [] },
   };
-  const scan = (botAlive: boolean) => ({
-    pending: false, triggered_at: null, paused: false, paused_at: null, running: false, bot_alive: botAlive,
-    bot_last_seen: '2026-10-29T12:58:00Z', bot_healthy: true, bot_last_success: '2026-10-29T12:58:00Z',
-    bot_consecutive_failures: 0, bot_session_active: true, bot_scan_paused: false, progress: null,
-  });
 
   beforeEach(() => {
-    narrow.set(false);
-    phone.set(false);
+    installDialogPolyfill();
     viewport.set('lg');
-    TestBed.configureTestingModule({ providers: shellProviders(['dashboard', 'trades', 'risk'].map((path) => ({ path, component: Blank }))) });
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(['dashboard', 'trades', 'risk'].map((path) => ({ path, component: Blank }))), provideMotion(false)],
+    });
     TestBed.overrideProvider(CLOCK, { useValue: signal(NOW) });
-    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: narrow, viewport } });
+    TestBed.overrideProvider(ViewportService, { useValue: {
+      viewport,
+      isPhone: computed(() => viewport() === 'xs'),
+      isNarrow: computed(() => viewport() === 'xs' || viewport() === 'sm'),
+      finePointer: signal(false),
+      listboxSelect: signal(false),
+    } });
   });
 
   async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
@@ -1628,306 +1544,135 @@ describe('shell live dock (v203)', () => {
     for (const request of backend.match((r) => r.url.endsWith('/system/preferences'))) request.flush({ preferences: {} });
     for (const request of backend.match((r) => r.url.endsWith('/live'))) request.flush(SNAPSHOT);
     await settle(fixture);
-    return { fixture, el: fixture.nativeElement as HTMLElement, backend };
+    return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('docks the open dock on Dashboard, beside the workspace', async () => {
+  /** The status menu's "Open activity": the menu closes, then the shell opens the drawer. */
+  async function openActivity(fixture: ComponentFixture<Shell>, el: HTMLElement): Promise<void> {
+    el.querySelector<HTMLButtonElement>('header.topbar button.status-trigger')!.click();
+    await settle(fixture);
+    el.querySelector<HTMLButtonElement>('sb-status-menu button.status-activity')!.click();
+    await settle(fixture);
+  }
+
+  const drawer = (el: HTMLElement) => el.querySelector<HTMLDialogElement>('sb-drawer.activity-drawer dialog')!;
+
+  it.each<Viewport>(['xs', 'sm', 'md', 'lg', 'xl'])('draws no live column, strip, edge tab, fold strip or sheet at %s', async (width) => {
+    viewport.set(width);
     const { el } = await mount('/dashboard');
+    expect(el.querySelector('aside.live-column, sb-live-strip, sb-live-edge-tab, sb-live-fold-strip, sb-live-sheet')).toBeNull();
+    expect(el.querySelector('sb-live-dock')).toBeNull();
     const row = el.querySelector('.main > .workspace-row')!;
-    expect(row.classList).toContain('dock-open');
-    expect(row.querySelector(':scope > main.workspace + aside.live-column[aria-label="Live"] > sb-live-dock')).not.toBeNull();
-    expect(row.querySelector('sb-live-edge-tab')).toBeNull();
+    expect(row.className).toBe('workspace-row');
+    expect([...row.children].map((child) => child.tagName.toLowerCase())).toEqual(['main']);
+    expect(drawer(el).open).toBe(false);
   });
 
-  it('collapses to the edge tab elsewhere, warning-toned and named', async () => {
-    const { el } = await mount('/trades');
-    expect(el.querySelector('.workspace-row')!.classList).toContain('dock-collapsed');
-    const tab = el.querySelector<HTMLButtonElement>('aside.live-column > sb-live-edge-tab button.edge-tab')!;
-    expect(tab.classList).toContain('warn');
-    expect(tab.getAttribute('aria-label')).toBe('Open the live dock. Warning: Heat near cap. Heat 2,459 € · 5.1% / 6%. 3 awaiting order');
+  it.each<Viewport>(['xs', 'sm', 'md', 'lg'])('opens Open activity as a drawer headed Activity, holding the Live panel, at %s', async (width) => {
+    viewport.set(width);
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
+    expect(fixture.componentInstance.activityOpen()).toBe(true);
+    expect(drawer(el).open).toBe(true);
+    expect(drawer(el).querySelector('header h2')!.textContent!.trim()).toBe('Activity');
+    expect([...drawer(el).querySelectorAll('sb-live-dock .dock > *')].map((node) => node.tagName.toLowerCase()))
+      .toEqual(['sb-live-bot', 'sb-live-awaiting', 'sb-live-heat', 'sb-live-activity']);
+    expect(el.querySelector('header.topbar button.status-trigger')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes from its close button, drops the panel and stores nothing', async () => {
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
+    drawer(el).querySelector<HTMLButtonElement>('header button.close')!.click();
+    await settle(fixture);
+    expect(fixture.componentInstance.activityOpen()).toBe(false);
+    expect(drawer(el).open).toBe(false);
     expect(el.querySelector('sb-live-dock')).toBeNull();
+    expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toBeUndefined();
   });
 
-  it('names a downed bot on the edge tab', async () => {
-    const { fixture, el, backend } = await mount('/trades');
-    for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
-    await settle(fixture);
-    expect(el.querySelector('button.edge-tab')!.getAttribute('aria-label')).toContain('Warning: Heat near cap, Bot down.');
-  });
-
-  it('remembers the toggle per destination, through PreferencesStore', async () => {
+  it('stays open on a query change of the same page and closes on leaving it', async () => {
     const { fixture, el } = await mount('/trades');
-    el.querySelector<HTMLButtonElement>('button.edge-tab')!.click();
+    await openActivity(fixture, el);
+    await TestBed.inject(Router).navigateByUrl('/trades?status=OPEN');
     await settle(fixture);
-    expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
-    expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toEqual({ '/trades': true });
-    el.querySelector<HTMLButtonElement>('sb-live-dock .dock-head button')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-edge-tab')).not.toBeNull();
-    expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toEqual({ '/trades': false });
-  });
-
-  it('never docks below 1024 px', async () => {
-    narrow.set(true);
-    const { el } = await mount('/dashboard');
-    expect(el.querySelector('aside.live-column')).toBeNull();
-    expect(el.querySelector('sb-live-dock')).toBeNull();
-    expect(el.querySelector('.workspace-row')!.className).not.toMatch(/dock-/);
-  });
-
-  it('sizes the column from one token: 320px open, 40px collapsed, sticky under the bar', () => {
-    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    const rule = (selector: string) => css.match(new RegExp(`^${selector.replace(/[.]/g, '\\.')} \\{[^}]*\\}`, 'm'))?.[0] ?? '';
-    expect(rule('.dock-open')).toContain('--dock-width: 320px;');
-    expect(rule('.dock-collapsed')).toContain('--dock-width: 40px;');
-    for (const declaration of ['width: var(--dock-width);', 'position: sticky;', 'top: var(--topbar-h);', 'overflow-y: auto;']) {
-      expect(rule('.live-column')).toContain(declaration);
-    }
-  });
-
-  it('shows the strip under the tape below 1024 px, and opens the dock from the right on a tablet', async () => {
-    narrow.set(true);
-    const { fixture, el } = await mount('/trades');
-    const strip = el.querySelector<HTMLButtonElement>('.main > .tape-strip + sb-regime-banner + sb-live-strip button.live-strip')!;
-    expect(strip).not.toBeNull();
-    expect(strip.classList).toContain('warn');                 // heat at 85 % of the cap
-    expect(el.querySelector('aside.live-column')).toBeNull();
-    strip.click();
-    await settle(fixture);
-    const dialog = el.querySelector('sb-live-sheet [role=dialog]')!;
-    expect(dialog.classList).toContain('right');
-    expect(dialog.querySelector('sb-live-dock')).not.toBeNull();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-  });
-
-  it('opens from the bottom on a phone, and the scrim closes it', async () => {
-    narrow.set(true);
-    phone.set(true);
-    const { fixture, el } = await mount('/trades');
-    el.querySelector<HTMLButtonElement>('button.live-strip')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')!.classList).toContain('bottom');
-    el.querySelector<HTMLElement>('sb-live-sheet .scrim')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-  });
-
-  it('closes the sheet on navigation, and when the window widens to docked', async () => {
-    narrow.set(true);
-    const { fixture, el } = await mount('/trades');
-    el.querySelector<HTMLButtonElement>('button.live-strip')!.click();
-    await settle(fixture);
+    expect(drawer(el).open).toBe(true);
     await TestBed.inject(Router).navigateByUrl('/risk');
     await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-    el.querySelector<HTMLButtonElement>('button.live-strip')!.click();
+    expect(drawer(el).open).toBe(false);
+    expect(el.querySelector('sb-live-dock')).toBeNull();
+  });
+
+  it.each([
+    ['/trades', 'sb-live-awaiting a.link', '/trades?status=PENDING'],
+    ['/system', 'sb-live-activity a.link', '/system?tab=logs'],
+  ])('closes on a link tap that stays on %s, only changing the query (%s)', async (page, link, target) => {
+    TestBed.inject(Router).resetConfig(['trades', 'system'].map((path) => ({ path, component: Blank })));
+    const { fixture, el } = await mount(page);
+    await openActivity(fixture, el);
+    drawer(el).querySelector<HTMLElement>('sb-live-bot')!.click();
     await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).not.toBeNull();
-    narrow.set(false);
+    expect(drawer(el).open).toBe(true);
+    drawer(el).querySelector<HTMLAnchorElement>(link)!.click();
     await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-    expect(el.querySelector('sb-live-strip')).toBeNull();
-    expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();   // Risk opens by default
+    expect(TestBed.inject(Router).url).toBe(target);
+    expect(drawer(el).open).toBe(false);
+    expect(el.querySelector('sb-live-dock')).toBeNull();
   });
 
-  it('shows no strip and no sheet at 1024 px and wider', async () => {
-    const { el } = await mount('/trades');
-    expect(el.querySelector('sb-live-strip')).toBeNull();
-    expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-  });
-
-  it('opens the collapsed dock from the alarm chip', async () => {
-    const { fixture, el, backend } = await mount('/trades');
-    for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
-    await settle(fixture);
-    el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
-    await settle(fixture);
-    expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
-  });
-
-  it('opens the sheet from the alarm chip below 1024 px', async () => {
-    narrow.set(true);
-    const { fixture, el, backend } = await mount('/trades');
-    for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
-    await settle(fixture);
-    el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
-    await settle(fixture);
-    expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
-  });
-
-  describe('folded while a split detail is open (spec v254 §1.2)', () => {
-    const owner = {};
-    afterEach(() => TestBed.inject(SplitLayoutService).release(owner));
-
-    async function fold(fixture: ComponentFixture<Shell>, claimed = true): Promise<void> {
-      const split = TestBed.inject(SplitLayoutService);
-      if (claimed) split.claim(owner); else split.release(owner);
-      await settle(fixture);
-    }
-
-    it('folds the column to the strip at 1440 and restores it when the detail closes', async () => {
-      const { fixture, el } = await mount('/dashboard');
-      await fold(fixture);
-      const row = el.querySelector('.workspace-row')!;
-      expect(row.classList).toContain('dock-folded');
-      expect(row.classList).not.toContain('dock-open');
-      expect(row.querySelector(':scope > main.workspace + aside.live-column.folded[aria-label="Live"] > sb-live-fold-strip button.fold-strip')).not.toBeNull();
-      expect(el.querySelector('aside.live-column sb-live-dock')).toBeNull();
-      await fold(fixture, false);
-      expect(row.classList).toContain('dock-open');
-      expect(el.querySelector('aside.live-column.folded')).toBeNull();
-      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
-      expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toBeUndefined();
-    });
-
-    it('opens the folded column as a sheet from the right; closing the detail closes it', async () => {
-      const { fixture, el } = await mount('/trades');
-      await fold(fixture);
-      el.querySelector<HTMLButtonElement>('button.fold-strip')!.click();
-      await settle(fixture);
-      const sheet = el.querySelector('sb-live-sheet [role=dialog]')!;
-      expect(sheet.classList).toContain('right');
-      expect(sheet.querySelector('sb-live-dock')).not.toBeNull();
-      await fold(fixture, false);
-      expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
-      expect(el.querySelector('aside.live-column > sb-live-edge-tab')).not.toBeNull();
-    });
-
-    it('never folds at 1920: list, detail and live column side by side', async () => {
-      viewport.set('xl');
-      const { fixture, el } = await mount('/dashboard');
-      await fold(fixture);
-      expect(el.querySelector('.workspace-row')!.classList).not.toContain('dock-folded');
-      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
-    });
-
-    it('opens the sheet from the alarm chip while folded', async () => {
-      const { fixture, el, backend } = await mount('/trades');
-      for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
-      await fold(fixture);
-      el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
-      await settle(fixture);
-      expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
-    });
-
-    it('sizes the folded column from the same token, at the split host width', () => {
-      const css = componentCss('app/shell/shell.ts');
-      expect(css).toMatch(new RegExp(`\\.dock-folded\\s*\\{[^}]*--dock-width:\\s*${FOLDED_LIVE_PX}px`));
-    });
-
-    it('clips the folded column on both axes: the 1px border leaves 55px for the 56px strip', () => {
-      const css = componentCss('app/shell/shell.ts');
-      expect(css).toMatch(/\.live-column\.folded\s*\{\s*overflow:\s*hidden;?\s*\}/);
-    });
-  });
-});
-
-describe('shell top bar (v203, spec v202 §3)', () => {
-  beforeEach(() => {
-    TestBed.configureTestingModule({ providers: shellProviders([{ path: 'trades', component: Blank }]) });
-    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: signal(false), isNarrow: signal(false), viewport: signal('lg') } });
-  });
-
-  function render(): HTMLElement {
-    const f = createShell();
-    f.detectChanges();
-    f.detectChanges();
-    return f.nativeElement as HTMLElement;
-  }
-
-  it('orders the bar: wordmark, divider, breadcrumb, cluster, search, theme, avatar', () => {
-    const bar = render().querySelector('header.topbar')!;
-    const order = ['a.brand', 'span.topbar-divider', 'sb-breadcrumb.topbar-lead', 'div.status-cluster',
-      'button.palette-trigger', 'button.theme-toggle', 'sb-hint', 'sb-profile-menu', 'sb-scan-progress'];
-    expect(bar.children).toHaveLength(order.length);
-    order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
-    expect(bar.querySelector('span.topbar-divider')!.getAttribute('aria-hidden')).toBe('true');
-  });
-
-  it('renders the two-tone wordmark as two spans with a real space between them (v247, spec v240 D8)', () => {
-    const word = render().querySelector('header.topbar > a.brand .word')!;
-    expect(word.querySelectorAll('span')).toHaveLength(2);
-    expect([...word.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['Bomeo', 'Capital']);
-    // An ordinary U+0020, not a no-break space and not nothing.
-    expect(word.textContent).toBe('Bomeo Capital');
-  });
-
-  it('draws Bomeo in the text colour at 700 and Capital in the accent at 500, in the sans face, linking to the Dashboard', () => {
-    const brand = render().querySelector('header.topbar > a.brand')!;
-    expect(brand.getAttribute('href')).toBe('/dashboard');
-    expect(brand.getAttribute('aria-label')).toBe('Bomeo Capital — go to the Dashboard');
-    expect(brand.querySelector('sb-icon')).toBeNull();          // the diamond heads the rail above phone width
-    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-    const rule = (selector: string) =>
-      css.match(new RegExp('^' + selector.replace(/[.]/g, '[.]') + ' [{][^}]*[}]', 'm'))?.[0] ?? '';
-    const word = rule('.brand .word');
-    for (const declaration of ['font-family: var(--font-sans);', 'font-size: var(--text-body);', 'font-weight: 700;',
-      'letter-spacing: -0.02em;', 'white-space: nowrap;', 'color: var(--text);']) {
-      expect(word, declaration).toContain(declaration);
-    }
-    // No figures in a wordmark: no mono face and no tabular figures (v247 Decision 10).
-    expect(word).not.toContain('--font-mono');
-    expect(word).not.toContain('tabular-nums');
-    const capital = rule('.brand .word span:last-child');
-    expect(capital).toContain('color: var(--accent);');
-    expect(capital).toContain('font-weight: 500;');
-    // Nav and brand never read the money colours (spec v240 §1).
-    expect(word + capital).not.toMatch(/--pos|--neg/);
-  });
-});
-
-describe('shell phone shock pill (v210)', () => {
-  const shockState: TapeShock = {
-    label: 'SHOCK', since: '2026-11-05T14:45:00+00:00', as_of: '2026-11-05T15:00:00+00:00',
-    breadth_pct: 42, sectors_down: 5, sectors_total: 8, spy_atr_move: -1.8, qqq_atr_move: -2.3,
-    vix_level: 21.13, vix_chg_pct: 27.2, vix_missing: false,
+  const statusTrigger = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('header.topbar button.status-trigger')!;
+  const DISMISSALS: Readonly<Record<string, (dialog: HTMLDialogElement) => void>> = {
+    button: (dialog) => dialog.querySelector<HTMLButtonElement>('header button.close')!.click(),
+    Escape: (dialog) => dialog.dispatchEvent(new Event('cancel', { cancelable: true })),
+    backdrop: (dialog) => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 })),
   };
 
-  // The real MarketIndexStore (the shell injects it) and V210-3b's sb-tape
-  // read the feed too, so the fake carries every member they touch.
-  function mount(phone: boolean, state: TapeShock | null): HTMLElement {
-    TestBed.configureTestingModule({ providers: shellProviders() });
-    TestBed.overrideProvider(TapeFeed, {
-      useValue: {
-        register: vi.fn(), refresh: vi.fn(), rows: signal({}), asOf: signal(null),
-        loading: signal(false), shock: signal(state),
-      },
+  it.each((['xs', 'sm', 'md', 'lg'] as const).flatMap((width) => Object.keys(DISMISSALS).map((how) => [width, how] as const)))(
+    'hands focus to the status button when the drawer closes (%s, by %s)', async (width, how) => {
+      viewport.set(width);
+      const { fixture, el } = await mount('/trades');
+      await openActivity(fixture, el);
+      DISMISSALS[how](drawer(el));
+      await settle(fixture);
+      expect(drawer(el).open).toBe(false);
+      expect(document.activeElement).toBe(statusTrigger(el));
     });
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(phone), isNarrow: signal(phone), viewport: signal(phone ? 'xs' : 'md') },
-    });
-    const fixture = createShell();
-    fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
-  }
 
-  it('shows SHOCK in the phone status cluster, before the alarm and killswitch chips', () => {
-    const el = mount(true, shockState);
-    const cluster = el.querySelector('header.topbar .status-cluster')!;
-    expect(cluster.querySelector('sb-shock-pill .shock-pill')!.textContent!.trim()).toBe('SHOCK');
-    const tags = [...cluster.children].map((c) => c.tagName.toLowerCase());
-    expect(tags.indexOf('sb-shock-pill')).toBeGreaterThanOrEqual(0);
-    expect(tags.indexOf('sb-shock-pill')).toBeLessThan(tags.indexOf('sb-alarm-chip'));
-    expect(tags.indexOf('sb-shock-pill')).toBeLessThan(tags.indexOf('sb-killswitch-chip'));
+  it.each<Viewport>(['sm', 'lg'])('leaves focus to the new page when the path changes (%s)', async (width) => {
+    viewport.set(width);
+    TestBed.configureTestingModule({ providers: [provideRouteFocus()] });
+    const { fixture, el } = await mount('/trades');
+    await openActivity(fixture, el);
+    await TestBed.inject(Router).navigateByUrl('/risk');
+    await settle(fixture);
+    expect(drawer(el).open).toBe(false);
+    expect(document.activeElement).toBe(el.querySelector('h1.bar-title'));
   });
 
-  it('shows RECOVERY on a phone too', () => {
-    const el = mount(true, { ...shockState, label: 'RECOVERY' });
-    expect(el.querySelector('.status-cluster .shock-pill')!.textContent!.trim()).toBe('RECOVERY');
+  it.each<Viewport>(['sm', 'md'])('closes the status menu before the palette opens over it (%s)', async (width) => {
+    viewport.set(width);
+    const { fixture, el } = await mount('/trades');
+    statusTrigger(el).click();
+    await settle(fixture);
+    el.querySelector<HTMLAnchorElement>('sb-status-menu a.status-row')!.focus();
+    // Below 1024px the menu is a native dialog, over which the shortcut is ignored.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+    await settle(fixture);
+    if (width === 'sm') {
+      expect(el.querySelector('sb-command-palette [role=dialog]')).toBeNull();
+      return;
+    }
+    expect(el.querySelector('sb-command-palette [role=dialog]')).not.toBeNull();
+    expect(statusTrigger(el).getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('sb-status-menu')).toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(fixture);
+    expect(document.activeElement).toBe(statusTrigger(el));
   });
 
-  it('shows no pill on NORMAL', () => {
-    expect(mount(true, { ...shockState, label: 'NORMAL' }).querySelector('.shock-pill')).toBeNull();
-  });
-
-  it('shows no pill without a shock object (detector off)', () => {
-    expect(mount(true, null).querySelector('.shock-pill')).toBeNull();
-  });
-
-  it('renders no pill above phone width: the tape badge covers it there', () => {
-    expect(mount(false, shockState).querySelector('sb-shock-pill')).toBeNull();
+  it('keeps the docked column out of the stylesheet', () => {
+    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/live-column|--dock-width|dock-open|dock-collapsed|dock-folded/);
   });
 });
 
@@ -1941,13 +1686,65 @@ describe('shell voice notifications (v227)', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it('mounts the chip after the viewer badge and before the alarm chip', () => {
-    const html = readSource('src/app/shell/shell.html');
-    const cluster = html.slice(html.indexOf('class="status-cluster"'));
-    const at = (tag: string) => cluster.indexOf(tag);
-    expect(at('<sb-voice-chip />')).toBeGreaterThan(at('<sb-read-only-badge'));
-    expect(at('<sb-voice-chip />')).toBeGreaterThan(at('<sb-shock-pill'));
-    expect(at('<sb-voice-chip />')).toBeLessThan(at('<sb-alarm-chip'));
+  function withVoice(state: VoiceState, viewport: Viewport = 'lg'): HTMLElement {
+    const speaker = { state: signal<VoiceState>(state), busy: signal(false), unlock: vi.fn(), mute: vi.fn(), rearm: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: VoiceNotifier, useValue: { start: vi.fn() } }, { provide: VoiceSpeaker, useValue: speaker }],
+    });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const clusterTags = (el: HTMLElement) =>
+    [...el.querySelector('header.topbar > .status-cluster')!.children].map((child) => child.tagName.toLowerCase());
+
+  it.each<VoiceState>(['locked', 'blocked'])('keeps the voice chip in the bar while it waits for a tap (%s), before the status button', (state) => {
+    expect(clusterTags(withVoice(state))).toEqual(['sb-voice-chip', 'sb-status-button']);
+  });
+
+  it.each<VoiceState>(['off', 'live', 'muted', 'unavailable'])('leaves voice to the status menu when no tap is needed (%s)', (state) => {
+    expect(clusterTags(withVoice(state))).toEqual(['sb-status-button']);
+  });
+
+  function barAt(width: number, role: 'admin' | 'viewer'): HTMLElement {
+    TestBed.resetTestingModule();
+    const speaker = { state: signal<VoiceState>('locked'), busy: signal(false), unlock: vi.fn(), mute: vi.fn(), rearm: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: VoiceNotifier, useValue: { start: vi.fn() } }, { provide: VoiceSpeaker, useValue: speaker }],
+    });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewportFor(width)) });
+    patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'someone', role });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  /* Partner decision 2026-12-31: the bar is compact below 1024px. A viewer keeps the icon-only
+   * chip up to 1919 (words from 1920), where the worded badge squeezes the title. */
+  it.each<[number, 'admin' | 'viewer', boolean]>([
+    [639, 'admin', true], [640, 'admin', true], [767, 'admin', true], [1023, 'admin', true], [1024, 'admin', false],
+    [1440, 'admin', false], [1919, 'admin', false], [1920, 'admin', false],
+    [639, 'viewer', true], [640, 'viewer', true], [767, 'viewer', true], [1023, 'viewer', true], [1024, 'viewer', true],
+    [1440, 'viewer', true], [1919, 'viewer', true], [1920, 'viewer', false],
+  ])('at %spx the %s voice chip is icon only: %s, its action named either way', (width, role, iconOnly) => {
+    const chip = barAt(width, role).querySelector('header.topbar sb-voice-chip button.voice-chip')!;
+    expect(chip.classList.contains('icon-only')).toBe(iconOnly);
+    expect(chip.getAttribute('aria-label')).toBe('Enable voice notifications');
+  });
+
+  it.each<[number, boolean]>([[639, true], [640, true], [767, true], [1023, true], [1024, false]])(
+    'at %spx a viewer reads read-only as the lock on the profile button: %s', (width, lock) => {
+      const el = barAt(width, 'viewer');
+      expect(el.querySelector('header.topbar sb-read-only-badge') === null).toBe(lock);
+      const avatar = el.querySelector('header.topbar sb-profile-menu button.avatar')!;
+      expect(avatar.querySelector('.lock') !== null).toBe(lock);
+      expect(avatar.getAttribute('aria-label')).toBe(lock ? 'Account menu, read-only' : 'Account menu');
+    });
+
+  it.each<number>([639, 1023, 1024])('gives an admin neither the badge nor the lock at %spx', (width) => {
+    const el = barAt(width, 'admin');
+    expect(el.querySelector('header.topbar sb-read-only-badge, header.topbar sb-profile-menu .lock')).toBeNull();
   });
 
   it('never lets the chip shrink on a phone', () => {
@@ -2024,64 +1821,70 @@ describe('shell tab-bar editor (v240 §6)', () => {
   });
 });
 
-describe('shell intraday pill (v259)', () => {
-  function mount(phone: boolean, res?: IntradayResponse): HTMLElement {
-    TestBed.configureTestingModule({ providers: shellProviders() });
-    TestBed.overrideProvider(IntradayTrendStore, { useValue: intradayStoreStub(res) });
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(phone), isNarrow: signal(phone), viewport: signal(phone ? 'xs' : 'md') },
-    });
-    const fixture = createShell();
-    fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
-  }
-
-  it('sits in the phone status cluster after the shock pill and before the voice chip', () => {
-    const cluster = mount(true).querySelector('header.topbar .status-cluster')!;
-    expect(cluster.querySelector('sb-intraday-pill button.intraday-pill')?.getAttribute('aria-label'))
-      .toBe('Intraday: Down since 11:15 ET');
-    const html = readSource('src/app/shell/shell.html');
-    const at = (tag: string) => html.indexOf(tag);
-    expect(at('<sb-intraday-pill')).toBeGreaterThan(at('<sb-shock-pill'));
-    expect(at('<sb-intraday-pill')).toBeLessThan(at('<sb-voice-chip />'));
-  });
-
-  it('renders no pill above phone width: the banner carries the segment there', () => {
-    expect(mount(false).querySelector('sb-intraday-pill')).toBeNull();
-  });
-
-  it('shows no button when the gate is off', () => {
-    const el = mount(true, { mode: 'off', session: null, state: null, flips: [], holds: [] });
-    expect(el.querySelector('button.intraday-pill')).toBeNull();
-  });
-});
-
 const REGIME_READING: RegimeBanner = {
-  kind: 'reading', tone: 'correction', label: 'Correction', since: 3, numbers: null,
-  words: 'Dip in an uptrend.', pullback: false, accessibleName: 'Regime Correction, 3 sessions',
+  kind: 'reading', label: 'Correction', since: 3, numbers: null,
+  words: 'Dip in an uptrend.',
 };
 
-describe('shell regime banner (v239)', () => {
-  function mount(phone: boolean): HTMLElement {
+describe('shell status from the market feeds (v277 §3.2: the trend strip, pills and tape state folded in)', () => {
+  const SHOCK: TapeShock = {
+    label: 'SHOCK', since: '2026-11-05T14:45:00+00:00', as_of: '2026-11-05T15:00:00+00:00',
+    breadth_pct: 42, sectors_down: 5, sectors_total: 8, spy_atr_move: -1.8, qqq_atr_move: -2.3,
+    vix_level: 21.13, vix_chg_pct: 27.2, vix_missing: false,
+  };
+  interface Feeds { shock?: TapeShock | null; regime?: RegimeBanner | null; intradayDown?: boolean }
+
+  // The real MarketIndexStore (the shell injects it) and sb-tape read the feed too,
+  // so the fake carries every member they touch.
+  function mount(viewport: Viewport, feeds: Feeds = {}): HTMLElement {
     TestBed.configureTestingModule({ providers: shellProviders() });
-    TestBed.overrideProvider(RegimeStore, {
-      useValue: { banner: signal(REGIME_READING), status: signal('ready'), refresh: vi.fn() },
+    TestBed.overrideProvider(TapeFeed, {
+      useValue: {
+        register: vi.fn(), refresh: vi.fn(), rows: signal({}), asOf: signal(null),
+        loading: signal(false), shock: signal(feeds.shock ?? null),
+      },
     });
-    TestBed.overrideProvider(ViewportService, {
-      useValue: { isPhone: signal(phone), isNarrow: signal(phone), viewport: signal(phone ? 'xs' : 'md') },
-    });
+    TestBed.overrideProvider(RegimeStore, { useValue: { banner: signal(feeds.regime ?? null), status: signal('ready'), refresh: vi.fn() } });
+    TestBed.overrideProvider(IntradayTrendStore, { useValue: intradayStoreStub(feeds.intradayDown ? undefined : null) });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
     const fixture = createShell();
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+  const label = (el: HTMLElement) => el.querySelector('sb-status-button .status-label')!.textContent!.trim();
+  const more = (el: HTMLElement) => el.querySelector('sb-status-button .status-more')?.textContent?.trim() ?? null;
+  const banners = (el: HTMLElement) =>
+    [...el.querySelectorAll('sb-status-banners .status-banner')].map((banner) => banner.getAttribute('data-kind'));
+  const OLD_SURFACES = 'sb-shock-pill, sb-intraday-pill, sb-regime-banner, .regime-strip, .intraday-seg, .shock-badge';
 
-  it.each([true, false])('sits directly after the tape strip, outside the top bar (phone=%s)', (phone) => {
-    const main = mount(phone).querySelector('.main')!;
-    const tags = [...main.children].map((c) => c.tagName.toLowerCase());
-    expect(tags.indexOf('sb-regime-banner')).toBe(tags.indexOf('header') + 2);
-    expect(main.children[1].classList).toContain('tape-strip');
-    expect(main.querySelector('header.topbar sb-regime-banner')).toBeNull();
-    expect(main.querySelector('sb-regime-banner .lead')?.textContent?.trim()).toBe('Trend: Correction');
+  it.each<[Viewport, string]>([['xs', 'Shock'], ['sm', 'Shock'], ['md', 'Market shock'], ['lg', 'Market shock']])(
+    'reads a market shock in the label and raises its banner (%s)', (viewport, words) => {
+      const el = mount(viewport, { shock: SHOCK });
+      expect([label(el), banners(el)]).toEqual([words, ['shock']]);
+      expect(el.querySelector(OLD_SURFACES)).toBeNull();
+    });
+
+  it('reads RECOVERY as no state: the phase, no banner', () => {
+    const el = mount('lg', { shock: { ...SHOCK, label: 'RECOVERY' } });
+    expect([label(el), banners(el)]).toEqual(['Market unknown', []]);
+  });
+
+  it.each<Viewport>(['xs', 'lg'])('reads the regime word in the label, with no trend strip (%s)', (viewport) => {
+    const el = mount(viewport, { regime: REGIME_READING });
+    expect(label(el)).toBe('Correction');
+    expect(el.querySelector(OLD_SURFACES)).toBeNull();
+  });
+
+  it.each<[Viewport, string]>([['xs', 'Down'], ['lg', 'Intraday down']])(
+    'reads an intraday Down during the session, with no pill (%s)', (viewport, words) => {
+      const el = mount(viewport, { intradayDown: true });
+      expect(label(el)).toBe(words);
+      expect(el.querySelector(OLD_SURFACES)).toBeNull();
+    });
+
+  it('keeps the worst state first and counts the others', () => {
+    const el = mount('lg', { shock: SHOCK, regime: REGIME_READING, intradayDown: true });
+    expect([label(el), more(el)]).toEqual(['Market shock', '+2']);
   });
 });
 
@@ -2095,12 +1898,26 @@ describe('shell attention live regions (v253 §2.2)', () => {
     const region = (mode: string) => el.querySelectorAll(`.att-live[aria-live="${mode}"]`);
     expect([region('polite').length, region('assertive').length]).toEqual([1, 1]);
     const attention = TestBed.inject(AttentionService);
-    attention.announce({ kind: 'stop', id: 'p1', chip: 'STOP', announce: 'NVDA stop hit, −1.0R', assertive: true });
-    attention.announce({ kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false });
+    attention.announce({ kind: 'stop', id: 'p1', chip: CUE_LABEL.stop, announce: 'NVDA stop hit, −1.0R', assertive: true });
+    attention.announce({ kind: 'filled', id: 'p2', chip: CUE_LABEL.filled, announce: 'AAPL entry filled', assertive: false });
     fixture.detectChanges();
     expect(region('assertive')[0].textContent!.trim()).toBe('NVDA stop hit, −1.0R');
     expect(region('polite')[0].textContent!.trim()).toBe('AAPL entry filled');
     expect(region('polite')[0].getAttribute('aria-atomic')).toBe('true');
+  });
+
+  it('keeps a trade cue out of the status label: a stop reaches the announcer, the label keeps its ranked state (motion removed)', () => {
+    TestBed.configureTestingModule({ providers: [provideMotion(false)] });
+    const fixture = createShell();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const label = () => el.querySelector('sb-status-button .status-label')!.textContent!.trim();
+    expect(label()).toBe('Market unknown');
+    TestBed.inject(AttentionService).announce({ kind: 'stop', id: 'p1', chip: CUE_LABEL.stop, announce: 'NVDA stop hit, −1.0R', assertive: true });
+    fixture.detectChanges();
+    expect(el.querySelector('.att-live[aria-live="assertive"]')!.textContent!.trim()).toBe('NVDA stop hit, −1.0R');
+    expect(label()).toBe('Market unknown');
+    expect(el.querySelector('sb-status-button .status-polite')!.textContent!.trim()).toBe('');
   });
 });
 
@@ -2121,7 +1938,7 @@ describe('shell attention toasts (v254 §4)', () => {
     const fixture = createShell();
     fixture.detectChanges();
     TestBed.inject(AttentionService).announce({
-      kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false,
+      kind: 'filled', id: 'p2', chip: CUE_LABEL.filled, announce: 'AAPL entry filled', assertive: false,
     });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -2134,5 +1951,171 @@ describe('shell attention toasts (v254 §4)', () => {
     expect(el.querySelector('.att-live[aria-live="polite"]')!.textContent!.trim()).toBe('AAPL entry filled');
     const service = TestBed.inject(ToastService);
     service.toasts().forEach((t) => service.dismiss(t.id));
+  });
+});
+
+describe("the one h1 is the bar's (v277 §3.1, correction 1)", () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(HEADED_ROUTES), { provide: TitleStrategy, useClass: HeadingTitleStrategy }],
+    });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub('lg') });
+  });
+
+  async function at(url: string) {
+    const fixture = createShell();
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl(url);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it.each(HEADED_ROUTES.map((route) => [sampleUrl(route.path!), route.title as string]))(
+    "draws exactly one h1 on %s, the bar's, reading %s",
+    async (url, title) => {
+      const { el } = await at(url);
+      const headings = el.querySelectorAll('h1');
+      expect(headings).toHaveLength(1);
+      expect(headings[0].matches('header.topbar > h1.bar-title')).toBe(true);
+      expect(headings[0].textContent!.trim()).toBe(title);
+      expect(headings[0].getAttribute('title')).toBe(title);
+      expect(el.querySelector('main.workspace sb-page header.bar .heading > sb-as-of-mark')).not.toBeNull();
+    },
+  );
+
+  it('names the record a detail page sets, in its words and its hint, and the route again on leaving', async () => {
+    const { fixture, el } = await at('/trades/812');
+    TestBed.inject(RouteTitleService).setDetail('NVDA #812');
+    fixture.detectChanges();
+    const h1 = el.querySelector('header.topbar h1.bar-title')!;
+    expect(h1.textContent!.trim()).toBe('NVDA #812');
+    expect(h1.getAttribute('title')).toBe('NVDA #812');
+    expect(h1.previousElementSibling!.matches('sb-parent-link')).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/trades');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(h1.textContent!.trim()).toBe('Trades');
+  });
+
+  it('ellipsises the title, the one bar item that shrinks (v277 §3.1)', () => {
+    const body = ruleBody(SHELL_CSS, '.bar-title');
+    for (const declaration of ['flex: 1 1 auto;', 'min-width: 0;', 'margin: 0;', 'overflow: hidden;',
+      'text-overflow: ellipsis;', 'white-space: nowrap;', 'font-weight: 600;', 'letter-spacing: -0.02em;']) {
+      expect(body).toContain(declaration);
+    }
+  });
+});
+
+describe('the bar frame (v277 §3.1)', () => {
+  const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+
+  function render(viewport: Viewport): HTMLElement {
+    TestBed.configureTestingModule({ providers: shellProviders() });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const FIELD = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.palette-trigger', 'sb-profile-menu'];
+  const ICON = ['sb-parent-link', 'h1.bar-title', 'sb-bar-indices', 'div.status-cluster', 'button.search-trigger', 'sb-profile-menu'];
+  it.each<[Viewport, string[]]>([['xs', ICON.filter((selector) => !['sb-parent-link', 'sb-bar-indices'].includes(selector))], ['sm', ICON], ['md', FIELD], ['lg', FIELD], ['xl', FIELD]])(
+    'orders the bar at %s', (viewport, order) => {
+      const bar = render(viewport).querySelector('header.topbar')!;
+      expect(bar.children).toHaveLength(order.length);
+      order.forEach((selector, index) => expect(bar.children[index].matches(selector), selector).toBe(true));
+    });
+
+  it.each<Viewport>(['xs', 'sm', 'lg'])('holds no wordmark, divider or theme button at %s', (viewport) => {
+    const el = render(viewport);
+    expect(el.querySelector('header.topbar')!.querySelector('a.brand, .word, .topbar-divider, button.theme-toggle')).toBeNull();
+    expect(el.querySelector('nav.rail > a.rail-brand')).not.toBeNull();   // CSS hides the rail on a phone
+  });
+
+  it('names the icon that replaces the search field below 1024', () => {
+    const search = render('sm').querySelector('button.search-trigger')!;
+    expect(search.getAttribute('aria-label')).toBe('Search or jump to a page');
+    expect(search.querySelector('sb-icon')!.getAttribute('title')).toBe('Search');
+  });
+
+  it('is 48px from 1024px and 56px below, whatever the pointer', () => {
+    expect(ruleBody(SHELL_CSS, '.shell')).toContain('--topbar-h: 48px;');
+    expect(css).toMatch(/@media \(max-width: 1023px\) \{ \.shell \{ --topbar-h: 56px; \} \}/);
+    expect(css.match(/--topbar-h:/g)).toHaveLength(2);
+  });
+
+  it('shrinks the title and nothing else', () => {
+    expect(ruleBody(SHELL_CSS, '.topbar > :not(.bar-title)')).toBe('flex: none;');
+    expect(ruleBody(SHELL_CSS, '.palette-trigger')).not.toMatch(/(?:^| )flex:/);
+    expect(ruleBody(SHELL_CSS, '.status-cluster')).not.toMatch(/min-width|margin-left/);
+  });
+
+  it('shortens the search field to its icon and one word below 1440', () => {
+    expect(ruleBody(SHELL_CSS, '.palette-trigger')).toContain('width: 260px;');
+    expect(css).toMatch(/@media \(max-width: 1439px\) \{[^@]*\.palette-trigger \{ width: auto; \}/);
+    expect(css).toMatch(/@media \(max-width: 1439px\) \{[^@]*\.palette-trigger \.trigger-more, \.palette-trigger \.shortcut \{ display: none; \}/);
+  });
+});
+
+describe("the tape is the Dashboard's alone (v277 §3.1)", () => {
+  async function mount(viewport: Viewport, url: string) {
+    TestBed.configureTestingModule({ providers: shellProviders(['dashboard', 'trades', 'trades/:id'].map((path) => ({ path, component: Blank }))) });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    await TestBed.inject(Router).navigateByUrl(url);
+    const fixture = createShell();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it.each<[Viewport, string, boolean]>([
+    ['sm', '/dashboard', true], ['md', '/dashboard', true], ['lg', '/dashboard?range=1M', true],
+    ['xs', '/dashboard', false], ['sm', '/trades', false], ['lg', '/trades/812', false],
+  ])('at %s on %s: tape %s', async (viewport, url, shown) => {
+    const { fixture, el } = await mount(viewport, url);
+    expect(el.querySelector('.tape-strip') !== null).toBe(shown);
+    expect(el.querySelectorAll('sb-tape')).toHaveLength(shown ? 1 : 0);
+    expect(fixture.componentInstance.onDashboard()).toBe(url.startsWith('/dashboard'));
+  });
+
+  it('takes the tape away on leaving the Dashboard and brings it back', async () => {
+    const { fixture, el } = await mount('lg', '/dashboard');
+    for (const [url, count] of [['/trades', 0], ['/dashboard', 1]] as const) {
+      await TestBed.inject(Router).navigateByUrl(url);
+      fixture.detectChanges();
+      expect(el.querySelectorAll('.main > .tape-strip > sb-tape')).toHaveLength(count);
+    }
+  });
+});
+
+describe('the viewer in the bar (v277 §3.1)', () => {
+  function render(viewport: Viewport, role: 'admin' | 'viewer') {
+    TestBed.configureTestingModule({ providers: shellProviders() });
+    TestBed.overrideProvider(ViewportService, { useValue: viewportStub(viewport) });
+    patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'viewer1', role });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector('header.topbar')!;
+  }
+  const words = (bar: Element) => bar.querySelector('sb-read-only-badge [aria-hidden="true"]')?.textContent!.trim() ?? null;
+  const lock = (bar: Element) => bar.querySelector('sb-profile-menu .avatar .lock');
+
+  it.each<[Viewport, string]>([['md', 'Read-only'], ['lg', 'Read-only'], ['xl', 'Read-only · viewer1']])(
+    'reads the badge in words at %s, with no lock', (viewport, text) => {
+      const bar = render(viewport, 'viewer');
+      expect([words(bar), lock(bar)]).toEqual([text, null]);
+    });
+
+  it.each<Viewport>(['xs', 'sm'])('swaps the badge for the lock below 1024px (%s)', (viewport) => {
+    const bar = render(viewport, 'viewer');
+    expect(bar.querySelector('sb-read-only-badge')).toBeNull();
+    expect(lock(bar)!.getAttribute('title')).toBe('Read-only');
+  });
+
+  it.each<Viewport>(['xs', 'sm', 'xl'])('shows the admin neither at %s', (viewport) => {
+    const bar = render(viewport, 'admin');
+    expect([words(bar), lock(bar)]).toEqual([null, null]);
   });
 });

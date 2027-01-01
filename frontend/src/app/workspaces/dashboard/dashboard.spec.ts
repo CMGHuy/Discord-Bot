@@ -31,6 +31,7 @@ import { confirmTwoStep } from '../../ui/testing/confirm';
 import { componentCss } from '../../ui/testing/component-css';
 import { Dashboard, DASHBOARD_COLUMNS, DASHBOARD_PANEL_ORDER } from './dashboard';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { MetricCard } from '../../ui/metric-card';
 import { StatTile } from '../../ui/stat-tile';
 import { LEG_HINT_TEXT } from '../trades/leg-label';
@@ -241,13 +242,11 @@ describe('Dashboard states', () => {
     expect(el.querySelector('sb-market-movers')).not.toBeNull();
   });
 
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, through RouteTitleService', () => {
     const { fixture } = seed();
-    TestBed.inject(RouteTitleService).set('Dashboard', "What's happening right now");
+    TestBed.inject(RouteTitleService).set('Dashboard');
     fixture.detectChanges();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Dashboard');
+    expect(routeHeading()).toBe('Dashboard');
   });
 });
 
@@ -478,7 +477,7 @@ describe('Dashboard Plan cell for runners (v177)', () => {
   it('reads a PARTIAL trailing runner on two lines', async () => {
     const [cell] = (await loadedWithRows([runner])).querySelectorAll('sb-plan-cell');
     expect(cell.querySelector('.l1')!.textContent!.replace(/\s+/g, ' ').trim())
-      .toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%)');
+      .toBe('60.67 → 58.33 / 61.85');
     expect(cell.querySelector('.l2')!.textContent!.replace(/\s+/g, ' ').trim())
       .toBe('Trail 49.94 → 52.44 (+17.7% / +13.6%)');
   });
@@ -490,7 +489,7 @@ describe('Dashboard Plan cell for runners (v177)', () => {
 
   it('keeps a closed runner leg\'s own target and shows where it closed', async () => {
     const [cell] = (await loadedWithRows([closedRunner])).querySelectorAll('sb-plan-cell');
-    expect(cell.textContent!.replace(/\s+/g, ' ').trim()).toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%) · 52.44');
+    expect(cell.textContent!.replace(/\s+/g, ' ').trim()).toBe('60.67 → 58.33 / 61.85 · 52.44');
     expect(cell.querySelector('.closed-icon')).not.toBeNull();
     expect(cell.querySelector('[title]')!.getAttribute('title')).toContain('Target 58.33');
   });
@@ -1255,7 +1254,34 @@ describe('Dashboard — leg rows and missing FX rates (v194 B3, B7)', () => {
   });
 });
 
+describe('Dashboard — the # column and the compact line (v277 §2.4)', () => {
+  it('keeps # from a saved arrangement', () => {
+    preferencesStub.values.set({ 'tables.dashboard.compact.columns': ['num', 'ticker'] });
+    try {
+      const { fixture } = seed();
+      fixture.detectChanges();
+      const shown = (fixture.componentInstance as unknown as { visible: () => string[] }).visible();
+      expect(shown.slice(0, 2)).toEqual(['num', 'ticker']);
+    } finally {
+      preferencesStub.values.set({});
+    }
+  });
+});
+
 describe('Dashboard — explanations are hints, not titles (v194 A3)', () => {
+  it('carries the row link, the partial icon and the hint in the ticker cell, the first column (v277 §2.4)', async () => {
+    const row = tradeRow({ id: 'p9', status: 'PARTIAL', status_label: 'PARTIAL', banked_fraction: 0.5 });
+    const el = await loadedWithRows([row]);
+    const pin = el.querySelector('sb-positions-table tbody tr.row td.pin')!;
+    expect(pin.querySelector('sb-row-link a')!.getAttribute('href')).toBe('/trades/p9');
+    expect(pin.querySelector('sb-row-link')!.textContent).toContain('AAPL');
+    expect(pin.querySelector('sb-row-link .leg-icon')).not.toBeNull();
+    expect(pin.querySelector('.ticker-cell > sb-hint')).not.toBeNull();
+    expect(componentCss('app/workspaces/dashboard/dashboard.ts')).toMatch(/\.ticker-cell \{[^}]*display:\s*inline-flex/);
+    // Beside the ticker the label's 44px touch box centres its text; its default is the bottom edge (v253).
+    expect(componentCss('app/workspaces/dashboard/dashboard.ts')).toMatch(/\.ticker-cell \{[^}]*--leg-name-align:\s*center/);
+  });
+
   it('explains a partly closed position in a hint outside the row link', async () => {
     const row = tradeRow({ id: 'p9', status: 'PARTIAL', status_label: 'PARTIAL', banked_fraction: 0.5 });
     const el = await loadedWithRows([row]);
@@ -1317,7 +1343,8 @@ describe('Dashboard on sb-page (v195 Phase 4)', () => {
     fixture.detectChanges();
     expect(el.querySelectorAll('sb-page header.bar .actions [role="menuitem"]')).toHaveLength(3);
 
-    el.querySelector<HTMLElement>('sb-page h1.title')!.click();
+    // An outside click: the heading block stays in sb-page when the h1 moves to the bar (V277-58).
+    el.querySelector<HTMLElement>('sb-page header.bar .heading')!.click();
     fixture.detectChanges();
     expect(el.querySelectorAll('[role="menuitem"]')).toHaveLength(0);
   });
@@ -1570,6 +1597,14 @@ describe('Dashboard - shared position cells (v248)', () => {
     expect(pnl.parentElement!.classList).toContain('pos');
   });
 
+  it.each([['live', {}], ['projected', { status: 'PENDING', pnl_pct: null, r_multiple: null, price_kind: undefined }]] as const)(
+    'a %s P&L cell marks a price the server calls stale as old, even when it is seconds old', async (_name, o) => {
+      const el = await withActive([wc('stale_live', { ...o, price_as_of: new Date(Date.now() - 5_000).toISOString(),
+        price_age_s: 5, price_error: null, price_error_at: null })]);
+      const cell = el.querySelector('sb-positions-table tbody sb-position-figure')!.closest('sb-market-value')!;
+      expect(cell.querySelector('.mv-age.price-old')?.textContent).toContain('Old price');
+    });
+
   it('an error older than the price is not shown', async () => {
     const asOf = new Date(Date.now() - 30_000).toISOString();
     const el = await withActive([wc('stale_live', { price_as_of: asOf, price_age_s: 30, current_price_stale: false,
@@ -1594,7 +1629,7 @@ describe('Dashboard - shared position cells (v248)', () => {
 });
 
 describe('Dashboard attention header chips (V253-14, Handoff 35)', () => {
-  it('puts MARKET CLOSED and the off-screen count in the positions panel header', async () => {
+  it('puts Market closed and the off-screen count in the positions panel header', async () => {
     const fixture = await loaded();
     const el = fixture.nativeElement as HTMLElement;
     const actions = () => el.querySelector('sb-panel.positions-panel header .actions')!;
@@ -1603,7 +1638,7 @@ describe('Dashboard attention header chips (V253-14, Handoff 35)', () => {
       stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as never);
     TestBed.inject(AttentionService).setOffscreen('stop:x', el.querySelector('sb-panel.positions-panel sb-positions-table')!);
     fixture.detectChanges();
-    expect(actions().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
+    expect(actions().querySelector('sb-market-chip')!.textContent!.trim()).toBe('Market closed');
     expect(actions().querySelector('.att-count')!.textContent).toContain('1 new');
   });
 });

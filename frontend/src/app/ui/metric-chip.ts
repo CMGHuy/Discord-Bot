@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import { fixed } from './format';
+import { Flash } from './flash';
+import { ABSENT, fixed } from './format';
+import { Icon } from './icon';
 import { MetricTone } from './metric-card';
-import { CountUp } from './motion/count-up';
 
 /**
  * Deprecated (v80 D4): use `sb-figure` inside an `sb-figure-strip`.
@@ -17,12 +18,11 @@ import { CountUp } from './motion/count-up';
 @Component({
   selector: 'sb-metric-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CountUp],
+  imports: [Flash, Icon],
   template: `
     <div class="chip">
-      <span class="label">{{ label() }}</span>
-      <span class="value num" [class]="valueClass()" [sbCountUp]="value()"
-            [countFormat]="format()" [countKey]="'chip:' + label()"></span>
+      <span class="label">@if (cautioned()) {<sb-icon class="glyph" name="risk" title="" />}{{ label() }}</span>
+      <span class="value num" [class]="valueClass()" [sbFlash]="value()">{{ shown() }}</span>
     </div>
   `,
   styleUrl: './metric-chip.component.scss',
@@ -34,12 +34,10 @@ export class MetricChip {
   readonly unit = input('');
   readonly decimals = input(2);
 
-  /** The value's text for any number; `null` is CountUp's em dash, matching
-   *  `MetricCard`: a metric with no value yet is not a metric that is zero. */
-  protected readonly format = computed(() => {
-    const decimals = this.decimals();
-    const unit = this.unit();
-    return (value: number) => `${fixed(value, decimals)}${unit}`;
+  /** v277 §2.6: the value as printed; `null` is the em dash, matching `MetricCard`. */
+  protected readonly shown = computed(() => {
+    const value = this.value();
+    return value === null ? ABSENT : `${fixed(value, this.decimals())}${this.unit()}`;
   });
 
   protected readonly valueClass = computed(() => {
@@ -52,4 +50,7 @@ export class MetricChip {
     if (value < 0) return 'neg';
     return '';
   });
+
+  /** v277 §1.2: a caution figure names itself with the warning glyph, never colour alone. */
+  protected readonly cautioned = computed(() => this.valueClass().split(' ').includes('warn'));
 }

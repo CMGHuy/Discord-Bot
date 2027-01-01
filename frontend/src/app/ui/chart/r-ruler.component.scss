@@ -27,7 +27,7 @@
   background: var(--accent);
   transform: translate(-50%, -50%);
 
-  &.overflow { background: var(--warn); }
+  &.overflow { background: var(--text-muted); }
 
   /* A dot on an end sits inside the track, so it never pokes past the host. */
   &.at-start { transform: translate(0, -50%); }

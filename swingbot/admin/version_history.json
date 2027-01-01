@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-21 14:42:28 UTC",
+  "generated_at": "2027-01-01 09:51:52 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.63.0",
-    "bot": "2.26.0"
+    "ui": "1.66.1",
+    "bot": "2.26.4"
   },
   "releases": [
     {
@@ -3463,6 +3463,98 @@
       },
       "changed": [
         "bot"
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "last_seen": "2026-12-22",
+      "commit": "5f2c966c",
+      "subject": "release(bot): 2.26.1 -- the daily-bar guard no longer freezes correct bars; holed histories are skipped",
+      "versions": {
+        "ui": "1.63.0",
+        "bot": "2.26.1"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "last_seen": "2026-12-23",
+      "commit": "fe89990f",
+      "subject": "release(ui,bot): 1.64.0 / 2.26.2 -- Trading desk release 1: new colour, type and shape for the admin UI; chart PNGs match",
+      "versions": {
+        "ui": "1.64.0",
+        "bot": "2.26.2"
+      },
+      "changed": [
+        "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-31",
+      "last_seen": "2026-12-31",
+      "commit": "2e1e360b",
+      "subject": "release(bot): 2.26.3 -- early alerts stored before the full-alert reads, per-stage timing line (v273)",
+      "versions": {
+        "ui": "1.64.0",
+        "bot": "2.26.3"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "last_seen": "2027-01-01",
+      "commit": "3b95c4f2",
+      "subject": "release(bot): 2.26.4 -- the scan and the monitor read only the plan and trade rows they need (v281, release 1)",
+      "versions": {
+        "ui": "1.64.0",
+        "bot": "2.26.4"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "last_seen": "2027-01-01",
+      "commit": "c27aaac9",
+      "subject": "release(ui): 1.65.0 -- desk controls, date range, price ladder and table rows (v277 release 2)",
+      "versions": {
+        "ui": "1.65.0",
+        "bot": "2.26.4"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "last_seen": "2027-01-01",
+      "commit": "db669892",
+      "subject": "release(ui): 1.66.0 -- one top bar, the status button and chart axes (v277 release 3)",
+      "versions": {
+        "ui": "1.66.0",
+        "bot": "2.26.4"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "last_seen": "2027-01-01",
+      "commit": "55d78256",
+      "subject": "release(ui): 1.66.1 -- layout faults and review points after the redesign",
+      "versions": {
+        "ui": "1.66.1",
+        "bot": "2.26.4"
+      },
+      "changed": [
+        "ui"
       ]
     }
   ]

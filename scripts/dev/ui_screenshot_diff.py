@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 SHOTS = ROOT / "logs" / "v252-shots"
 PLAN = Path(__file__).with_name("ui_screenshot_plan.json")
 SHOT_WIDTHS = (390, 820, 1023, 1024, 1440)
-THEMES = ("graphite", "navy")
+THEMES = ("desk", "navy")   # v277 §1.1: Trading desk (the default) and Dark blue, as ui.theme stores them
 VARIANTS = ("base", "coarse", "comfortable")
 LIMIT, HEIGHT, SETTLE_MS = 0.001, 900, 600
 MATCH_TRIES = 50

@@ -710,7 +710,7 @@ async def handle_summary(reply) -> None:
     today = datetime.now(_BERLIN_TZ).date()
     all_trades = trade_log.get_trades(status="all", limit=None, ledger="main")
     acct = account_module.get_daily_summary()
-    open_count = trade_log.get_stats()["open"]
+    open_count = trade_log.open_count()
     await reply.send(embed=_summary_embed(today, all_trades, open_count, acct))
 
 

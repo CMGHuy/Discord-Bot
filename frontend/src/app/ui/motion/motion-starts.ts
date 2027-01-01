@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-export type MotionStartKind = 'entrance' | 'count-first' | 'count-change' | 'draw-in' | 'flash';
+export type MotionStartKind = 'draw-in' | 'flash';
 
 export interface MotionStart {
   kind: MotionStartKind;
@@ -11,7 +11,7 @@ export interface MotionStart {
 const CAP = 200;
 
 /**
- * Every animation START, recorded by the route host, count-up, draw-in and
+ * Every animation START, recorded by draw-in and
  * flash (spec v168 §4). The no-replay gate reads it, because jsdom has no
  * getAnimations() and never fires animationstart. In the browser it is a
  * small ring of the latest starts and nothing reads it.

@@ -66,6 +66,8 @@ export const ICON_NAMES = [
   'minus',
   // v274 A1: the Guide's own rail entry, appended so every existing name keeps its place.
   'guide',
+  // v277 correction 11: the phone viewer's badge, appended so every existing name keeps its place.
+  'lock',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -140,7 +142,7 @@ const PATHS: Record<IconName, string> = {
   // A magnifying glass: the command palette's trigger and the phone bar's
   // search icon (v195 correction 1).
   search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5 20 20',
-  // A crescent moon: the theme toggle (both themes are dark).
+  // A crescent moon: the theme (both themes are dark).
   theme: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
   // A circle with a lowercase i: more information (sb-hint's trigger).
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5.5 M12 7.6v.1',
@@ -163,6 +165,8 @@ const PATHS: Record<IconName, string> = {
   minus: 'M7 12h10',
   // An open book, two pages either side of a spine: the Guide (v274 A1).
   guide: 'M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z M12 6.5V20',
+  // A closed padlock with its keyhole: a read-only account.
+  lock: 'M6 10.5h12V20H6z M8.5 10.5v-3a3.5 3.5 0 0 1 7 0v3 M12 14v2.5',
 };
 
 /** The solid part of an icon, drawn after its stroke with `fill="currentColor"`. */
@@ -188,6 +192,7 @@ const LABELS: Record<IconName, string> = {
   info: 'Information', long: 'Long', short: 'Short', close: 'Close', edit: 'Edit',
   up: 'Move up', down: 'Move down', plus: 'Add', minus: 'Remove',
   guide: 'Guide',
+  lock: 'Locked',
 };
 
 @Component({

@@ -12,7 +12,7 @@ describe('PanelHeader', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   const render = (inputs: Record<string, unknown>) => { const fixture = TestBed.createComponent(PanelHeader); for (const [key, value] of Object.entries(inputs)) fixture.componentRef.setInput(key, value); fixture.detectChanges(); return { fixture, el: fixture.nativeElement as HTMLElement }; };
   it('states title, N and currency total', () => { const { el } = render({ title: 'Equity', n: 312, total: '+$1,240' }); expect(el.textContent).toContain('Equity'); expect(el.querySelector('.n')!.textContent).toContain('N=312'); expect(el.querySelector('.total')!.textContent).toBe('+$1,240'); expect(el.querySelector('.all-time')).toBeNull(); });
-  it('badges all-time panels and hides unknown N', () => { const { el } = render({ title: 'Calibration', allTime: true }); expect(el.querySelector('.all-time')!.textContent).toContain('all-time'); expect(el.querySelector('.n')).toBeNull(); });
+  it('badges all-time panels and hides unknown N', () => { const { el } = render({ title: 'Calibration', allTime: true }); expect(el.querySelector('.all-time')!.textContent).toContain('All-time'); expect(el.querySelector('.n')).toBeNull(); });
   it('toggles tableOpen', () => { const { fixture, el } = render({ title: 'By horizon', tableable: true }); (el.querySelector('button.table') as HTMLButtonElement).click(); fixture.detectChanges(); expect(fixture.componentInstance.tableOpen()).toBe(true); expect((el.querySelector('button.table') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true'); });
 });
 
@@ -104,7 +104,7 @@ describe('PanelHeader: the one panel title (v186 D1)', () => {
 
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
-  it('sets the title exactly like sb-panel: UI face, 600, the 13px table step, no transform', () => {
+  it('sets the title exactly like sb-panel: UI face, 600, the table step, no transform', () => {
     const h2 = rule('h2');
     expect(h2).not.toContain('--text-body');
     for (const declaration of TITLE) expect(h2, declaration).toContain(declaration);
@@ -117,7 +117,7 @@ describe('PanelHeader: the one panel title (v186 D1)', () => {
     expect(meta).toContain('font-family: var(--font-num);');
     expect(meta).toContain('color: var(--text-muted);');
     expect(meta).not.toContain('--text-faint');
-    expect(ruleBody(SOURCE_CSS, '.all-time')).toBe('color: var(--warn);');
+    expect(ruleBody(SOURCE_CSS, '.all-time')).toBe('color: var(--text-muted);');
   });
 
   it('renders the title text as given, with no label class', () => {

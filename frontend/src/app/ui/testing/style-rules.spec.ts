@@ -42,8 +42,6 @@ describe('styleRules (v240)', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/ui/button.component.scss'), 'utf8');
     const selectors = styleRules('app/ui/button.component.scss', source).map((rule) => rule.selector);
     expect(selectors).toContain(':host(.danger-icon)');
-    expect(selectors).toContain(':host(.chip)');
-    expect(selectors).toContain(':host(.segment)');
     expect(selectors).toContain(':host(.link)');
   });
 

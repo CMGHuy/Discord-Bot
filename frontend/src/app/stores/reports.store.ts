@@ -115,7 +115,7 @@ export interface AttributionView {
 
 const ATTRIBUTION_TONE: Record<string, ChipTone> = {
   PREDICTIVE: 'good',
-  WEAK: 'warn',
+  WEAK: 'muted',
   'NOT PREDICTIVE': 'neutral',
 };
 

@@ -1,4 +1,5 @@
 import { TradeRow } from '../api/models';
+import { pct, share } from './format';
 import { bankedLegPct } from './plan-cell';
 
 /**
@@ -59,4 +60,23 @@ export function runnerCellInputs(row: TradeRow): RunnerCellInputs {
     };
   }
   return NO_RUNNER_CELL;
+}
+
+/** The level the cell's target slot shows: a runner with no TP2 shows the banked fill. */
+function shownTarget(row: TradeRow): number | null {
+  return row.target ?? (row.target_is_banked_tp1 ? row.banked_exit_price : null);
+}
+
+/** The Plan cell's two distances from the entry (or the trigger), "10.0% - 5.0%", for the row's detail now that the
+ *  table cell prints prices only. Same figures as `PlanCell`; null when neither level can be measured. */
+export function rowPlanMoves(row: TradeRow): string | null {
+  const base = row.entry ?? row.trigger_price;
+  const move = (level: number | null): number | null =>
+    !base || level === null ? null : Math.abs(((level - base) / base) * 100);
+  const runner = runnerCellInputs(row);
+  const planned = runner.planTp1 !== null;
+  const rise = move(planned ? runner.planTp1 : shownTarget(row));
+  const drop = move(planned ? runner.planStop : row.stop_loss);
+  const riseText = runner.runnerExit !== null ? pct(runner.runnerExitPct, 1) : share(rise, 1);
+  return rise === null && drop === null ? null : `${riseText} - ${share(drop, 1)}`;
 }

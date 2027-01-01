@@ -51,23 +51,24 @@ describe('LiveDock (v203)', () => {
     });
   });
 
-  function mount(variant: 'docked' | 'sheet') {
+  function mount() {
     const fixture = TestBed.createComponent(LiveDock);
-    fixture.componentRef.setInput('variant', variant);
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('holds the four sections in order under a Live head', () => {
-    const { el } = mount('docked');
-    expect(el.querySelector('.dock-head .dock-title')!.textContent!.trim()).toBe('Live');
-    expect([...el.querySelectorAll('.dock > *:not(.dock-head)')].map((node) => node.tagName.toLowerCase()))
+  it('holds the four sections in order and no head of its own: the activity drawer heads and closes it', () => {
+    const { fixture, el } = mount();
+    expect([...el.querySelectorAll('.dock > *')].map((node) => node.tagName.toLowerCase()))
       .toEqual(['sb-live-bot', 'sb-live-awaiting', 'sb-live-heat', 'sb-live-activity']);
+    expect(el.querySelector('.dock-head, .dock-title, .dock-close')).toBeNull();
+    expect('variant' in fixture.componentInstance).toBe(false);
+    expect('close' in fixture.componentInstance).toBe(false);
   });
 
   it('feeds the sections from LiveStore and ConnectionStore, money in the account currency', () => {
-    const { el } = mount('docked');
-    const text = (selector: string) => el.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
+    const { el } = mount();
+    const text =(selector: string) => el.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
     expect(text('sb-live-bot dl > div.row dd')).toBe('Down');
     expect(text('sb-live-bot dl > div.row:last-child dd')).toBe('Active: new alerts paused since 09:31');
     expect(text('sb-live-awaiting .figure')).toBe('3 awaiting order');
@@ -78,26 +79,13 @@ describe('LiveDock (v203)', () => {
 
   it('routes a section retry to LiveStore.retry', () => {
     live.heat.set({ ...HEAT, availability: 'unavailable', open_pct: null });
-    const { el } = mount('docked');
+    const { el } = mount();
     el.querySelector<HTMLButtonElement>('sb-live-heat button.retry')!.click();
     expect(live.retry).toHaveBeenCalledTimes(1);
   });
 
-  it('collapses from an icon button when docked, and closes from a text button in the sheet', () => {
-    const docked = mount('docked');
-    let closed = 0;
-    docked.fixture.componentInstance.close.subscribe(() => closed++);
-    const collapse = docked.el.querySelector<HTMLButtonElement>('.dock-head button')!;
-    expect(collapse.getAttribute('aria-label')).toBe('Collapse the live dock');
-    expect(collapse.classList).toContain('sb-hit');
-    collapse.click();
-    expect(closed).toBe(1);
-    const sheet = mount('sheet');
-    expect(sheet.el.querySelector('.dock-head button')!.textContent!.trim()).toBe('Close');
-  });
-
   it('never touches RiskStore or /risk (spec v202 §4 "Data source")', () => {
-    mount('docked');                                        // no RiskStore provider: injecting it would throw
+    mount();                                      // no RiskStore provider: injecting it would throw
     expect(TestBed.inject(HttpTestingController).match(() => true)).toEqual([]);
     const dir = join(process.cwd(), 'src/app/shell/live');
     const sources = readdirSync(dir).filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))

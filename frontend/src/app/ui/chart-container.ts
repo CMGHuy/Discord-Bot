@@ -62,10 +62,7 @@ import { DrawIn } from './motion/draw-in';
         }
         @case ('error') {
           <div class="overlay">
-            <sb-empty-state
-              [title]="error()!"
-              [hint]="canRetry() ? '' : 'The chart will retry on the next update.'"
-            />
+            <sb-empty-state [title]="error()!" [reason]="errorReason()" />
             @if (canRetry()) {
               <!-- Inside the overlay rather than in the empty state, because the
                    empty state is used all over the app and none of the others
@@ -76,7 +73,7 @@ import { DrawIn } from './motion/draw-in';
         }
         @case ('empty') {
           <div class="overlay">
-            <sb-empty-state title="No price history for this window" />
+            <sb-empty-state title="No price history for this window" reason="Bars appear here once prices for this window are fetched." />
           </div>
         }
       }
@@ -96,6 +93,9 @@ export class ChartContainer {
    *  every store has one — `OhlcvStore` refetches on its own signals and has no
    *  retry method, and a button that does nothing is worse than no button. */
   readonly canRetry = input(false);
+  /** v277 §2.5: the server has nothing for this request, so the error state
+   *  promises no retry. */
+  readonly notFound = input(false);
 
   /** Pressed retry. The container knows nothing about what failed, so the
    *  decision of what to re-issue stays with the store that issued it. */
@@ -112,5 +112,11 @@ export class ChartContainer {
     if (this.loading()) return 'loading';
     if (!this.hasData()) return 'empty';
     return 'ready';
+  });
+
+  /** v277 §2.5: when the chart will appear, true for the failure at hand. */
+  protected readonly errorReason = computed(() => {
+    if (this.notFound()) return 'The server found nothing to chart for this request.';
+    return this.canRetry() ? 'Press Retry to request it again.' : 'The chart will retry on the next update.';
   });
 }

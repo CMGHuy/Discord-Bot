@@ -5,7 +5,7 @@ import { Provider, provideZonelessChangeDetection, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TickMarkType } from 'lightweight-charts';
-import type { IChartApi, ISeriesApi, Time } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, SeriesType, Time } from 'lightweight-charts';
 
 import { ViewportService } from '../../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../../ui/testing/component-css';
@@ -15,7 +15,8 @@ import { EquityCandle, EquityCandlesResponse } from '../../../api/models';
 import { EquityCandlesStore } from '../../../stores/equity-candles.store';
 import { equityCandlesStoreStub } from '../../../testing/equity-candles-store.stub';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
-import { chartPalette, token } from '../../../ui/chart/chart-theme';
+import { CANDLE_MAX_BAR_SPACING, chartPalette, token } from '../../../ui/chart/chart-theme';
+import { CLOCK } from '../../../ui/clock';
 import { THEME_STORAGE, ThemeService } from '../../../ui/theme.service';
 import { CANDLE_SCALE_MARGINS, EquityCandles, GESTURE_GRACE_MS, targetLogicalRange, targetNeedsOlder, wholeTickLabel } from './equity-candles';
 import { TimeWindow, inWindowCandles } from './equity-range.model';
@@ -44,8 +45,8 @@ function render(data: EquityCandlesResponse | null, error: string | null = null,
   stub.error.set(error);
   TestBed.configureTestingModule({
     providers: [provideZonelessChangeDetection(), { provide: EquityCandlesStore, useValue: stub },
-      // Start in Black: Navy is the default since v240, and these specs flip to Navy.
-      { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }, ...extra],
+      // Start in Trading desk, the default since v277; these specs flip to Navy.
+      { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }, ...extra],
   });
   const fixture = TestBed.createComponent(EquityCandles);
   fixture.componentRef.setInput('currency', '€');
@@ -266,6 +267,80 @@ describe('sb-equity-candles', () => {
       fixture.componentRef.setInput('target', { window: SEP_3_TO_6, seq: 2 });
       fixture.detectChanges();
       expect(move).toHaveBeenCalledTimes(2);
+    });
+
+    describe('a preset narrower than the capped chart (v277 §3.3)', () => {
+      const shown = (fixture: { componentInstance: EquityCandles }) => fixture.componentInstance['inWindow']().map((c) => c.t);
+      const asked = (fixture: ReturnType<typeof render>['fixture'], window: TimeWindow | null, seq = 1) => {
+        fixture.componentRef.setInput('target', { window, seq });
+        fixture.detectChanges();
+      };
+      const RECORDED = { recording_since: '2026-08-01T00:00:00Z' };
+
+      it('reads out the span asked for, not the neighbours the 12px cap leaves on screen', () => {
+        const { fixture } = render(response(dailyCandles(40)));
+        asked(fixture, SEP_3_TO_6);
+        linked(fixture).programmatic = true;
+        at(fixture, 0, 39);
+        expect(shown(fixture)).toEqual(['2026-09-03', '2026-09-04', '2026-09-05']);
+      });
+
+      it('reads out what is on screen once a hand moves the chart, and reports that window', () => {
+        const { fixture } = render(response(dailyCandles(40)));
+        asked(fixture, SEP_3_TO_6);
+        const seen = emitted(fixture);
+        userGesture(fixture);
+        at(fixture, 9.6, 29.4);
+        expect(shown(fixture)).toHaveLength(20);
+        expect(seen).toEqual([{ from: '2026-09-10T22:00:00.000Z', to: '2026-09-30T22:00:00.000Z' }]);
+      });
+
+      it('steps a one-day preset down to the hours without a range event, and keeps judging that day', () => {
+        const { fixture, stub } = render(response(dailyCandles(31), RECORDED));
+        asked(fixture, W('2026-09-30T22:00:00.000Z', '2026-10-01T22:00:00.000Z'));
+        expect(stub.calls.tf).toEqual(['4H']);
+        const fourHours = hourlyCandles(24).filter((_, i) => i % 4 === 0);
+        stub.data.set(response(fourHours, { tf: '4H', ...RECORDED }));
+        fixture.detectChanges();
+        expect(stub.calls.tf).toEqual(['4H', '1H']);
+        stub.data.set(response(hourlyCandles(24), { tf: '1H', ...RECORDED }));
+        fixture.detectChanges();
+        expect(stub.calls.tf).toEqual(['4H', '1H']);
+        expect(shown(fixture)).toHaveLength(24);
+      });
+
+      const clockAt = (iso: string): Provider[] => [{ provide: CLOCK, useValue: signal(Date.parse(iso)) }];
+
+      it('counts a candle recorded after the preset was applied', () => {
+        const { fixture, stub } = render(response(dailyCandles(40)), null, clockAt('2026-10-10T12:00:00Z'));
+        asked(fixture, W('2026-10-07T22:00:00.000Z', '2026-10-10T22:00:00.000Z'));
+        expect(shown(fixture)).toEqual(['2026-10-08', '2026-10-09', '2026-10-10']);
+        stub.data.set(response(dailyCandles(41)));
+        fixture.detectChanges();
+        expect(shown(fixture)).toEqual(['2026-10-08', '2026-10-09', '2026-10-10', '2026-10-11']);
+      });
+
+      it('leaves a later candle out of a window that had already closed on the newest one', () => {
+        const { fixture, stub } = render(response(dailyCandles(40)), null, clockAt('2026-10-20T12:00:00Z'));
+        asked(fixture, W('2026-10-07T22:00:00.000Z', '2026-10-10T22:00:00.000Z'));
+        stub.data.set(response(dailyCandles(41)));
+        fixture.detectChanges();
+        expect(shown(fixture)).toEqual(['2026-10-08', '2026-10-09', '2026-10-10']);
+      });
+
+      it('forgets the span for all history and for an interval picked by hand', () => {
+        const { fixture, stub } = render(response(dailyCandles(40)));
+        asked(fixture, SEP_3_TO_6);
+        asked(fixture, null, 2);
+        at(fixture, 0, 39);
+        expect(shown(fixture)).toHaveLength(40);
+        asked(fixture, SEP_3_TO_6, 3);
+        fixture.componentInstance['onTimeframe']('1W');
+        stub.data.set(response(['2026-08-31', '2026-09-07', '2026-09-14'].map((t) => candle(t)), { tf: '1W' }));
+        fixture.detectChanges();
+        at(fixture, 0, 2);
+        expect(shown(fixture)).toEqual(['2026-08-31', '2026-09-07', '2026-09-14']);
+      });
     });
 
     it('pages in older history before moving to a window that opens before it', () => {
@@ -532,7 +607,7 @@ describe('sb-equity-candles', () => {
 
   it('puts the readout on the toggle buttons\' text line on desktop (v246 §A2: last baseline, the fields\' first line is a caption)', () => {
     const sourceCss = componentCss('app/workspaces/dashboard/panels/equity-candles.ts');
-    expect(ruleBody(sourceCss, '.controls, .readout')).toBe('align-self: last baseline;');
+    expect(ruleBody(sourceCss, '.toolbar, .readout')).toBe('align-self: last baseline;');
   });
 
   it('carries no "Paper account" caption under the readout (dropped 2026-10-23)', () => {
@@ -866,7 +941,7 @@ describe('sb-equity-candles', () => {
   });
 
   describe('follows the theme (v225)', () => {
-    // jsdom resolves token() against the flat Graphite fixture (test-setup.ts);
+    // jsdom resolves token() against the flat Trading desk fixture (test-setup.ts);
     // the Navy ground is layered here the way _tokens.scss layers it.
     // v246: the shared theme writes axis text in --text-secondary, so Navy layers that ink too.
     const NAVY_TEXT_SECONDARY = resolveTokenIn('navy', '--text-secondary');
@@ -889,7 +964,7 @@ describe('sb-equity-candles', () => {
 
     afterEach(() => style.remove());
 
-    async function flip(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, theme: 'graphite' | 'navy') {
+    async function flip(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, theme: 'desk' | 'navy') {
       TestBed.inject(ThemeService).set(theme);
       fixture.detectChanges();
       await fixture.whenStable();
@@ -923,13 +998,13 @@ describe('sb-equity-candles', () => {
       expect(component.baseline!.current()).toMatchObject({ line: '#9fb0c8' });
     });
 
-    it('returns to the Graphite inks when flipped back', async () => {
+    it('returns to the Trading desk inks when flipped back', async () => {
       const { fixture } = render(response(MIXED));
-      const graphiteFaint = token('--text-faint');
+      const deskFaint = token('--text-faint');
       await flip(fixture, 'navy');
-      await flip(fixture, 'graphite');
-      expect(graphiteFaint).not.toBe('#5f6f8a');
-      expect(internals(fixture).seam!.current()!.color).toBe(graphiteFaint);
+      await flip(fixture, 'desk');
+      expect(deskFaint).not.toBe('#5f6f8a');
+      expect(internals(fixture).seam!.current()!.color).toBe(deskFaint);
     });
   });
 });
@@ -977,9 +1052,145 @@ describe('sb-equity-candles toggles in sb-field (v246 §A2)', () => {
   });
 
   it('wraps both segmented groups of the toggle row in a field', () => {
-    const row = SOURCE.slice(SOURCE.indexOf('<div class="controls">'), SOURCE.indexOf('@if (readout().length)'));
+    const row = SOURCE.slice(SOURCE.indexOf('<div chart-controls class="controls">'), SOURCE.indexOf('@if (readout().length)'));
     expect(row.match(/<sb-segmented\b/g)).toHaveLength(2);
     expect(row.match(/<sb-field\b/g)).toHaveLength(2);
+  });
+
+  it('sits on the shared chart toolbar, with no Fullscreen button (v277 correction 3)', () => {
+    const { el } = render(response(MIXED));
+    const bar = el.querySelector('sb-chart-toolbar.toolbar [role="toolbar"]')!;
+    expect(bar.getAttribute('aria-label')).toBe('Chart controls');
+    expect([...bar.children].map((c) => c.className)).toEqual(['controls']);
+    expect([...bar.querySelectorAll('sb-segmented')].map((s) => s.classList[0])).toEqual(['timeframe', 'basis']);
+    expect(bar.querySelector('button[aria-label="Fullscreen"]')).toBeNull();
+  });
+
+  it('gives the controls the whole bar, so they wrap on a phone instead of scrolling', () => {
+    expect(SOURCE_CSS).toMatch(/\.controls\s*\{[^}]*flex:\s*1 1 auto;[^}]*flex-wrap:\s*wrap;/);
+    expect(ruleBody(SOURCE_CSS, '.toolbar')).toContain('grid-area: controls;');
+  });
+});
+
+describe('sb-equity-candles draws few candles as a line (v277 §3.3)', () => {
+  type Inner = { chart: IChartApi; series: ISeriesApi<SeriesType> };
+  const inner = (fixture: { componentInstance: EquityCandles }) => fixture.componentInstance as unknown as Inner;
+  const kind = (fixture: { componentInstance: EquityCandles }) => inner(fixture).series.seriesType();
+  const cap = (fixture: { componentInstance: EquityCandles }) => inner(fixture).chart.options().timeScale.maxBarSpacing;
+  const load = (r: ReturnType<typeof render>, candles: EquityCandle[], over: Partial<EquityCandlesResponse> = {}) => {
+    r.stub.data.set(response(candles, over));
+    r.fixture.detectChanges();
+  };
+  let widthSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    widthSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 600);
+  });
+  afterEach(() => {
+    widthSpy.mockRestore();
+    delete document.documentElement.dataset['theme'];
+  });
+
+  it('draws 11 loaded candles as a line of closes over the whole plot, and 12 as capped candles', () => {
+    const { fixture } = render(response(dailyCandles(11)));
+    expect(kind(fixture)).toBe('Line');
+    expect(inner(fixture).series.data().map((row) => (row as { value: number }).value)).toEqual(Array(11).fill(110));
+    expect(inner(fixture).series.options()).toMatchObject({ color: token('--accent'), priceLineVisible: false });
+    expect(cap(fixture)).toBe(0);
+    TestBed.resetTestingModule();
+    const full = render(response(dailyCandles(12))).fixture;
+    expect(kind(full)).toBe('Candlestick');
+    expect(cap(full)).toBe(CANDLE_MAX_BAR_SPACING);
+  });
+
+  it('holds on every interval, and counts drawn candles: a flat one is none', () => {
+    const r = render(response(hourlyCandles(5), { tf: '1H' }));
+    expect(kind(r.fixture)).toBe('Line');
+    load(r, dailyCandles(40));
+    expect(kind(r.fixture)).toBe('Candlestick');
+    const flat = candle('2026-10-30', { o: 100, h: 100, l: 100, c: 100, change: 0, change_pct: 0 });
+    load(r, [...dailyCandles(11), flat], { tf: '1W' });
+    expect(kind(r.fixture)).toBe('Line');
+  });
+
+  it('marks a single candle as a point', () => {
+    const r = render(response(dailyCandles(1)));
+    expect(inner(r.fixture).series.options()).toMatchObject({ pointMarkersVisible: true });
+    load(r, dailyCandles(2));
+    expect(inner(r.fixture).series.options()).toMatchObject({ pointMarkersVisible: false });
+  });
+
+  it('never swaps while the window moves, however few candles it shows', () => {
+    const { fixture } = render(response(dailyCandles(40)));
+    const before = inner(fixture).series;
+    userGesture(fixture);
+    at(fixture, 30, 33);
+    expect(inner(fixture).series).toBe(before);
+    expect(kind(fixture)).toBe('Candlestick');
+  });
+
+  it('keeps the shape when a load lands mid-pan, and swaps on the next one', () => {
+    const r = render(response(dailyCandles(11)));
+    linked(r.fixture).gesture = true;
+    load(r, dailyCandles(40));
+    expect(kind(r.fixture)).toBe('Line');
+    expect(inner(r.fixture).series.data()).toHaveLength(40);
+    linked(r.fixture).gesture = false;
+    load(r, dailyCandles(41));
+    expect(kind(r.fixture)).toBe('Candlestick');
+  });
+
+  it('keeps the seam, the baseline and the readout across a swap, and leaves one series', () => {
+    const r = render(response(MIXED));
+    expect(kind(r.fixture)).toBe('Line');
+    expect(r.fixture.componentInstance['seam']?.current()?.time).toBe('2026-10-20');
+    const removed = vi.spyOn(inner(r.fixture).chart, 'removeSeries');
+    const attached = [r.fixture.componentInstance['seam']!, r.fixture.componentInstance['baseline']!]
+      .map((primitive) => vi.spyOn(primitive, 'attached'));
+    load(r, [...dailyCandles(20).map((c) => ({ ...c, approx: true })), candle('2026-10-20')]);
+    expect(removed).toHaveBeenCalledTimes(1);
+    expect(kind(r.fixture)).toBe('Candlestick');
+    // current() answers from the stored spec, so only the attachment shows either one is drawn.
+    for (const spy of attached) {
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0][0].series).toBe(inner(r.fixture).series);
+    }
+    expect(r.fixture.componentInstance['seam']?.current()?.time).toBe('2026-10-20');
+    r.fixture.componentInstance['onCrosshair']({ logical: 20 });
+    r.fixture.detectChanges();
+    expect(readout(r.el)[0]).toBe('Oct 20, 2026');
+    r.fixture.componentInstance['onCrosshair']({});
+    at(r.fixture, 0, 20);
+    expect(r.fixture.componentInstance['baseline']?.current()?.value).toBe(100);
+  });
+
+  it('lands the preset again after a swap on the same interval', () => {
+    const r = render(response(dailyCandles(11)));
+    r.fixture.componentRef.setInput('target', { window: SEP_3_TO_6, seq: 1 });
+    r.fixture.detectChanges();
+    const move = vi.spyOn(linkScale(r.fixture), 'setVisibleLogicalRange');
+    load(r, dailyCandles(12));
+    expect(kind(r.fixture)).toBe('Candlestick');
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(r.fixture.componentInstance['inWindow']().map((c) => c.t)).toEqual(['2026-09-03', '2026-09-04', '2026-09-05']);
+  });
+
+  it('follows the theme and the phone rule as a line', async () => {
+    const isPhone = signal(true);
+    const { fixture } = render(response(dailyCandles(5)), null, [{ provide: ViewportService, useValue: {
+      isPhone, isNarrow: signal(true), viewport: signal('xs'), listboxSelect: signal(false) } }]);
+    expect(inner(fixture).series.options()).toMatchObject({ lastValueVisible: false });
+    const style = document.createElement('style');
+    style.textContent = ':root[data-theme="navy"]{--accent:#123456}';
+    document.head.appendChild(style);
+    try {
+      TestBed.inject(ThemeService).set('navy');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(inner(fixture).series.options()).toMatchObject({ color: '#123456' });
+      expect(cap(fixture)).toBe(0);
+    } finally {
+      style.remove();
+    }
   });
 });
 
@@ -1059,5 +1270,18 @@ describe('sb-equity-candles on the shared chart theme (v246 §A3)', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(chart.options().timeScale.fixLeftEdge).toBe(true);
+  });
+
+  it('caps the candles at 12px through a refetch and a theme flip (v277 §3.3)', async () => {
+    const { fixture, stub } = render(response(dailyCandles(40)));
+    const cap = () => inner(fixture).chart.options().timeScale.maxBarSpacing;
+    expect(cap()).toBe(CANDLE_MAX_BAR_SPACING);
+    stub.data.set(response(hourlyCandles(30), { tf: '1H' }));
+    fixture.detectChanges();
+    expect(cap()).toBe(CANDLE_MAX_BAR_SPACING);
+    TestBed.inject(ThemeService).set('navy');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(cap()).toBe(CANDLE_MAX_BAR_SPACING);
   });
 });

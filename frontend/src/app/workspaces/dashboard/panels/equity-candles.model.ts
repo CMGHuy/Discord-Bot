@@ -1,4 +1,4 @@
-import type { CandlestickData, Time, UTCTimestamp } from 'lightweight-charts';
+import type { CandlestickData, LineData, Time, UTCTimestamp } from 'lightweight-charts';
 
 import { EquityBasis, EquityCandle, EquityTimeframe } from '../../../api/models';
 import { money, num, pct, signed } from '../../../ui/format';
@@ -77,6 +77,19 @@ export function toSeriesData(
     out.push(point);
   }
   return out;
+}
+
+/** v277 §3.3: with fewer loaded candles than this the equity chart draws a line. */
+export const EQUITY_LINE_BELOW = 12;
+
+/** Counted on the candles loaded for the interval, never on the visible window. */
+export function drawsAsLine(candleCount: number): boolean {
+  return candleCount > 0 && candleCount < EQUITY_LINE_BELOW;
+}
+
+/** The same bars as a line of closes, at the same times. */
+export function toLineData(candles: readonly CandlestickData<Time>[]): LineData<Time>[] {
+  return candles.map(({ time, close }) => ({ time, value: close }));
 }
 
 function dayLabel(ymd: string): string {
@@ -228,6 +241,30 @@ export function wallSpan(candles: readonly EquityCandle[], tf: EquityTimeframe):
   const last = candles.at(-1);
   if (!last) return null;
   return { from: wallSeconds(candles[0].t, tf), to: wallSeconds(last.t, tf) + TF_SECONDS[tf] };
+}
+
+/** The span a preset asked for. A window `stillOpen` that reaches the newest candle stays open at
+ *  its end, so the next bucket to be recorded still belongs to it. */
+export function askedSpan(
+  shown: readonly EquityCandle[],
+  candles: readonly EquityCandle[],
+  tf: EquityTimeframe,
+  stillOpen: boolean,
+): WallSpan | null {
+  const span = wallSpan(shown, tf);
+  return span && stillOpen && shown.at(-1) === candles.at(-1) ? { ...span, to: Number.POSITIVE_INFINITY } : span;
+}
+
+/** The candles whose bucket meets `span`, on whatever timeframe they are. */
+export function candlesInSpan(
+  span: WallSpan,
+  candles: readonly EquityCandle[],
+  tf: EquityTimeframe,
+): EquityCandle[] {
+  return candles.filter((candle) => {
+    const start = wallSeconds(candle.t, tf);
+    return start < span.to && start + TF_SECONDS[tf] > span.from;
+  });
 }
 
 /** `setVisibleRange` arguments that show `span` on timeframe `tf`. */

@@ -23,6 +23,11 @@
   border-top: 1px solid var(--border-strong);
   border-radius: var(--panel-radius) var(--panel-radius) 0 0;
 }
+/* v277 §3.1: the wordmark heads the sheet; the phone's bar has no room for it. */
+.sheet-head {
+  margin: 0;
+  font-size: var(--text-subhead);
+}
 /* A button dressed as the field it opens: the palette owns the typing. */
 .search {
   display: flex;

@@ -107,4 +107,8 @@ describe('Switch (v227)', () => {
     expect(sourceCss).not.toMatch(/pointer: coarse/);
     expect(`${source}\n${sourceCss}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
+
+  it('draws its track with fully round ends', () => {
+    expect(componentCss('app/ui/switch.ts')).toMatch(/\.track\s*\{[^}]*border-radius:\s*var\(--pill-radius\)/);
+  });
 });

@@ -28,10 +28,4 @@
   color: var(--text-muted);
 }
 
-:host([data-state='stale']) {
-  border-color: var(--warn);
-}
-
-:host([data-state='stale']) .chip {
-  color: var(--warn);
-}
+/* v277 §1.2: STALE is an age, so the chip keeps its muted colour; the words say it. */

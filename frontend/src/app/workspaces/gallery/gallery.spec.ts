@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { Segmented } from '../../ui/segmented';
 import { join } from 'node:path';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -8,20 +9,27 @@ import { ConnectionStore } from '../../stores/connection.store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { provideMotion } from '../../ui/motion/motion.service';
-import { EXIT_FALLBACK_MS } from '../../ui/motion/exit';
 import { callSites } from '../../ui/testing/call-sites';
 
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { routeHeading } from '../../testing/route-heading';
 import { compactKeys, drawerKeys, openRowDrawer } from '../../ui/data-table/testing/reachability';
 import { componentCss } from '../../ui/testing/component-css';
-import { Gallery } from './gallery';
+import { GALLERY_TOAST, Gallery } from './gallery';
+import { ToastService } from '../../shell/toast.service';
+import { ViewportService } from '../../ui/breakpoints';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Hint } from '../../ui/hint';
 import { ICON_NAMES } from '../../ui/icon';
 import { PageMemoryService } from '../../routing/page-memory.service';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
+
+// Every mounting test here builds the whole gallery: about 3 s for the first
+// mount on an idle machine and 1.5 s after, past 5 s on a loaded one.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 /** The text of the sb-hint whose aria label is `label` (A4 audit). */
 function hintText(fixture: ComponentFixture<unknown>, label: string): string {
@@ -107,6 +115,38 @@ describe('the gallery renders', () => {
     expect(() => fixture.detectChanges()).not.toThrow();
   });
 
+  it('switches the sb-async demo with one sb-segmented and shows the chosen state (v277 §2.1)', () => {
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const group = el.querySelector<HTMLElement>('sb-segmented [aria-label="sb-async state"]')!;
+    expect(group).not.toBeNull();
+    const segments = [...group.querySelectorAll<HTMLButtonElement>('button.segment')];
+    expect(segments.map((s) => s.textContent!.trim())).toEqual([
+      'content', 'refreshing', 'stale', 'loading', 'error', 'empty: no-data-yet', 'empty: measured-zero',
+    ]);
+    expect(segments[0].getAttribute('aria-pressed')).toBe('true');
+    expect(el.textContent).not.toContain('Request failed');
+    segments[4].click();
+    fixture.detectChanges();
+    expect(segments[4].getAttribute('aria-pressed')).toBe('true');
+    expect(segments[0].getAttribute('aria-pressed')).toBe('false');
+    expect(el.textContent).toContain('Request failed');
+  });
+
+  it('ignores a value the sb-async demo does not list (v277 §2.1)', () => {
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const gallery = fixture.componentInstance as unknown as { asyncDemo(): string };
+    const segmented = fixture.debugElement.queryAll(By.directive(Segmented))
+      .map((d) => d.componentInstance as Segmented)
+      .find((s) => s.label() === 'sb-async state')!;
+    segmented.value.set('error');
+    expect(gallery.asyncDemo()).toBe('error');
+    segmented.value.set('nope');
+    expect(gallery.asyncDemo()).toBe('error');
+  });
+
   it('shows the whole icon set at each of the three sizes', () => {
     // The gallery is where a redraw is reviewed by eye: every name, at the
     // table (16), list (20) and rail (24) sizes, one wrapping row each.
@@ -182,15 +222,16 @@ describe('the gallery renders', () => {
 
 describe('the gallery is the v80 D6 reference', () => {
   it("shows every button variant, including v77's danger-icon", () => {
-    for (const variant of ['primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link', 'chip', 'segment']) {
+    for (const variant of ['primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link']) {
       expect(GALLERY).toContain(`'${variant}'`);
     }
   });
 
-  it('demos the two in-place states of sb-async (v253 §3)', () => {
+  it('demos the two in-place states of sb-async (v253 §3), switched by one sb-segmented (v277 §2.1)', () => {
     expect(GALLERY).toContain(`[refreshing]="asyncDemo() === 'refreshing'"`);
     expect(GALLERY).toContain(`[stale]="asyncDemo() === 'stale'"`);
-    expect(GALLERY).toContain(`(click)="asyncDemo.set('stale')"`);
+    expect(GALLERY).toContain(`<sb-segmented label="sb-async state" [options]="asyncDemoOptions"`);
+    expect(GALLERY).not.toContain('(click)="asyncDemo.set(');
   });
 
   it('shows all nine chip tones', () => {
@@ -205,26 +246,26 @@ describe('the gallery is the v80 D6 reference', () => {
     }
   });
 
-  it('scrolls the numerics table in its own box and keeps the plain and reasoned empty states in separate grids (v179 layout audit)', () => {
+  it('scrolls the numerics table in its own box and keeps the plain and kinded empty states in separate grids (v179 layout audit)', () => {
     // 6 columns plus sb-magnitude are wider than a 356px panel at 390: the table scrolls inside its panel.
     expect(GALLERY).toMatch(/<div class="numerics-scroll">\s*<table class="numerics-demo">/);
     expect(GALLERY_CSS).toMatch(/\.numerics-scroll\s*\{[^}]*overflow-x:\s*auto/);
     // Cards side by side start on one baseline only when they share a structure: a card that opens with the
-    // 11px reason tag beside one that opens with the 14px title put two first lines 4px apart.
+    // kind tag beside one that opens with the 14px title put two first lines 4px apart.
     const grids = [...GALLERY.matchAll(/<sb-panel-grid track="narrow"[^>]*>((?:(?!<\/sb-panel-grid>)[\s\S])*?<sb-empty-state[\s\S]*?)<\/sb-panel-grid>/g)]
       .map((m) => m[1]).filter((body) => !body.includes('sb-panel '));
     const emptyGrids = grids.filter((body) => (body.match(/<sb-empty-state/g) ?? []).length > 0);
     expect(emptyGrids.length).toBeGreaterThanOrEqual(2);
     for (const body of emptyGrids) {
       const states = body.match(/<sb-empty-state[^>]*>/g)!;
-      const reasoned = states.filter((tag) => tag.includes('reason='));
-      expect(reasoned.length === 0 || reasoned.length === states.length).toBe(true);
+      const kinded = states.filter((tag) => tag.includes('kind='));
+      expect(kinded.length === 0 || kinded.length === states.length).toBe(true);
     }
   });
 
-  it('shows both empty-state reasons', () => {
-    expect(GALLERY).toContain('reason="measured-zero"');
-    expect(GALLERY).toContain('reason="no-data-yet"');
+  it('shows both empty-state kinds, each with its reason sentence', () => {
+    expect(GALLERY).toMatch(/<sb-empty-state[^>]*kind="measured-zero"[^>]*reason="[^"]+"/);
+    expect(GALLERY).toMatch(/<sb-empty-state[^>]*kind="no-data-yet"[^>]*reason="[^"]+"/);
   });
 
   it('renders the new components in both registers', () => {
@@ -243,6 +284,8 @@ describe('the gallery covers the v95 content-priority primitives', () => {
 
   it.each([
     ['toolbar sheet', '.toolbar-sheet-button'],
+    ['toolbar chip line', '.toolbar-chips .filter-chip'],
+    ['toolbar Clear all', '.toolbar-summary .toolbar-clear'],
     ['collapsed panel digest', '.panel-digest'],
     ['force-expanded panel', '.panel-problem'],
     ['row detail', 'button.detail-toggle'],
@@ -251,6 +294,22 @@ describe('the gallery covers the v95 content-priority primitives', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector(selector)).not.toBeNull();
+  });
+
+  it('demonstrates removing a hidden filter chip and Clear all (v277 §2.3)', () => {
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const words = () => [...el.querySelectorAll('.toolbar-chips .filter-chip')].map((c) => c.textContent!.trim());
+    expect(words()).toEqual(['Strategy: RSI', 'Horizon: 4w']);
+    expect(el.querySelector('.toolbar-summary .toolbar-active')!.textContent!.trim()).toBe('3 active');
+    el.querySelector<HTMLButtonElement>('.toolbar-chips .filter-chip')!.click();
+    fixture.detectChanges();
+    expect(words()).toEqual(['Horizon: 4w']);
+    el.querySelector<HTMLButtonElement>('.toolbar-summary .toolbar-clear')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.toolbar-chips')).toBeNull();
+    expect(el.querySelector('.toolbar-summary')).toBeNull();
   });
 });
 
@@ -295,7 +354,7 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
       providers: [provideZonelessChangeDetection(), provideRouter([]),
         { provide: ConnectionStore, useValue: { marketActive: () => true } }],
     });
-    TestBed.inject(RouteTitleService).set('UI gallery', 'Every primitive, in one place');
+    TestBed.inject(RouteTitleService).set('UI gallery');
   });
 
   function mount() {
@@ -314,10 +373,9 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
     });
   });
 
-  it('renders the route title as its one h1, and writes none itself', () => {
-    const { el } = mount();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('UI gallery');
+  it('heads the page with the route title, and writes no h1 itself', () => {
+    mount();
+    expect(routeHeading()).toBe('UI gallery');
     expect(GALLERY).not.toMatch(/<h1[\s>]/);
   });
 
@@ -354,6 +412,23 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
     expect(dialog.querySelector('button.danger')).not.toBeNull();
   });
 
+  it('raises one info toast from its demo button, the layout audit\'s toast case (v277 §2.6)', () => {
+    const { fixture, el } = mount();
+    const toasts = TestBed.inject(ToastService);
+    const before = toasts.toasts().length;
+    el.querySelector<HTMLButtonElement>('button[data-demo="toast"]')!.click();
+    fixture.detectChanges();
+    expect(toasts.toasts()).toHaveLength(before + 1);
+    expect(toasts.toasts().at(-1)).toMatchObject({ kind: 'info', message: GALLERY_TOAST });
+  });
+
+  it('opens the drawer demo from a stable hook (v277 §2.6)', () => {
+    const { fixture, el } = mount();
+    el.querySelector<HTMLButtonElement>('button[data-demo="drawer"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('sb-drawer dialog[open]')).not.toBeNull();
+  });
+
   it('leads the demo KPI strip with ExpR, with N and the basis, and risk in two units', () => {
     const { fixture } = mount();
     const tiles = fixture.debugElement.queryAll(By.css('[page-kpis] sb-stat-tile'))
@@ -384,15 +459,13 @@ describe('v252 §2.1: the gallery lets phone panels reach the screen edges', () 
   });
 });
 
-/* Spec v256 §1 "List insert" / "List remove" and "Tab and segment switch":
- * the gallery demo the mid-motion layout audit (V256-17) drives on /ui. */
-describe('the gallery motion demo (v256 §1)', () => {
+/* v277 §2.6: the gallery's row demo; rows appear and leave at once, and the tab body swaps in place. */
+describe('the gallery row and tab demo (v277 §2.6)', () => {
   let fixture: ComponentFixture<Gallery>;
   const settle = () => { fixture.detectChanges(); TestBed.tick(); };
   const demo = (): HTMLElement => (fixture.nativeElement as HTMLElement).querySelector('#motion-demo')!;
   const button = (name: string) => demo().querySelector<HTMLButtonElement>(`button[data-demo=${name}]`)!;
-  const shown = () => [...demo().querySelectorAll('tbody tr.row:not(.row-leave), li.compact-row:not(.row-leave)')]
-    .map((row) => row.querySelector('td, .compact-cell')!.textContent!.trim());
+  const shown = () => [...demo().querySelectorAll('tbody tr.row, li.compact-row')].map((row) => row.querySelector('td, .compact-cell')!.textContent!.trim());
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -406,32 +479,27 @@ describe('the gallery motion demo (v256 §1)', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('shows the two labelled buttons and three seeded rows, none moving', () => {
+  it('shows the two labelled buttons and three seeded rows', () => {
     expect(button('add-row').textContent!.trim()).toBe('Add row');
     expect(button('remove-row').textContent!.trim()).toBe('Remove row');
     expect(shown()).toEqual(['AAPL', 'MSFT', 'NVDA']);
-    expect(demo().querySelector('.row-enter, .row-leave')).toBeNull();
   });
 
-  it('slides a new row in on top', () => {
+  it('puts a new row on top at once, with nothing moving', () => {
     button('add-row').click();
     settle();
-    // jsdom never fires Angular's animate.enter, so the enter class is not observable here.
     expect(shown()).toEqual(['AMD', 'AAPL', 'MSFT', 'NVDA']);
+    expect(demo().querySelector('[class*="row-enter"], [class*="row-leave"], [class*="row-fold"]')).toBeNull();
   });
 
-  it('folds the top row out, then drops it', () => {
+  it('drops the top row at once', () => {
     button('remove-row').click();
     settle();
-    // jsdom never fires animate.leave either, so no fold class: the row is gone, the rest stay.
     expect(shown()).toEqual(['MSFT', 'NVDA']);
-    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
-    settle();
-    expect(demo().querySelector('.row-leave')).toBeNull();
     expect(demo().textContent).not.toContain('AAPL');
   });
 
-  it('keeps the last row, so every removal it allows is a live one', () => {
+  it('keeps the last row', () => {
     button('remove-row').click();
     settle();
     button('remove-row').click();
@@ -440,32 +508,37 @@ describe('the gallery motion demo (v256 §1)', () => {
     expect(button('remove-row').disabled).toBe(true);
   });
 
-  it('slides the tab body in from the side of travel', () => {
+  it('swaps the tab body in place: no slide host, no travel, no slide class (v277 §2.6)', () => {
     const tabs = demo().querySelectorAll<HTMLButtonElement>('sb-tab-bar button[role=tab]');
     expect(tabs).toHaveLength(3);
     tabs[1].click();
     settle();
     const body = demo().querySelector<HTMLElement>('[data-demo-body]')!;
-    expect(body.classList.contains('sb-tab-slide')).toBe(true);
-    expect(body.getAttribute('data-travel')).toBe('right');
-    expect(body.querySelector(':scope > [data-demo-panel=two]')!.classList.contains('slide-right')).toBe(true);
+    expect(body.classList.contains('sb-tab-slide')).toBe(false);
+    expect(body.hasAttribute('data-travel')).toBe(false);
+    const panel = body.querySelector(':scope > [data-demo-panel=two]')!;
+    expect(panel.className).not.toMatch(/slide-/);
   });
 });
 
-/* Spec v256 §1; index Handoff 5, Review Focus 1: only tables whose rows
- * change while the reader watches opt in, plus this demo. Analytics,
- * reports and the other tables change rows on a scope or tab change and
- * must stay still. */
-describe('row motion call sites (v256 §1)', () => {
-  it('is on the five live tables and the gallery demo, nowhere else', () => {
-    const sites = callSites().filter(({ source }) => source.includes('[rowMotion]')).map(({ name }) => name).sort();
-    expect(sites).toEqual([
-      'workspaces/dashboard/positions-table.ts',
-      'workspaces/gallery/gallery.ts',
-      'workspaces/risk/risk.ts',
-      'workspaces/trades/trades.ts',
-      'workspaces/watchlist/ticker-detail.ts',
-      'workspaces/watchlist/watchlist.ts',
-    ]);
+/* v277 §2.6: no table opts into row motion any more; the input is gone. */
+describe('no row motion call site (v277 §2.6)', () => {
+  it('binds rowMotion nowhere', () => {
+    expect(callSites().filter(({ source }) => source.includes('rowMotion')).map(({ name }) => name)).toEqual([]);
+  });
+});
+
+describe('the gallery shows the date range with its presets (v277 §2.2)', () => {
+  it('draws the trigger and the four presets in its panel at 1024px', () => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideRouter([]),
+        { provide: ConnectionStore, useValue: { marketActive: () => true } },
+        { provide: ViewportService, useValue: viewportStub('md') }],
+    });
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const range = (fixture.nativeElement as HTMLElement).querySelector('sb-field sb-date-range') as HTMLElement;
+    expect(range.querySelector('button.date-trigger')!.getAttribute('aria-label')).toBe('Opened: 2026-01-01 – 2026-09-12');
+    expect(range.querySelectorAll('.date-panel button.date-preset')).toHaveLength(4);
   });
 });

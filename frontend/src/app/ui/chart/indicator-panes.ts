@@ -258,10 +258,11 @@ export class IndicatorPanes {
   /**
    * MACD, signal, and the histogram between them.
    *
-   * `--accent` and `--warn` for the two lines: they have to be told apart at a
-   * glance, and neither is a valence — the crossover's meaning is carried by the
-   * histogram's sign, which is where `--pos`/`--neg` belong. Painting the signal
-   * line red would say the slower average is a loss.
+   * `--chart-1` and `--chart-2` for the two lines: they have to be told apart at
+   * a glance, from each other and from the plan lines above them, where `--accent`
+   * is the entry and `--warn` the working stop (v277 §3.3). Neither is a valence:
+   * the crossover's meaning is carried by the histogram's sign, which is where
+   * `--pos`/`--neg` belong.
    */
   private renderMacd(
     macd: NonNullable<ChartIndicators['macd']>,
@@ -269,8 +270,8 @@ export class IndicatorPanes {
     palette: ChartPalette,
     pane: number,
   ): void {
-    const line = this.addLine(pane, palette.accent, MACD_REFERENCES);
-    const signal = this.addLine(pane, palette.warn, []);
+    const line = this.addLine(pane, palette.chart1, MACD_REFERENCES);
+    const signal = this.addLine(pane, palette.chart2, []);
     const histogram = this.track(
       this.chart.addSeries(
         HistogramSeries,
@@ -295,7 +296,7 @@ export class IndicatorPanes {
   }
 
   private renderRsi(rsi: ChartSeries, bars: ChartBar[], palette: ChartPalette, pane: number): void {
-    const line = this.addLine(pane, palette.accent, RSI_REFERENCES);
+    const line = this.addLine(pane, palette.chart1, RSI_REFERENCES);
     line.setData(seriesPoints(rsi, bars));
     this.addReferences(line, RSI_REFERENCES, palette);
   }

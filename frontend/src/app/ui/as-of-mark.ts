@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject } from
 
 import { PageLoader } from '../routing/page-loader.service';
 import { PageMemoryService, ServedMark } from '../routing/page-memory.service';
-import { focusHeading } from './focus-heading';
+import { BAR_HEADING_SELECTOR, focusHeading } from './focus-heading';
 import { timeInZone } from './format';
 
 /** The viewer's own zone, the one every other admin time is shown in. */
@@ -30,7 +30,7 @@ export function asOfText(mark: ServedMark, timeZone: string = viewerZone()): str
  * before its words change and carries only "updating". The failure is a
  * sibling `role="alert"` created by `@if`, so each failure is announced once
  * and anew. A clean refresh clears silently by design (anti-goal 3). Retry
- * hands focus to the page's own `<h1>`.
+ * hands focus to the page's heading, the top bar's h1 (v277 §3.1).
  */
 @Component({
   selector: 'sb-as-of-mark',
@@ -68,7 +68,7 @@ export class AsOfMark {
 
   /** Focus moves first: the button is destroyed when the state leaves `failed`. */
   protected retryFromTitle(): void {
-    focusHeading(this.host.nativeElement.closest('sb-page')?.querySelector<HTMLElement>('h1'));
+    focusHeading(this.host.nativeElement.ownerDocument.querySelector<HTMLElement>(BAR_HEADING_SELECTOR));
     this.loader.retry();
   }
 }

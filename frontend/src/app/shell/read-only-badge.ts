@@ -5,10 +5,10 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
  * non-interactive label, not a link or a control, so it takes no focus stop
  * and needs no 44px target.
  *
- * On a phone `compact` shortens the visible text to "Read-only" so a
- * 64-character username cannot push the bar into overflow; elsewhere the name
- * is truncated with an ellipsis past 16rem. The full sentence stays in `title`
- * and in a visually hidden span at every width.
+ * `compact` shortens the visible text to "Read-only": the shell sets it below
+ * 1920px, where the bar has no room for a name (v277 §3.1); from there the
+ * name shows, truncated past 16rem. Below 1024px the shell shows a lock on the
+ * profile button instead. The full sentence stays in `title` and in a visually hidden span.
  */
 @Component({
   selector: 'sb-read-only-badge',

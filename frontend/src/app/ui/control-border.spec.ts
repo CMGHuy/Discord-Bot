@@ -6,7 +6,7 @@ import { styleRules } from './testing/style-rules';
 
 /**
  * Spec v240 §1: inputs, selects and segmented controls are outlined in
- * --control-border (doctena blue in Navy, 3.28:1 on --surface, WCAG 1.4.11;
+ * --control-border (doctena blue in Navy, 3.07:1 on the overlay, WCAG 1.4.11;
  * the strong hairline under Black, index Decision 1). --border stays the
  * decorative panel and rule colour. One row per control rule: the file,
  * relative to src/, and its exact selector (the first rule with it).

@@ -39,7 +39,7 @@ describe('trading performance panel', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: EquityCandlesStore, useValue: equityCandlesStoreStub() },
-        { provide: ViewportService, useValue: { isPhone: signal(false) } },
+        { provide: ViewportService, useValue: { isPhone: signal(false), listboxSelect: signal(false) } },
         { provide: LiveValuesStore, useClass: FakeLiveValues },
       ],
     });
@@ -288,9 +288,10 @@ describe('trading performance panel', () => {
     const el = render({ selection: RANGE, stale: true, currency: '€' });
     expect(el.querySelector('.grid')!.classList.contains('stale')).toBe(true);
     expect(el.querySelector('.mobile-summary')!.classList.contains('stale')).toBe(true);
-    expect(el.querySelector('.stale-hint')!.textContent).toContain('showing the last figures');
+    expect(el.querySelector('.refetch-failed')!.textContent).toContain('showing the last figures');
+    expect(el.querySelector('.refetch-failed sb-icon.glyph')).not.toBeNull();
     expect(el.querySelector('.range-chip')).not.toBeNull();
-    expect(render({ currency: '€' }).querySelector('.stale-hint')).toBeNull();
+    expect(render({ currency: '€' }).querySelector('.refetch-failed')).toBeNull();
   });
 
   it('renders a missing payoff ratio as no value, never as zero', () => {
@@ -481,7 +482,8 @@ describe('trading performance scope on a phone (v181 §1)', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: EquityCandlesStore, useValue: equityCandlesStoreStub() },
-        { provide: ViewportService, useValue: { isPhone: signal(true) } },
+        // v277 §2.2: the phone preset picker is the native select.
+        { provide: ViewportService, useValue: { isPhone: signal(true), listboxSelect: signal(false) } },
       ],
     });
   });
@@ -544,7 +546,7 @@ describe('trading performance KPI strip (v186 D3)', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: EquityCandlesStore, useValue: equityCandlesStoreStub() },
-        { provide: ViewportService, useValue: { isPhone: signal(false) } },
+        { provide: ViewportService, useValue: { isPhone: signal(false), listboxSelect: signal(false) } },
         { provide: LiveValuesStore, useClass: FakeLiveValues },
       ],
     });
@@ -603,7 +605,7 @@ describe('trading performance leads with expectancy (v195 §5.2)', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: EquityCandlesStore, useValue: equityCandlesStoreStub() },
-        { provide: ViewportService, useValue: { isPhone: signal(false) } },
+        { provide: ViewportService, useValue: { isPhone: signal(false), listboxSelect: signal(false) } },
         { provide: LiveValuesStore, useClass: FakeLiveValues },
       ],
     });
@@ -698,7 +700,7 @@ describe('trading performance Open risk card', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: EquityCandlesStore, useValue: equityCandlesStoreStub() },
-        { provide: ViewportService, useValue: { isPhone: signal(false) } },
+        { provide: ViewportService, useValue: { isPhone: signal(false), listboxSelect: signal(false) } },
         { provide: LiveValuesStore, useClass: FakeLiveValues },
       ],
     });

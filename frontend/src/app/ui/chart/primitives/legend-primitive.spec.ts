@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { TICK_FALLBACK_PX } from '../chart-theme';
 import { LegendPrimitive, legendLayout } from './legend-primitive';
 
 const PALETTE = { text: '#fff', textMuted: '#999', surface: '#111' } as never;
@@ -33,7 +34,7 @@ function recordingContext() {
     set strokeStyle(value: string) { strokes.push(value); },
     get strokeStyle(): string { return strokes.at(-1) ?? ''; },
   };
-  return { context, fills, strokes };
+  return { context, fills, strokes, font: () => context.font };
 }
 
 function draw(legend: LegendPrimitive) {
@@ -45,12 +46,20 @@ function draw(legend: LegendPrimitive) {
   return recorded;
 }
 
-describe('LegendPrimitive.setPalette (v225)', () => {
-  const GRAPHITE = { text: '#e6e8eb', textMuted: '#9aa4b2', tooltipSurface: '#1f242b', tooltipBorder: '#2d333b' } as never;
+describe('LegendPrimitive text size (v277 §3.3)', () => {
+  it('writes its lines at the micro floor when the token cannot be resolved', () => {
+    // jsdom resolves no var() font-size, so this is the fallback path.
+    const legend = new LegendPrimitive({} as never, ['AAPL']);
+    expect(draw(legend).font()).toMatch(new RegExp(`^${TICK_FALLBACK_PX}px `));
+  });
+});
+
+describe('LegendPrimitive.setPalette (v225)',() => {
+  const DARK = { text: '#e6e8eb', textMuted: '#9aa4b2', tooltipSurface: '#1f242b', tooltipBorder: '#2d333b' } as never;
   const NAVY = { text: '#e6ecf5', textMuted: '#9fb0c8', tooltipSurface: '#172440', tooltipBorder: '#233453' } as never;
 
   it('draws the box and the lines in the palette it was last given', () => {
-    const legend = new LegendPrimitive(GRAPHITE, ['AAPL · 2w', 'EMA20']);
+    const legend = new LegendPrimitive(DARK, ['AAPL · 2w', 'EMA20']);
     expect(draw(legend).fills).toEqual(['#1f242b', '#e6e8eb', '#9aa4b2']);
     legend.setPalette(NAVY);
     const { fills, strokes } = draw(legend);
@@ -59,11 +68,11 @@ describe('LegendPrimitive.setPalette (v225)', () => {
   });
 
   it('asks the chart for a redraw when the palette changes, and is quiet before it is attached', () => {
-    const legend = new LegendPrimitive(GRAPHITE, ['AAPL']);
+    const legend = new LegendPrimitive(DARK, ['AAPL']);
     expect(() => legend.setPalette(NAVY)).not.toThrow();
     const requestUpdate = vi.fn();
     legend.attached({ requestUpdate } as never);
-    legend.setPalette(GRAPHITE);
+    legend.setPalette(DARK);
     expect(requestUpdate).toHaveBeenCalledTimes(1);
   });
 });

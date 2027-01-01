@@ -143,7 +143,7 @@ export class ConfirmDialog {
 
   private readonly holdProgressState = signal(0);
   /** The fill's target, 0..1: 1 as soon as a full-motion hold starts (CSS runs
-   *  it over --dur-draw), or a third per reduced-motion step; 0 when idle. */
+   *  it over --dur-hold), or a third per reduced-motion step; 0 when idle. */
   readonly holdProgress: Signal<number> = this.holdProgressState.asReadonly();
   protected readonly holding = signal(false);
   protected readonly holdStep = signal<HoldStep | null>(null);

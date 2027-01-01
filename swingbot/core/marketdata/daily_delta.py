@@ -40,7 +40,9 @@ Rules (per file, on its own basis):
   guard    alpaca-all only, after the write cut and before the lease (v266):
            rth_guard.screen_write holds a new bar with a held field and every
            later bar, keeps the whole cached frame for a held rewrite, and
-           record_result logs and counts on the refresher heartbeat.
+           record_result logs and counts on the refresher heartbeat. Before a
+           hold, Yahoo's bar for that day is compared (never stored): when it
+           agrees on every held field, the bar is kept.
   misses   a warm window miss serves the cached frame unchanged; a cold
            Alpaca (alpaca-all or alpaca-rth) full miss goes to the yfinance basis for this call
            (tagged yfinance-fallback); a refused symbol's full miss serves its
@@ -57,6 +59,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import os
+import time
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
@@ -350,18 +353,61 @@ def _check_source(ticker: str, fresh: pd.DataFrame, basis: str) -> None:
                          f"cannot be written to the {basis} cache")
 
 
+#: (ticker, day) -> monotonic time of the last Yahoo download that did not release
+#: the bar. The crawl retries a held bar every scan; Yahoo is asked again only after this.
+_SECOND_OPINION_RETRY_S = 1800.0
+_second_opinions: dict[tuple[str, date], float] = {}
+
+
+def _bar_on(frame: pd.DataFrame | None, day: date) -> dict | None:
+    """The frame's bar dated ``day``, or None."""
+    if frame is None or frame.empty:
+        return None
+    rows = _ohlcv(frame)
+    rows = rows[rows.index == pd.Timestamp(day)]
+    return None if rows.empty else rows.iloc[-1].to_dict()
+
+
+def _downloaded_yahoo_bar(ticker: str, day: date) -> dict | None:
+    try:
+        got = provider_window([ticker], day, day, BASIS_YF)
+    except yf_safe.BudgetDeferred:
+        return None
+    return _bar_on(got.get(ticker), day)
+
+
+def _yahoo_agrees(ticker: str, day: date, agrees) -> bool:
+    """rth_guard's second opinion: Yahoo's bar for ``day`` satisfies ``agrees``.
+    The cached yfinance bar first, then one download per retry window. Compared
+    only: nothing is written to either cache. No answer is a "no"."""
+    cached = _bar_on(read_daily(ticker, BASIS_YF), day)
+    if cached is not None and agrees(cached):
+        return True
+    key, asked = (ticker, day), time.monotonic()
+    last = _second_opinions.get(key)
+    if last is not None and asked - last < _SECOND_OPINION_RETRY_S:
+        return False
+    bar = _downloaded_yahoo_bar(ticker, day)
+    if bar is not None and agrees(bar):
+        _second_opinions.pop(key, None)
+        return True
+    _second_opinions[key] = asked
+    return False
+
+
 def _guarded(ticker: str, closed: pd.DataFrame, basis: str, now: datetime | None) -> pd.DataFrame:
     """v266: the RTH guard, before the lease (its 30-minute fetch never runs
     under it). alpaca-all only: new bars from the first held field on are
-    dropped; a held rewrite empties the frame, so the whole cached frame
-    stays. Logs and counts. alpaca-rth bars are never screened: they are
+    dropped unless Yahoo's bar agrees; a held rewrite empties the frame, so
+    the whole cached frame stays. Logs and counts. alpaca-rth bars are never screened: they are
     rebuilt from the guard's own 30-minute bins, so attribution would be
     circular (controller decision, 2026-12-04)."""
     if basis != BASIS_ALPACA or closed.empty:
         return closed
     cached = read_daily(ticker, basis)
     cached = _ohlcv(cached) if cached is not None and not cached.empty else None
-    new, rewritten = rth_guard.screen_write(ticker, closed, cached, now=now or _utc_now())
+    new, rewritten = rth_guard.screen_write(ticker, closed, cached, now=now or _utc_now(),
+                                            confirm=_yahoo_agrees)
     rth_guard.record_result(new, ticker)
     rth_guard.record_result(rewritten, ticker, rewrite=True)
     return rewritten.kept

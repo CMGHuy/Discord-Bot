@@ -16,18 +16,8 @@
   gap: var(--space-4) var(--space-10);
   min-width: 0;
 }
-/* v195 §1.3: sentence case as given, in the UI face. Level 1 is the
-   20px title step (sb-page's title takes it in Phase 4); level 2 marks
-   a section above several panels, so it sits a step above their 13px
-   titles. */
-h1 {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-title);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
+/* v195 §1.3: sentence case as given, in the UI face. The h2 marks a section
+   above several panels, a step above their 13px titles. */
 h2 {
   margin: 0;
   font-family: var(--font-sans);

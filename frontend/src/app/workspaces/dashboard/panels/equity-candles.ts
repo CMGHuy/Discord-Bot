@@ -17,6 +17,8 @@ import {
   CandlestickSeries,
   IChartApi,
   ISeriesApi,
+  LineSeries,
+  SeriesType,
   Time,
   TickMarkType,
   createChart,
@@ -28,16 +30,20 @@ import { Async } from '../../../ui/async';
 import { Button } from '../../../ui/button';
 import { BaselinePrimitive } from '../../../ui/chart/primitives/baseline-primitive';
 import { ChartTarget, TimeWindow, bucketEndInstant, bucketStartInstant, windowBounds, LogicalWindow, inWindowCandles, nextTimeframe, rangeStats, shouldLoadOlder } from './equity-range.model';
-import { ChartPalette, applyChartTheme, chartPalette, priceFormat, token } from '../../../ui/chart/chart-theme';
+import { ChartPalette, applyChartTheme, candleTimeScale, chartPalette, priceFormat, token } from '../../../ui/chart/chart-theme';
 import { ViewportService } from '../../../ui/breakpoints';
+import { CLOCK } from '../../../ui/clock';
 import { ThemeService } from '../../../ui/theme.service';
 import { VLinePrimitive } from '../../../ui/chart/primitives/vline-primitive';
 import { EQUITY_BASES, EQUITY_TIMEFRAMES } from '../../../ui/equity-chart-prefs';
 import { Hint } from '../../../ui/hint';
 import { SegmentOption, Segmented } from '../../../ui/segmented';
 import { Field } from '../../../ui/field';
+import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import {
   WallSpan,
+  askedSpan,
+  candlesInSpan,
   chartRangeFor,
   stepDownBlocked,
   wallSpan,
@@ -55,6 +61,8 @@ import {
   seamIndex,
   changedCandles,
   toSeriesData,
+  drawsAsLine,
+  toLineData,
 } from './equity-candles.model';
 
 /** The candle series' six colours: bodies, borders and wicks by side. */
@@ -64,6 +72,11 @@ function candleSeriesColors(palette: ChartPalette) {
     borderUpColor: palette.up, borderDownColor: palette.down,
     wickUpColor: palette.up, wickDownColor: palette.down,
   };
+}
+
+/** The line that stands in for fewer than twelve candles, in the ink every equity curve uses. */
+function lineSeriesColors(palette: ChartPalette) {
+  return { color: palette.accent, lineWidth: 2 } as const;
 }
 
 /** v246 §A3: room above and below the candles, so the newest candle's
@@ -86,12 +99,14 @@ export function wholeTickLabel(time: Time, type: TickMarkType): string | null {
  *  render() and a theme flip, because applyChartTheme() alone resets timeVisible.
  *  v246 §A3: the left edge is fixed, so lightweight-charts keeps the leftmost
  *  tick label inside the axis instead of cutting it in half (the stray ")"). */
-function timeScaleOptions(data: EquityCandlesResponse | null) {
+function timeScaleOptions(data: EquityCandlesResponse | null, line: boolean) {
   return {
     timeVisible: data ? isIntraday(data.tf) : false,
     secondsVisible: false,
     tickMarkFormatter: wholeTickLabel,
     fixLeftEdge: true,
+    // A line has no body to cap: its few points span the plot (0 = no cap).
+    ...(line ? { maxBarSpacing: 0 } : candleTimeScale()),
   };
 }
 
@@ -154,31 +169,33 @@ export function targetNeedsOlder(
 @Component({
   selector: 'sb-equity-candles',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Async, Segmented, Button, Hint, Field],
+  imports: [Async, Segmented, Button, Hint, Field, ChartToolbar],
   template: `
     <!-- v246 §A2: each toggle sits in a captioned sb-field ("Interval",
          "Trades"), the label line and bottom edge every control row shares;
          each group's name holds its caption's word. -->
-    <div class="controls">
-      <sb-field label="Interval" size="auto" [fullRow]="true">
-        <sb-segmented
-          class="timeframe"
-          label="Candle interval"
-          [options]="timeframeOptions"
-          [value]="store.tf()"
-          (valueChange)="onTimeframe($event)"
-        />
-      </sb-field>
-      <sb-field label="Trades" size="auto" [fullRow]="true">
-        <sb-segmented
-          class="basis"
-          label="Trades counted"
-          [options]="basisOptions"
-          [value]="store.basis()"
-          (valueChange)="onBasis($event)"
-        />
-      </sb-field>
-    </div>
+    <sb-chart-toolbar class="toolbar" [showFullscreen]="false">
+      <div chart-controls class="controls">
+        <sb-field label="Interval" size="auto" [fullRow]="true">
+          <sb-segmented
+            class="timeframe"
+            label="Candle interval"
+            [options]="timeframeOptions"
+            [value]="store.tf()"
+            (valueChange)="onTimeframe($event)"
+          />
+        </sb-field>
+        <sb-field label="Trades" size="auto" [fullRow]="true">
+          <sb-segmented
+            class="basis"
+            label="Trades counted"
+            [options]="basisOptions"
+            [value]="store.basis()"
+            (valueChange)="onBasis($event)"
+          />
+        </sb-field>
+      </div>
+    </sb-chart-toolbar>
     @if (readout().length) {
       <p class="readout">
         @for (part of readout(); track $index) {
@@ -197,6 +214,7 @@ export function targetNeedsOlder(
         [empty]="state() === 'empty'"
         emptyReason="no-data-yet"
         [emptyTitle]="emptyTitle()"
+        emptyWhen="Candles appear here once equity has changed within a period of this timeframe."
         shape="figure"
         (retry)="store.load()"
       />
@@ -265,7 +283,9 @@ export class EquityCandles {
 
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private chart: IChartApi | null = null;
-  private series: ISeriesApi<'Candlestick'> | null = null;
+  private series: ISeriesApi<SeriesType> | null = null;
+  /** v277 §3.3: the series on the chart is the line, not the candles. */
+  private line = false;
   protected seam: VLinePrimitive | null = null;
   protected baseline: BaselinePrimitive | null = null;
   private renderedView = '';
@@ -289,6 +309,7 @@ export class EquityCandles {
   private resizeObserver: ResizeObserver | null = null;
 
   private readonly theme = inject(ThemeService);
+  private readonly clock = inject(CLOCK);
   /** v246 §A3: below 640px the balance above the chart is the last value. */
   private readonly viewport = inject(ViewportService);
 
@@ -303,6 +324,10 @@ export class EquityCandles {
 
   private readonly hoverIndex = signal<number | null>(null);
   protected readonly visible = signal<LogicalWindow | null>(null);
+  /** The span the last preset asked for, until a hand moves the chart (v277 §3.3). The 12px body cap
+   *  makes a wide chart show candles on either side of a short span, so the figures and the auto
+   *  timeframe judge the span, not everything on screen. */
+  private readonly asked = signal<WallSpan | null>(null);
   /** The partner dragged or zoomed the time axis since the last reset or
    *  programmatic move. */
   private readonly moved = signal(false);
@@ -329,7 +354,11 @@ export class EquityCandles {
 
   /** The whole buckets in view (spec v181 §4): readout, baseline and, in
    *  part 2, the KPI window all read this one list. */
-  protected readonly inWindow = computed(() => inWindowCandles(this.visible(), this.candles()));
+  protected readonly inWindow = computed(() => {
+    const asked = this.asked();
+    const tf = this.store.data()?.tf;
+    return asked && tf ? candlesInSpan(asked, this.candles(), tf) : inWindowCandles(this.visible(), this.candles());
+  });
 
   private readonly hovered = computed(() => {
     const index = this.hoverIndex();
@@ -433,6 +462,7 @@ export class EquityCandles {
   /** Every visible-range change, user or programmatic: remember it, report
    *  the live edge, and page in older history near the left edge. */
   protected onVisibleRange(range: LogicalWindow | null): void {
+    if (range !== null && this.movedByHand()) this.asked.set(null);
     this.visible.set(range);
     const atEdge = isAtLiveEdge(range, this.candles().length);
     if (atEdge !== this.store.atLiveEdge()) this.store.setAtLiveEdge(atEdge);
@@ -445,7 +475,9 @@ export class EquityCandles {
   }
 
   /** v181 §3: more than 250 bars → one step coarser, fewer than 15 → one
-   *  step finer, written like a manual pick. The span is kept for the restore. */
+   *  step finer, written like a manual pick. The span is kept for the restore.
+   *  The 12px body cap keeps a wide chart above 15 candles, so by hand the finer
+   *  step is reached on a narrow plot only; a preset reaches it through `asked`. */
   private autoTimeframe(): void {
     const data = this.store.data();
     if (!data || this.pendingSpan) return;
@@ -456,6 +488,11 @@ export class EquityCandles {
     if (next === data.tf || !span) return;
     this.pendingSpan = { tf: next, span };
     this.store.setTimeframe(next);
+  }
+
+  /** A range change the partner made, not one this component made. */
+  private movedByHand(): boolean {
+    return !this.programmatic && this.gesture;
   }
 
   private moveProgrammatically(fn: () => void): void {
@@ -484,7 +521,7 @@ export class EquityCandles {
   private reportUserRange(range: LogicalWindow | null): void {
     const tf = this.store.data()?.tf;
     if (this.programmatic) this.armRelease();
-    if (this.programmatic || !this.gesture || range === null || !tf) return;
+    if (!this.movedByHand() || range === null || !tf) return;
     this.moved.set(true);
     const bounds = windowBounds(this.inWindow(), tf);
     if (bounds) this.rangeChange.emit(bounds);
@@ -503,7 +540,11 @@ export class EquityCandles {
     this.pendingSpan = null;
     this.moved.set(false);
     const range = target.window ? targetLogicalRange(target.window, this.candles(), data.tf) : null;
+    const stillOpen = target.window !== null && Date.parse(target.window.to) > untracked(this.clock);
+    this.asked.set(range && askedSpan(inWindowCandles(range, this.candles()), this.candles(), data.tf, stillOpen));
     this.moveProgrammatically(() => this.moveTo(range, target.window !== null));
+    // A capped chart may not move at all, so no range event would come to step the timeframe.
+    if (this.asked()) this.autoTimeframe();
   }
 
   /** Not yet: already shown, nothing loaded, no chart, hidden, or a page in flight. */
@@ -568,14 +609,8 @@ export class EquityCandles {
     // never sets sizing and resets timeVisible, hence the time scale after it.
     const chart = createChart(element, { autoSize: true });
     applyChartTheme(chart, palette);
-    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data()) });
-    const series = chart.addSeries(CandlestickSeries, {
-      ...candleSeriesColors(palette),
-      priceLineVisible: false,
-      lastValueVisible: !this.viewport.isPhone(),
-      priceFormat,
-    });
-    series.priceScale().applyOptions({ scaleMargins: CANDLE_SCALE_MARGINS });
+    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data(), this.line) });
+    const series = this.addSeries(chart);
     this.baseline = new BaselinePrimitive();
     series.attachPrimitive(this.baseline);
     this.seam = new VLinePrimitive();
@@ -596,6 +631,36 @@ export class EquityCandles {
     }
   }
 
+  /** The series for the current shape: candles, or the line. */
+  private addSeries(chart: IChartApi): ISeriesApi<SeriesType> {
+    const palette = chartPalette();
+    const shared = { priceLineVisible: false, lastValueVisible: !this.viewport.isPhone(), priceFormat };
+    const series: ISeriesApi<SeriesType> = this.line
+      ? chart.addSeries(LineSeries, { ...lineSeriesColors(palette), ...shared })
+      : chart.addSeries(CandlestickSeries, { ...candleSeriesColors(palette), ...shared });
+    series.priceScale().applyOptions({ scaleMargins: CANDLE_SCALE_MARGINS });
+    return series;
+  }
+
+  /** Swaps candles and line when `count` crosses the rule; true when it did. Called on a data load
+   *  only, and never under the partner's hand: a load that lands mid-pan keeps the drawn shape
+   *  until the next one. The seam and the baseline move to the new series. */
+  private reshape(chart: IChartApi, count: number): boolean {
+    const line = drawsAsLine(count);
+    if (count === 0 || line === this.line || this.gesture) return false;
+    this.line = line;
+    const previous = this.series;
+    const next = this.addSeries(chart);
+    for (const primitive of [this.baseline, this.seam]) {
+      if (!primitive) continue;
+      previous?.detachPrimitive(primitive);
+      next.attachPrimitive(primitive);
+    }
+    if (previous) chart.removeSeries(previous);
+    this.series = next;
+    return true;
+  }
+
   /** v225: what create() copied out of the palette, re-applied on a flip. */
   private restyle(): void {
     const chart = this.chart;
@@ -603,24 +668,35 @@ export class EquityCandles {
     if (!chart || !series) return;
     const palette = chartPalette();
     applyChartTheme(chart, palette);
-    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data()) });
-    series.applyOptions(candleSeriesColors(palette));
+    chart.applyOptions({ timeScale: timeScaleOptions(this.store.data(), this.line) });
+    series.applyOptions(this.line ? lineSeriesColors(palette) : candleSeriesColors(palette));
   }
 
   private render(data: EquityCandlesResponse | null, points: CandlestickData<Time>[]): void {
     const chart = this.chart;
-    const series = this.series;
-    if (!chart || !series) return;
+    if (!chart || !this.series) return;
     this.hoverIndex.set(null);
-    this.moveProgrammatically(() => series.setData(points));
-    chart.applyOptions({ timeScale: timeScaleOptions(data) });
+    let swapped = false;
+    this.moveProgrammatically(() => {
+      swapped = this.reshape(chart, points.length);
+      this.draw(points);
+    });
+    chart.applyOptions({ timeScale: timeScaleOptions(data, this.line) });
     const seam = data ? seamIndex(this.candles()) : -1;
     this.seam?.setLine(seam >= 0
       ? { time: points[seam].time, label: SEAM_LABEL, color: this.colors().faint, textColor: this.colors().muted }
       : null);
     const view = data ? `${data.tf}/${data.basis}` : '';
-    if (view && view !== this.renderedView) this.pendingView = view;
+    if (view && (swapped || view !== this.renderedView)) this.pendingView = view;
+    // A swap refits the chart, so the preset it was showing has to land again.
+    if (swapped && view === this.renderedView) this.appliedSeq = null;
     this.fitWhenVisible();
+  }
+
+  /** One point on a line is a marker: a line needs two. */
+  private draw(points: CandlestickData<Time>[]): void {
+    if (this.line) this.series?.applyOptions({ pointMarkersVisible: points.length === 1 });
+    this.series?.setData(this.line ? toLineData(points) : points);
   }
 
   /** The host is display:none while the first answer loads, so a fit run
@@ -639,6 +715,8 @@ export class EquityCandles {
     this.renderedView = view;
     this.pendingView = '';
     this.pendingSpan = null;
+    if (!restore) this.asked.set(null);
+    else if (this.asked()) this.autoTimeframe();
   }
 
   /** The recorded span, once the step's own timeframe has candles to show it on. */

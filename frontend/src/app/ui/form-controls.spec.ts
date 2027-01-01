@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TestBed } from '@angular/core/testing';
-import { Component, provideZonelessChangeDetection } from '@angular/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Component, WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Checkbox, Select, TextArea, TextInput } from './form-controls';
+import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
+import { ViewportService } from './breakpoints';
+import { Checkbox, Select, TYPEAHEAD_MS, TextArea, TextInput } from './form-controls';
 import { Field } from './field';
 import { componentCss, ruleBody } from './testing/component-css';
+import { viewportStub } from './testing/viewport-stub';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/form-controls.ts'), 'utf8');
 /** v252: the three form controls' compiled CSS, wherever it lives. */
@@ -342,5 +345,442 @@ describe('v275: sb-textarea', () => {
     expect(ruleBody(css, 'textarea:focus-visible')).toBe('outline: 1px solid var(--accent); outline-offset: 1px;');
     expect(ruleBody(css, '.field-error')).toContain('color: var(--neg);');
     expect(css).not.toContain('--text-faint');
+  });
+});
+
+/* -- v277 §2.2: the listbox mode -------------------------------------------- */
+
+const LIST_OPTIONS = [
+  { value: 'rsi', label: 'RSI' },
+  { value: 'macd', label: 'MACD' },
+  { value: 'bb', label: 'Bollinger bands' },
+  { value: 'mfi', label: 'MFI' },
+];
+
+@Component({
+  imports: [Field, Select],
+  template: `
+    <sb-select id="strategy" label="Strategy" placeholder="Any strategy"
+      [options]="options" [(value)]="value" [disabled]="off()" />
+    <sb-field id="f-horizon" label="Horizon" size="s">
+      <sb-select id="horizon" [options]="options" />
+    </sb-field>
+    <p class="elsewhere">Elsewhere</p>
+  `,
+})
+class ListHost {
+  readonly options = LIST_OPTIONS;
+  readonly value = signal('');
+  readonly off = signal(false);
+}
+
+describe('sb-select listbox mode (v277 §2.2)', () => {
+  let fixture: ComponentFixture<ListHost>;
+  let stub: Partial<ViewportService>;
+  const el = () => fixture.nativeElement as HTMLElement;
+  const trigger = (id = 'strategy') => el().querySelector(`#${id} button.select-trigger`) as HTMLButtonElement;
+  const list = (id = 'strategy') => el().querySelector(`#${id} ul.select-list`) as HTMLElement;
+  const options = (id = 'strategy') => [...list(id).querySelectorAll<HTMLElement>('li.select-option')];
+  const fire = (target: EventTarget, event: Event) => {
+    target.dispatchEvent(event);
+    fixture.detectChanges();
+  };
+  const click = () => new MouseEvent('click', { bubbles: true });
+
+  function mount(listboxSelect: boolean): void {
+    stub = viewportStub('md', { finePointer: listboxSelect, listboxSelect });
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), { provide: ViewportService, useValue: stub }],
+    });
+    fixture = TestBed.createComponent(ListHost);
+    fixture.detectChanges();
+  }
+
+  it('keeps the native select, unchanged, when the mode is native', () => {
+    mount(false);
+    expect(el().querySelector('#strategy .select-trigger')).toBeNull();
+    expect([...el().querySelectorAll('#strategy select option')].map((o) => o.textContent!.trim()))
+      .toEqual(['Any strategy', 'RSI', 'MACD', 'Bollinger bands', 'MFI']);
+  });
+
+  it('draws a combobox trigger and a listbox in place of the select', () => {
+    mount(true);
+    expect(el().querySelector('#strategy select')).toBeNull();
+    const t = trigger();
+    expect([t.type, t.getAttribute('role'), t.getAttribute('aria-haspopup'), t.getAttribute('aria-expanded')])
+      .toEqual(['button', 'combobox', 'listbox', 'false']);
+    expect(t.getAttribute('aria-controls')).toBe(list().id);
+    expect(t.hasAttribute('aria-activedescendant')).toBe(false);
+    expect([list().getAttribute('role'), list().getAttribute('popover')]).toEqual(['listbox', 'manual']);
+    expect(list().classList).toContain('elev-overlay');
+    expect(list().closest('label')).toBeNull();
+    expect(options().map((o) => [o.getAttribute('role'), o.textContent!.trim()])).toEqual([
+      ['option', 'Any strategy'], ['option', 'RSI'], ['option', 'MACD'], ['option', 'Bollinger bands'], ['option', 'MFI'],
+    ]);
+    expect(new Set(options().map((o) => o.id)).size).toBe(5);
+    expect(t.textContent!.trim()).toBe('Any strategy');
+  });
+
+  it('keeps the visible label and the names sb-field gives, on the trigger and the list', () => {
+    mount(true);
+    expect(el().querySelector('#strategy label .sb-label')!.textContent!.trim()).toBe('Strategy');
+    // The <label> names the trigger, as it names the native select.
+    expect(trigger().hasAttribute('aria-label')).toBe(false);
+    expect(list().getAttribute('aria-label')).toBe('Strategy');
+    expect(trigger('horizon').getAttribute('aria-label')).toBe('Horizon');
+    expect(list('horizon').getAttribute('aria-label')).toBe('Horizon');
+    expect(el().querySelector('#horizon')!.classList).toContain('in-field');
+  });
+
+  it('ties each visible label to its own trigger by for and id', () => {
+    mount(true);
+    const label = el().querySelector<HTMLLabelElement>('#strategy label')!;
+    expect(trigger().id).not.toBe('');
+    expect(label.htmlFor).toBe(trigger().id);
+    expect(trigger('horizon').id).not.toBe(trigger().id);
+  });
+
+  it('opens on a click with the selected option active and marked selected', () => {
+    mount(true);
+    fixture.componentInstance.value.set('macd');
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('MACD');
+    fire(trigger(), click());
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(list().hasAttribute(POPOVER_OPEN_ATTR)).toBe(true);
+    expect(trigger().getAttribute('aria-activedescendant')).toBe(options()[2].id);
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true', 'false', 'false']);
+    expect(options()[2].classList).toContain('active');
+  });
+
+  it('chooses an option on click, closes, and gives focus back to the trigger', () => {
+    mount(true);
+    fire(trigger(), click());
+    fire(options()[4], click());
+    expect(fixture.componentInstance.value()).toBe('mfi');
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(trigger().hasAttribute('aria-activedescendant')).toBe(false);
+    expect(list().hasAttribute(POPOVER_OPEN_ATTR)).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+    expect(trigger().textContent!.trim()).toBe('MFI');
+  });
+
+  it('keeps focus on the trigger while an option is pressed, and follows the pointer', () => {
+    mount(true);
+    fire(trigger(), click());
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true });
+    fire(options()[1], press);
+    expect(press.defaultPrevented).toBe(true);
+    fire(options()[3], new Event('pointermove', { bubbles: true }));
+    expect(trigger().getAttribute('aria-activedescendant')).toBe(options()[3].id);
+  });
+
+  it('closes on a second click of the trigger, or a press outside, without choosing', () => {
+    mount(true);
+    fire(trigger(), click());
+    fire(trigger(), click());
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    fire(trigger(), click());
+    fire(el().querySelector('.elsewhere')!, new Event('pointerdown', { bubbles: true }));
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.componentInstance.value()).toBe('');
+  });
+
+  it('disables the trigger and closes an open list when disabled', () => {
+    mount(true);
+    fire(trigger(), click());
+    fixture.componentInstance.off.set(true);
+    fixture.detectChanges();
+    expect(list().querySelector('.active')).toBeNull();
+    expect(trigger().disabled).toBe(true);
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('swaps to the native select when the mode changes, and comes back closed', () => {
+    mount(true);
+    fire(trigger(), click());
+    const mode = stub.listboxSelect as WritableSignal<boolean>;
+    mode.set(false);
+    fixture.detectChanges();
+    expect(el().querySelector('#strategy select')).not.toBeNull();
+    mode.set(true);
+    fixture.detectChanges();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('draws the trigger as the select\'s twin and the list from tokens', () => {
+    const css = componentCss('app/ui/form-controls.ts', 'sb-select');
+    const twin = ruleBody(css, '.select-trigger');
+    for (const declaration of [
+      'height: var(--control-h)', 'width: var(--sb-control-w, auto)', 'max-width: 100%', 'background: var(--bg)',
+      'border: 1px solid var(--control-border)', 'border-radius: var(--panel-inner-radius)',
+      'color: var(--text)', 'font-size: var(--text-control)',
+    ]) expect(twin, declaration).toContain(declaration);
+    expect(ruleBody(css, '.select-trigger:hover:not(:disabled)')).toBe(ruleBody(css, 'select:hover:not(:disabled)'));
+    expect(ruleBody(css, '.select-trigger:focus-visible')).toBe(ruleBody(css, 'select:focus-visible'));
+    expect(ruleBody(css, '.select-trigger:disabled')).toContain('opacity: 0.45');
+    expect(ruleBody(css, '.select-value')).toContain('text-overflow: ellipsis');
+  });
+
+  it('lets the list scroll inside the overlay surface, with the active and selected options marked', () => {
+    const css = componentCss('app/ui/form-controls.ts', 'sb-select');
+    const list = ruleBody(css, '.select-list');
+    for (const declaration of ['list-style: none', 'overflow-y: auto', 'max-height: calc(var(--control-h) * 8)']) {
+      expect(list, declaration).toContain(declaration);
+    }
+    // The surface, border and shadow are .elev-overlay's, never restated here.
+    expect(list).not.toMatch(/background|border|box-shadow/);
+    expect(ruleBody(css, '.select-option.active')).toBe('background: var(--surface-raised);');
+    expect(ruleBody(css, ".select-option[aria-selected='true']")).toBe('color: var(--accent);');
+  });
+
+  /* -- keyboard (V277-24) -- */
+  const key = (name: string, init: KeyboardEventInit = {}) =>
+    new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
+  const press = (name: string, init?: KeyboardEventInit): KeyboardEvent => {
+    const event = key(name, init);
+    fire(trigger(), event);
+    return event;
+  };
+  const expanded = () => trigger().getAttribute('aria-expanded');
+  const activeLabel = () =>
+    document.getElementById(trigger().getAttribute('aria-activedescendant') ?? '')?.textContent?.trim() ?? null;
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['ArrowDown', 'ArrowUp', 'Enter', ' '])('opens on %j with the selected option active', (name) => {
+    mount(true);
+    fixture.componentInstance.value.set('bb');
+    fixture.detectChanges();
+    const event = press(name);
+    expect(expanded()).toBe('true');
+    expect(event.defaultPrevented).toBe(true);
+    expect(activeLabel()).toBe('Bollinger bands');
+  });
+
+  it('opens on Home at the first option and on End at the last', () => {
+    mount(true);
+    press('End');
+    expect(activeLabel()).toBe('MFI');
+    press('Escape');
+    press('Home');
+    expect(activeLabel()).toBe('Any strategy');
+  });
+
+  it('moves the active option with the arrows, Home and End, without wrapping or choosing', () => {
+    mount(true);
+    press('ArrowDown');
+    expect(activeLabel()).toBe('Any strategy');
+    press('ArrowDown');
+    expect(activeLabel()).toBe('RSI');
+    for (let i = 0; i < 6; i++) press('ArrowDown');
+    expect(activeLabel()).toBe('MFI');
+    press('ArrowUp');
+    expect(activeLabel()).toBe('Bollinger bands');
+    press('Home');
+    press('ArrowUp');
+    expect(activeLabel()).toBe('Any strategy');
+    press('End');
+    expect(activeLabel()).toBe('MFI');
+    expect(fixture.componentInstance.value()).toBe('');
+    expect(expanded()).toBe('true');
+  });
+
+  it('chooses the active option on Enter or Space and keeps focus on the trigger', () => {
+    mount(true);
+    trigger().focus();
+    press('ArrowDown');
+    press('ArrowDown');
+    press('ArrowDown');
+    const enter = press('Enter');
+    expect([fixture.componentInstance.value(), expanded(), enter.defaultPrevented]).toEqual(['macd', 'false', true]);
+    expect(document.activeElement).toBe(trigger());
+    press('ArrowDown');
+    press('ArrowDown');
+    press(' ');
+    expect([fixture.componentInstance.value(), expanded()]).toEqual(['bb', 'false']);
+  });
+
+  it('closes on Escape without choosing, and keeps the key from a drawer around it', () => {
+    mount(true);
+    trigger().focus();
+    let reached = 0;
+    const onKey = () => (reached += 1);
+    document.addEventListener('keydown', onKey);
+    try {
+      press('ArrowDown');
+      press('ArrowDown');
+      const escape = press('Escape');
+      expect([expanded(), fixture.componentInstance.value(), escape.defaultPrevented]).toEqual(['false', '', true]);
+      expect(document.activeElement).toBe(trigger());
+      // ArrowDown twice reached the document; the open-list Escape did not.
+      expect(reached).toBe(2);
+      // Closed, Escape is not the select's: it keeps its default for a drawer.
+      expect(press('Escape').defaultPrevented).toBe(false);
+    } finally {
+      document.removeEventListener('keydown', onKey);
+    }
+  });
+
+  it('chooses the active option on Tab and lets focus move on', () => {
+    mount(true);
+    press('ArrowDown');
+    press('ArrowDown');
+    press('ArrowDown');
+    const tab = press('Tab');
+    expect([fixture.componentInstance.value(), expanded(), tab.defaultPrevented]).toEqual(['macd', 'false', false]);
+  });
+
+  it('opens on a typed letter and finds options by prefix, one search per pause', () => {
+    mount(true);
+    vi.useFakeTimers();
+    press('b');
+    expect([expanded(), activeLabel()]).toEqual(['true', 'Bollinger bands']);
+    press('m');
+    expect(activeLabel()).toBe('Bollinger bands');
+    vi.advanceTimersByTime(TYPEAHEAD_MS);
+    press('M');
+    expect(activeLabel()).toBe('MFI');
+    press('m');
+    expect(activeLabel()).toBe('MACD');
+    vi.advanceTimersByTime(TYPEAHEAD_MS);
+    press('a');
+    press('n');
+    press('y');
+    expect(activeLabel()).toBe('Any strategy');
+    expect(fixture.componentInstance.value()).toBe('');
+  });
+
+  it('cancels the Space keyup, so the button\'s own click cannot close what keydown opened', () => {
+    mount(true);
+    press(' ');
+    const up = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+    fire(trigger(), up);
+    expect([up.defaultPrevented, expanded()]).toEqual([true, 'true']);
+  });
+
+  it('does not treat a shortcut chord as typing', () => {
+    mount(true);
+    const chord = press('b', { ctrlKey: true });
+    expect([expanded(), chord.defaultPrevented]).toEqual(['false', false]);
+  });
+
+  it('builds the type-ahead window from one exported constant', () => {
+    expect(TYPEAHEAD_MS).toBe(500);
+  });
+
+  it('scrolls the active option into view as it moves', () => {
+    const scroll = vi.fn();
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    try {
+      mount(true);
+      press('End');
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+    } finally {
+      proto.scrollIntoView = saved;
+    }
+  });
+
+  it('leaves the list closed when the visible caption is pressed', () => {
+    mount(true);
+    const caption = el().querySelector('#strategy .sb-label')!;
+    const pressCaption = () => {
+      fire(caption, new Event('pointerdown', { bubbles: true }));
+      fire(caption, new MouseEvent('click', { bubbles: true, cancelable: true }));
+    };
+    fire(trigger(), click());
+    pressCaption();
+    expect(expanded()).toBe('false');
+    // Closed already, the caption only focuses, as a native select's label does.
+    pressCaption();
+    expect(expanded()).toBe('false');
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('scrolls only once the list is shown, so a selected option below the fold comes into view', () => {
+    const shown: boolean[] = [];
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = function scrollSpy(this: Element) {
+      shown.push(this.parentElement!.hasAttribute(POPOVER_OPEN_ATTR));
+    };
+    try {
+      mount(true);
+      fixture.componentInstance.value.set('mfi');
+      fixture.detectChanges();
+      press('ArrowDown');
+      expect(shown.at(-1)).toBe(true);
+    } finally {
+      proto.scrollIntoView = saved;
+    }
+  });
+
+  it('forgets the search when the list closes, so reopening starts a new one', () => {
+    mount(true);
+    vi.useFakeTimers();
+    press('b');
+    press('Escape');
+    press('m');
+    expect(activeLabel()).toBe('MACD');
+  });
+
+  it('keeps one search, spaces included, while the keys stay within the window of each other', () => {
+    mount(true);
+    vi.useFakeTimers();
+    for (const char of 'bollinger ') {
+      press(char);
+      vi.advanceTimersByTime(TYPEAHEAD_MS - 100);
+    }
+    expect([expanded(), activeLabel(), fixture.componentInstance.value()]).toEqual(['true', 'Bollinger bands', '']);
+  });
+
+  it.each([
+    ['Alt+Home', 'Home', { altKey: true }],
+    ['Ctrl+ArrowDown', 'ArrowDown', { ctrlKey: true }],
+    ['Meta+Enter', 'Enter', { metaKey: true }],
+    ['Alt+Escape', 'Escape', { altKey: true }],
+    ['Ctrl+Tab', 'Tab', { ctrlKey: true }],
+    ['Ctrl+Alt+ArrowUp', 'ArrowUp', { ctrlKey: true, altKey: true }],
+  ])('leaves %s to the browser, open or closed', (_, name, init) => {
+    mount(true);
+    expect([press(name, init).defaultPrevented, expanded()]).toEqual([false, 'false']);
+    press('ArrowDown');
+    press('ArrowDown');
+    expect([press(name, init).defaultPrevented, expanded(), activeLabel()]).toEqual([false, 'true', 'RSI']);
+    expect(fixture.componentInstance.value()).toBe('');
+  });
+
+  it('opens on Alt+ArrowDown and chooses the active option on Alt+ArrowUp', () => {
+    mount(true);
+    // Closed, Alt+ArrowUp is not the select's.
+    expect([press('ArrowUp', { altKey: true }).defaultPrevented, expanded()]).toEqual([false, 'false']);
+    const down = press('ArrowDown', { altKey: true });
+    expect([down.defaultPrevented, expanded()]).toEqual([true, 'true']);
+    press('ArrowDown');
+    const up = press('ArrowUp', { altKey: true });
+    expect([up.defaultPrevented, expanded(), fixture.componentInstance.value()]).toEqual([true, 'false', 'rsi']);
+  });
+
+  it('scrolls for opening and keys only, never to follow the pointer', () => {
+    const scroll = vi.fn();
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    const hover = (index: number) => fire(options()[index], new Event('pointermove', { bubbles: true }));
+    try {
+      mount(true);
+      press('End');
+      scroll.mockClear();
+      hover(1);
+      expect(activeLabel()).toBe('RSI');
+      expect(scroll).not.toHaveBeenCalled();
+      // The same option the keys last reached still scrolls back into view.
+      press('End');
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      proto.scrollIntoView = saved;
+    }
   });
 });

@@ -12,12 +12,8 @@
   scrollbar-width: thin;
   border: 1px solid var(--control-border);
   border-radius: var(--panel-inner-radius);
-  position: relative;
-  isolation: isolate;
 }
 .segment {
-  position: relative;
-  z-index: 1;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -27,8 +23,8 @@
   justify-content: center;
   padding: 0 var(--space-10);
   background: transparent;
-  border: 0;
-  border-left: 1px solid var(--border);
+  border: 1px solid transparent;
+  border-left-color: var(--border);
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--text-table);
@@ -38,9 +34,9 @@
   @include transition(color, background);
 }
 .segment:first-child {
-  border-left: 0;
+  border-left-color: transparent;
 }
-/* v195 Phase 2: hover is the raised step; the accent tint is the selected segment's alone. */
+/* v195 Phase 2: hover is the raised step; the accent outline is the selected segment's alone. */
 .segment:not(.current):hover {
   color: var(--text);
   background: var(--surface-raised);
@@ -49,11 +45,11 @@
   outline: 1px solid var(--accent);
   outline-offset: -2px;
 }
-.current {
-  color: var(--text);
+/* v277 §2.5: outlined, as a pressed button is: accent text and border, no fill. */
+.segment.current {
+  color: var(--accent);
+  border-color: var(--accent);
 }
-/* v256 §1: the one pill; the global .sb-indicator rule positions it and slides it. */
-.segment-indicator { top: 0; bottom: 0; z-index: 0; background: var(--accent-soft); }
 .count {
   color: var(--text-muted);
   font-size: var(--text-chip);

@@ -30,6 +30,7 @@ import { PAPER_CAPTION, legsSampleNote } from './day/day-copy';
 import { legExplanation, legLabel } from '../trades/leg-label';
 import { LegName } from '../trades/leg-name';
 import { ExcursionEstimate } from '../../ui/excursion-estimate';
+import { Icon } from '../../ui/icon';
 import { rowIsEstimate } from './day/day-trade-card';
 
 /** Monday-first, matching `monthMatrix` and the API's weekday breakdown. */
@@ -42,7 +43,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
   selector: 'sb-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    Button, ControlRow, SplitHost, SplitDetail, ExcursionEstimate, Field, LegName, Panel, Page, RouterLink, Segmented, Select, StatStrip, StatTile, Async,
+    Icon, Button, ControlRow, SplitHost, SplitDetail, ExcursionEstimate, Field, LegName, Panel, Page, RouterLink, Segmented, Select, StatStrip, StatTile, Async,
     IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner,
   ],
   // v54 D1: "how am I doing this month?" -- hero totals, room to breathe --
@@ -64,7 +65,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
            Risk does. -->
       <div page-actions class="head-status">
         @if (store.error(); as message) {
-          <span class="stale" role="status">{{ message }}</span>
+          <span class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</span>
         }
         <!-- v204: the snapshot age of a default month, or the request clock of
              a filtered one; wraps under the title on a phone. -->
@@ -176,6 +177,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         emptyTitle="No closed trades this month"
+        emptyWhen="A trade appears on its day once it closes."
         emptyHint="Pick another month, or widen the filters."
         shape="table" [size]="{ rows: 6, cols: 7 }"
         (retry)="store.load()"
@@ -270,7 +272,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         <!-- A failed day request is an empty day by design (calendar.store.ts),
              so there is no error to show; Retry re-selects the day. -->
         <sb-async shape="panel" [size]="{ rows: 6 }" [loading]="store.dayLoading()" [error]="null" [empty]="false"
-                  emptyReason="measured-zero" emptyTitle="No closed trades on this day" (retry)="store.selectDay(day)">
+                  emptyReason="measured-zero" emptyTitle="No closed trades on this day" emptyWhen="Trades appear here on the day they close." (retry)="store.selectDay(day)">
           @if (store.dayDetail() === null || store.dayDetail()!.trades.length === 0) {
             <p class="day-empty">No closed trades on this day under the current filter.</p>
           } @else if (store.dayDetail(); as detail) {
@@ -357,7 +359,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         <sb-panel class="weekday-panel" heading="By weekday (all history)" [divided]="true">
           <table class="dow">
             <thead>
-              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">n</th></tr>
+              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">N</th></tr>
             </thead>
             <tbody>
               @for (weekday of store.weekdays(); track weekday.weekday) {
@@ -374,7 +376,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         <sb-panel class="weekday-panel month-weekday-panel" [heading]="'By weekday (' + label() + ')'" [divided]="true">
           <table class="dow">
             <thead>
-              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">n</th></tr>
+              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">N</th></tr>
             </thead>
             <tbody>
               @for (weekday of store.monthWeekdays(); track weekday.weekday) {

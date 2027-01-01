@@ -214,7 +214,7 @@ def test_a_clean_bar_and_the_official_prints_are_clean():
     ("22:00", DAY, "held"),                                      # the calendar day's own evening
     ("18:00", DAY, "unexplained"), (None, None, "unexplained"),  # after-hours only / no print
 ])
-def test_a_high_is_held_only_when_a_bin_outside_0400_to_2000_reaches_it(hhmm, day, verdict):
+def test_a_high_is_held_only_when_it_is_the_extreme_of_a_span_outside_0400_to_2000(hhmm, day, verdict):
     bins = _two_days()
     if hhmm:
         _set(bins, hhmm, day, High=105.0)
@@ -222,11 +222,27 @@ def test_a_high_is_held_only_when_a_bin_outside_0400_to_2000_reaches_it(hhmm, da
     assert (held, unexplained) == ((("High",), ()) if verdict == "held" else ((), ("High",)))
 
 
+@pytest.mark.parametrize("value, rth, night", [      # production 2026-12-14: Yahoo agreed with each value
+    (105.662, 105.065, 106.40), (12.915, 12.649, 13.05), (155.712, 155.46, 156.90)])
+def test_a_high_the_night_merely_traded_past_is_not_held(value, rth, night):
+    """A leaked bar carries the night's own extreme; a night that went further proves no leak."""
+    bins = _bins(PREV, price=rth - 0.5)
+    bins = pd.concat([bins, _bins(DAY, price=rth - 0.5)])
+    _set(bins, "22:00", PREV, High=night)
+    provider = {"Open": rth - 0.5, "High": value, "Low": rth - 1.0, "Close": rth - 0.5, "Volume": 32000.0}
+    assert g.attribute_bar(provider, bins, DAY) == ((), ("High",))
+
+
+def test_a_low_the_night_merely_traded_past_is_not_held():
+    bins = _set(_two_days(), "23:00", PREV, Low=94.0)
+    assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, bins, DAY) == ((), ("Low",))
+
+
 def test_a_high_below_the_rth_high_is_unexplained():
     assert g.attribute_bar({**FLAT_GUARD, "High": 100.0}, _two_days(), DAY) == ((), ("High",))
 
 
-def test_a_low_is_held_only_when_a_bin_outside_0400_to_2000_reaches_it():
+def test_a_low_is_held_only_when_it_is_the_extreme_of_a_span_outside_0400_to_2000():
     bins = _set(_two_days(), "23:00", PREV, Low=95.0)
     assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, bins, DAY) == (("Low",), ())
     evening = _set(_two_days(), "23:00", DAY, Low=95.0)
@@ -608,3 +624,59 @@ def test_a_counter_failure_is_swallowed(monkeypatch, caplog):
                         lambda: _Repo(exc=RuntimeError("db down")))
     g.record_result(g.GuardResult(kept=_clean(), mismatches=(g.Mismatch("AAPL", D2, ("High",)),)), "AAPL")
     assert any(getattr(r, "swallowed_tag", None) == "marketdata.rth_guard.count" for r in caplog.records)
+
+
+#: --- the second opinion: another provider's bar for the same day ---------------------------
+class _Opinion:
+    def __init__(self, bar):
+        self.bar, self.calls = bar, []
+
+    def __call__(self, ticker, day, agrees):
+        self.calls.append((ticker, day))
+        return self.bar is not None and agrees(self.bar)
+
+
+def _held_high():
+    closed = _daily({D1: FLAT_GUARD, D2: {**FLAT_GUARD, "High": 105.0}, D3: FLAT_GUARD})
+    return closed, _Fetch({"AAPL": _set(_week_bins(), "02:00", D2, High=105.0)})
+
+
+def test_a_held_field_the_second_opinion_confirms_is_kept_and_reported():
+    closed, fetch = _held_high()
+    ask = _Opinion({**FLAT_GUARD, "High": 105.0})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch, confirm=ask)
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == () and res.confirmed == (g.Mismatch("AAPL", D2, ("High",)),)
+    assert ask.calls == [("AAPL", D2)]               # clean days are never asked about
+
+
+@pytest.mark.parametrize("bar", [None, {**FLAT_GUARD}, {**FLAT_GUARD, "High": float("nan")}, {}])
+def test_an_absent_or_disagreeing_second_opinion_keeps_the_hold(bar):
+    closed, fetch = _held_high()
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch, confirm=_Opinion(bar))
+    assert list(res.kept.index) == [pd.Timestamp(D1)]
+    assert res.mismatches == (g.Mismatch("AAPL", D2, ("High",)),) and res.confirmed == ()
+
+
+def test_every_held_field_must_be_confirmed():
+    bad = {**FLAT_GUARD, "High": 105.0, "Volume": 48000.0}
+    closed = _daily({D2: bad})
+    fetch = _Fetch({"AAPL": _set(_week_bins(), "02:00", D2, High=105.0)})
+    half = _Opinion({**bad, "Volume": 32000.0})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch, confirm=half)
+    assert res.kept.empty and res.mismatches[0].fields == ("High", "Volume")
+
+
+@pytest.mark.parametrize("other, agrees", [(29_673_700, True), (28_101_509, False)])
+def test_volume_agrees_within_two_percent(other, agrees):
+    """MSTR 2026-12-15: 29,661,112 against Yahoo's 29,673,700, rebuilt 28,101,509."""
+    assert g.bars_agree({"Volume": 29_661_112}, {"Volume": other}, ("Volume",)) is agrees
+
+
+def test_a_confirmed_rewrite_lands():
+    cached = _clean()
+    closed, fetch = _held_high()
+    res = g.screen_rewritten_bars("AAPL", closed, cached, now=NOW, fetch=fetch,
+                                  confirm=_Opinion({**FLAT_GUARD, "High": 105.0}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == () and res.confirmed == (g.Mismatch("AAPL", D2, ("High",)),)

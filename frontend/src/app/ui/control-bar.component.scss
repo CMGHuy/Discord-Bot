@@ -25,8 +25,8 @@
   align-items: last baseline;
 }
 /* v246: one control tall, the box every field ends in. */
-/* v195 Phase 2: the same quiet control as sb-filter-bar's ghost
-   "Clear all" -- secondary text, the raised step on hover, the accent
+/* v195 Phase 2: the same quiet control as the toolbar summary's ghost
+   "Clear all" (v277 §2.3) --secondary text, the raised step on hover, the accent
    only as the keyboard focus ring. It used to be an accent link, and
    the accent is for selected state. */
 .clear {

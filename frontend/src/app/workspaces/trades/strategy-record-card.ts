@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { StrategyRow } from '../../api/models';
 import { num, pct, text } from '../../ui/format';
+import { Icon } from '../../ui/icon';
 import { Panel } from '../../ui/layout';
 
 @Component({
-  selector: 'sb-trade-strategy-record', imports: [Panel], changeDetection: ChangeDetectionStrategy.OnPush,
+  selector: 'sb-trade-strategy-record', imports: [Panel, Icon], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sb-panel heading="Strategy record">
       @if (error()) {
@@ -24,7 +25,7 @@ import { Panel } from '../../ui/layout';
           <div><dt>Window</dt><dd>{{ fmtText(row.window) }}</dd></div>
         </dl>
         @if (row.decayed) {
-          <p class="decayed">Live results have decayed against this strategy's out-of-sample record.</p>
+          <p class="decayed"><sb-icon class="glyph" name="risk" title="" />Live results have decayed against this strategy's out-of-sample record.</p>
         }
       } @else {
         <p class="record-state">The registry has no entry for {{ fmtText(strategy()) }}.</p>

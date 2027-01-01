@@ -80,7 +80,9 @@ describe('EdgeTab', () => {
     }));
     expect(el.querySelectorAll('sb-line-chart').length).toBeGreaterThanOrEqual(2);
     expect(el.querySelector('sb-small-multiples')).not.toBeNull();
-    expect(el.textContent).toContain('all-time');
+    expect([...el.querySelectorAll('sb-line-chart text.unit')].map((t) => t.textContent))
+      .toEqual(['Trades won (%)', 'ExpR (R)', 'Cumulative R']);
+    expect(el.textContent).toContain('All-time');
   });
 
   it('formats losses and rounded zeros in the rolling R charts', () => {

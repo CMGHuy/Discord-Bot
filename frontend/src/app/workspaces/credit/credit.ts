@@ -20,7 +20,6 @@ import { loadErrorMessage, mailtoHref, safeHttpsUrl, telHref } from './credit-li
 export const CREDIT_TITLE = 'Credit';
 /** Heads the left column's first card, so it shares the CV card's header baseline. */
 export const ABOUT_HEADING = 'About';
-export const CREDIT_DESCRIPTION = 'Who built this site, and how to reach them';
 export const EMPTY_TITLE = 'This page has not been filled in yet';
 export const CREDIT_SAVED = 'Credit page saved';
 export const CV_UPLOADED = 'CV uploaded';
@@ -50,11 +49,12 @@ interface ContactItem {
   imports: [Async, Button, CreditEditForm, CvUpload, Page, Panel],
   providers: [CreditStore],
   template: `
-    <sb-page [heading]="title" [description]="description">
+    <sb-page>
       <div page-primary class="credit">
         <sb-async
           [loading]="view().loading" [error]="view().error" [empty]="view().empty" [stale]="view().stale"
           emptyReason="no-data-yet" [emptyTitle]="emptyTitle" shape="panel" (retry)="store.load()"
+          emptyWhen="It appears here once an admin adds details or a CV."
         >
           @if (store.credit(); as credit) {
             <div class="credit-grid" [class.split]="showAbout()">
@@ -149,8 +149,6 @@ export class CreditPage {
   // to undefined on the routed page, over its default.
   readonly isAdmin = computed(() => this.mode() !== 'public' && this.session.isAdmin());
 
-  protected readonly title = CREDIT_TITLE;
-  protected readonly description = CREDIT_DESCRIPTION;
   protected readonly emptyTitle = EMPTY_TITLE;
   protected readonly aboutHeading = ABOUT_HEADING;
   protected readonly downloadUrl = CREDIT_CV_DOWNLOAD_URL;

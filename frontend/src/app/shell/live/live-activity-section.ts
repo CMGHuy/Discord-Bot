@@ -5,6 +5,7 @@ import { amount, signFor, timeInZone } from '../../ui/format';
 import { PanelError } from '../../ui/panel-error';
 import { scanAge } from '../freshness-chip';
 import { isStale, liveTime } from './live-state';
+import { Icon } from '../../ui/icon';
 
 export interface PnlParts { r: string; amount: string | null; }
 export interface ActivityRow { key: string; time: string; text: string; tone: LiveTone; pnl: PnlParts | null; line: string; }
@@ -86,7 +87,7 @@ let nextId = 0;
 @Component({
   selector: 'sb-live-activity',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PanelError],
+  imports: [RouterLink, PanelError, Icon],
   template: `
     <section class="live-section" [attr.aria-labelledby]="headingId">
       <h2 class="title" [id]="headingId">Activity</h2>
@@ -94,12 +95,12 @@ let nextId = 0;
         @case ('loading') { <p class="dim" role="status">Loading…</p> }
         @case ('unavailable') { <sb-panel-error message="Activity unavailable" (retry)="retry.emit()" /> }
         @default {
-          @if (view().scanWarning; as warning) { <p class="scan-warning warn" role="status">{{ warning }}</p> }
+          @if (view().scanWarning; as warning) { <p class="scan-warning warn" role="status"><sb-icon class="glyph" name="risk" title="" />{{ warning }}</p> }
           @if (view().rows.length) {
             <ol class="events">
               @for (row of view().rows; track row.key) {
                 <li [class]="'tone-' + row.tone">
-                  <span class="dot" aria-hidden="true"></span>
+                  @if (row.tone === 'warning') { <sb-icon class="glyph" name="risk" title="" /> } @else { <span class="dot" aria-hidden="true"></span> }
                   <time>{{ row.time }}</time>
                   <span class="line">{{ row.text }}@if (row.pnl; as pnl) { · <span class="r">{{ pnl.r }}</span>@if (pnl.amount) {<span class="amt"> ({{ pnl.amount }})</span>}<span class="paper"> (paper, pre-cost)</span>}</span>
                 </li>

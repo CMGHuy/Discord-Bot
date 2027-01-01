@@ -55,56 +55,40 @@
 
   <div class="main">
     <header class="topbar">
-      <!-- v247 (spec v240 §5, D8): the two-tone "Bomeo Capital" wordmark
-           leads the bar on every device: Bomeo in the text colour, Capital in
-           the accent. &ngsp; is the space Angular keeps between the two
-           spans. On a phone the diamond sits before it (the rail that carries
-           it elsewhere is hidden there). A link, never a heading: the page's
-           one <h1> belongs to sb-page (correction 9). -->
-      <a class="brand sb-hit" routerLink="/dashboard" aria-label="Bomeo Capital — go to the Dashboard">
-        @if (isPhone()) {
-          <sb-icon name="brand" title="" />
-        }
-        <span class="word"><span>Bomeo</span>&ngsp;<span>Capital</span></span>
-      </a>
       @if (!isPhone()) {
-        <span class="topbar-divider" aria-hidden="true"></span>
-        <sb-breadcrumb class="topbar-lead" />
+        <!-- v277 §3.1, correction 18: the way back from a detail page, from
+             640px; empty on a list page. -->
+        <sb-parent-link />
       }
-      <!-- v203 (spec v202 D5): only the killswitch chip stays, plus the alarm
-           chip while the bot is down, the stream is down or data is stale.
-           Freshness, connection and the clock live in the Live dock and the
-           strip. The alarm opens the dock (DockState.reveal). -->
-      <div class="status-cluster">
-        <!-- v207: a viewer sees a read-only label first in the cluster. Desktop
-             and tablet read "Read-only · <name>" (name ellipsised past 16rem);
-             a phone shows "Read-only" alone so a 64-character name cannot
-             overflow the bar. -->
-        @if (session.isViewer()) {
-          <sb-read-only-badge [username]="session.displayName()" [compact]="isPhone()" />
-        }
-        <!-- v210 (partner, 2026-11-06): a phone has no tape strip, so the
-             market state rides here -- SHOCK / RECOVERY only, nothing on a
-             calm market. Tablet and desktop read the tape's badge. -->
-        @if (isPhone()) {
-          <sb-shock-pill [shock]="shock()" />
-          <!-- v259: SPY's intraday trend; tablet and desktop read it in sb-regime-banner. -->
-          <sb-intraday-pill [segment]="intradaySegment()" />
-        }
-        <!-- v227: speech for simple-channel posts. Every width, never in a menu:
-             browsers need this chip's tap on every load before they speak. -->
-        <sb-voice-chip />
-        <sb-alarm-chip [alarm]="alarm()" (reveal)="dock.reveal()" />
-        <sb-killswitch-chip [on]="killswitchOn()" [stale]="killswitchStale()" />
-      </div>
-      <!-- v195 §3.1: the command palette's trigger (Ctrl K), after the cluster
-           from v203. A phone uses the search icon instead. -->
+      <!-- v277 §3.1: the page's one h1. Only it shrinks: it ellipsises, its
+           full words in the hint and in document.title. -->
+      <h1 class="bar-title" [attr.title]="heading()">{{ heading() }}</h1>
+      <!-- v277 §3.1: S&P 500 from 640px, Nasdaq 100 and VIX from 1024px; a phone reads them in the status menu. -->
       @if (!isPhone()) {
+        <sb-bar-indices />
+      }
+      <!-- v277 §3.2: the status button reads the most serious state and opens the rest; while voice waits for its tap the voice chip sits before it. -->
+      <div class="status-cluster">
+        <!-- v207, v277 §3.1: a viewer's read-only label, in words from 1024px and with the name
+             from 1920px. Below 1024px a lock on the profile button says it instead. -->
+        @if (session.isViewer() && !isNarrow()) {
+          <sb-read-only-badge [username]="session.displayName()" [compact]="badgeCompact()" />
+        }
+        <!-- v277 §3.2 (v227): browsers need a tap on every load before they speak; until then the
+             chip stays here, icon only below 1024px (a viewer: below 1440px). Otherwise voice lives in the status menu. -->
+        @if (voiceInBar()) {
+          <sb-voice-chip [iconOnly]="voiceIconOnly()" />
+        }
+        <sb-status-button [entries]="statusEntries()" [killswitch]="killswitchState()" (activityRequested)="openActivity()" />
+      </div>
+      <!-- v195 §3.1, v277 §3.1: the command palette's trigger (Ctrl K): a field from
+           1024px, an icon below. Below 1440px the field says "Search" alone. -->
+      @if (searchField()) {
         <button sb-button variant="ghost" type="button" class="palette-trigger"
                 aria-haspopup="dialog" [attr.aria-expanded]="paletteOpen()"
                 aria-keyshortcuts="Control+K Meta+K /" (click)="openPalette()">
           <span class="glyph" aria-hidden="true"><sb-icon name="search" /></span>
-          <span class="trigger-text">Search or jump…</span>
+          <span class="trigger-text">Search<span class="trigger-more"> or jump…</span></span>
           <kbd class="shortcut" aria-hidden="true">{{ paletteShortcut }}</kbd>
         </button>
       } @else {
@@ -113,56 +97,29 @@
           <sb-icon name="search" />
         </button>
       }
-      <!-- v225: Black / Dark blue, tablet and desktop only; a phone switches
-           in the profile menu's Theme row. The name stays fixed, the state is
-           aria-pressed, shown as the accent glyph on the accent tint. -->
-      @if (!isPhone()) {
-        <button sb-button variant="icon" type="button" class="theme-toggle sb-hit" #themeToggle
-                aria-label="Dark blue theme" [attr.aria-pressed]="theme.theme() === 'navy'"
-                (click)="theme.toggle()">
-          <sb-icon name="theme" title="" />
-        </button>
-        @if (themeToggleRef(); as toggle) {
-          <sb-hint [anchor]="toggle.nativeElement" text="Dark blue theme" />
-        }
-      }
-      <sb-profile-menu [zoom]="zoom()" [state]="connection.state()"
-                       [botAlive]="connection.botAlive()" [marketActive]="connection.marketActive()" (zoomCycled)="cycleZoom()"
+      <sb-profile-menu [zoom]="zoom()" (zoomCycled)="cycleZoom()"
+                       [readOnly]="session.isViewer() && isNarrow()"
                        [density]="density.density()" (densityChanged)="density.set($event)"
                        [theme]="theme.theme()" (themeChanged)="theme.set($event)"
                        (signedOut)="logout()" />
-      <!-- Hung from the bar's bottom edge (shell.css), never in the flow: an
-           automatic scan runs every SCAN_INTERVAL_MINUTES all session, and a
-           strip that took layout would shunt the page down and back. In the
-           sticky bar it shows on every route. -->
+      <!-- v277 correction 16: the route bar sits on the bar's bottom edge, never in the flow. -->
       @if (routeLoading.visible()) {
         <sb-load-bar class="route-bar" [label]="routeLoading.label()" />
       }
-      <sb-scan-progress
-        [running]="connection.scanRunning()"
-        [progress]="connection.scanProgress()"
-      />
     </header>
 
-    <!-- The ticker tape, a strip under the bar (spec Phase 3); what it shows
-         is still tape-prefs' call. -->
-    <div class="tape-strip">
-      <sb-tape />
-    </div>
-    <!-- v239: the daily trend (bear regime, shadow). Below 640px the tape
-         strip is hidden, so this sits directly under the top bar and its
-         shock pill ("intraday: Shock" / "Trend: Correction"); wider, it is a
-         full-width strip under the tape. Renders nothing on NORMAL / off. -->
-    <sb-regime-banner />
+    <!-- v277 §3.2: ranks 2-4 (bot down, disconnected, market shock) as banners directly under
+         the bar; the killswitch strip and the refresher banner below carry ranks 1 and 5. -->
+    <sb-status-banners [entries]="statusEntries()" />
 
-    <!-- v203 (spec v202 §3, §4): below 1024px the dock never docks. This
-         40px line under the tape carries its state and opens it as a sheet. -->
-    @if (!dock.docked()) {
-      <sb-live-strip [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
-                     [lastSuccess]="connection.botLastSuccess()" [now]="liveNow()" (opened)="dock.openSheet()" />
+    <!-- v277 §3.1: the ticker tape, a strip under the bar on the Dashboard only, from 640px; what it shows is still tape-prefs' call. -->
+    @if (onDashboard() && !isPhone()) {
+      <div class="tape-strip">
+        <sb-tape />
+      </div>
     }
 
-    <!-- Engaged killswitch: the chip above is the state on every page; this
+    <!-- Engaged killswitch: the status button is the state on every page; this
          strip is the alarm, full width and never truncated. -->
     @if (killswitchOn() === true) {
       <div class="killswitch-strip" role="alert">KILLSWITCH ENGAGED</div>
@@ -175,38 +132,26 @@
       </div>
     }
     <sb-refresher-banner />
+    <!-- v277 correction 16: the scan strip comes after every banner, so it never covers one.
+         Sticky and zero tall: it sticks under the bar once they scroll away, takes no space,
+         and shows on every route. -->
+    <sb-scan-progress
+      [running]="connection.scanRunning()"
+      [progress]="connection.scanProgress()"
+    />
 
-    <!-- v203 (spec v202 §4): the workspace and, from 1024px, the Live dock
-         beside it -- 320px open, a 40px edge tab collapsed. Below 1024px the
-         dock never docks; the live strip opens it as a sheet. -->
-    <div class="workspace-row" [class.dock-open]="dock.docked() && dock.open() && !dock.folded()"
-         [class.dock-collapsed]="dock.docked() && !dock.open() && !dock.folded()"
-         [class.dock-folded]="dock.folded()">
+    <!-- The workspace takes the full width at every size: the Live panel opens in the
+         activity drawer from the status menu (v277 §3.2). -->
+    <div class="workspace-row">
       <main class="workspace" [class.route-pending]="routeLoading.visible()" [attr.aria-busy]="routeLoading.visible() ? 'true' : null">
         <!-- v202 §1: the destination's section tabs, drawn here from the nav
              model and never by a workspace, above the page's sb-page header. -->
-        <div class="workspace-content" [attr.inert]="routeLoading.visible() ? '' : null"
-             [attr.data-route-enter]="routeLoading.entering() ? '' : null">
+        <div class="workspace-content" [attr.inert]="routeLoading.visible() ? '' : null">
           <sb-section-tabs [entry]="navHere()?.entry ?? null" [active]="navHere()?.section ?? null" />
           <router-outlet />
         </div>
         <span class="route-status" role="status" aria-live="polite">{{ routeLoading.visible() ? routeLoading.label() : '' }}</span>
       </main>
-      @if (dock.docked()) {
-        <!-- v254 §1.2: at 1440-1919 an open split detail folds the column
-             to a 56px strip; still aside.live-column (index Handoff 8). -->
-        <aside class="live-column" [class.folded]="dock.folded()" aria-label="Live">
-          @if (dock.folded()) {
-            <sb-live-fold-strip [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
-                                (expand)="dock.foldSheetOpen.set(true)" />
-          } @else if (dock.open()) {
-            <sb-live-dock variant="docked" (close)="dock.toggle()" />
-          } @else {
-            <sb-live-edge-tab [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
-                              (expand)="dock.toggle()" />
-          }
-        </aside>
-      }
     </div>
   </div>
 
@@ -222,12 +167,15 @@
     <sb-tab-bar-editor [open]="editorOpen()" (closed)="closeEditor()" />
   }
 
-  <!-- v203: the Live dock as a sheet below 1024px -- from the right on a
-       tablet, from the bottom on a phone. DockState closes it on navigation
-       and when the window widens to docked; a docked window never shows it.
-       v254: and, while folded, the column's sheet from the right. -->
-  <sb-live-sheet [open]="(dock.sheetOpen() && !dock.docked()) || (dock.folded() && dock.foldSheetOpen())"
-                 [side]="isPhone() ? 'bottom' : 'right'" (closed)="dock.closeSheet()" />
+  <!-- v277 §3.2 (correction 9): "Open activity" shows the Live panel in a drawer at every width,
+       from the right from 640px and as a bottom sheet below. The shell owns it; leaving the
+       page or tapping a link in it closes it. The panel exists only while the drawer is open. -->
+  <sb-drawer class="activity-drawer" heading="Activity" [open]="activityOpen()" (closed)="closeActivity()"
+             (click)="onActivityTap($event)">
+    @if (activityOpen()) {
+      <sb-live-dock />
+    }
+  </sb-drawer>
 
   <!-- v195 §3.1: the command palette. After the More sheet on purpose: when
        the sheet's search field opens it, the sheet's focus trap returns focus

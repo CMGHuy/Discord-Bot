@@ -28,9 +28,9 @@ import {
 import { By } from '@angular/platform-browser';
 
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { confirmTwoStep } from '../../ui/testing/confirm';
-import { KillswitchChip } from '../../shell/killswitch-chip';
 import { StatTile } from '../../ui/stat-tile';
 
 import { ConnectionStore } from '../../stores/connection.store';
@@ -45,7 +45,6 @@ import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
-import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -388,6 +387,12 @@ describe('Risk gauge, budget and correlation matrix', () => {
     expect(el.querySelector('.heat-note')!.textContent).toContain('52% of the risk budget is used');
   });
 
+  it.each([[52, false], [98, true]])('heat at %i percent of the cap: heat-note warning glyph %s', async (utilisation, shown) => {
+    const el = (await render({ heat: { open_pct: 3.1, cap_pct: 6, utilisation_pct: utilisation } }))
+      .nativeElement as HTMLElement;
+    expect(el.querySelector('.heat-note sb-icon.glyph') !== null).toBe(shown);
+  });
+
   it('shows a utilisation past the cap truthfully', async () => {
     const el = (await render({ heat: { open_pct: 7.8, cap_pct: 6, utilisation_pct: 130 } }))
       .nativeElement as HTMLElement;
@@ -442,6 +447,7 @@ describe('Risk gauge, budget and correlation matrix', () => {
       .nativeElement as HTMLElement;
     expect(el.querySelector('.risk-budget .remaining')!.textContent).toContain('0');
     expect(el.querySelector('.risk-budget')!.textContent).toContain('over');
+    expect(el.querySelector('.budget-note.warn sb-icon.glyph')).not.toBeNull();
   });
 
   it('renders the correlation matrix with the clusters outlined on it', async () => {
@@ -474,13 +480,12 @@ describe('Risk freshness and chrome', () => {
     expect(clocks).not.toContain('00:00');
   });
 
-  it('renders the route title as the one h1, from sb-page, and no section head', async () => {
+  it('heads the page with the route title, and draws no section head', async () => {
     const fixture = await render();
-    TestBed.inject(RouteTitleService).set('Risk', 'Exposure, heat and the killswitch');
+    TestBed.inject(RouteTitleService).set('Risk');
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Risk');
+    expect(routeHeading()).toBe('Risk');
     expect(el.querySelector('sb-section-head')).toBeNull();
   });
 });
@@ -965,7 +970,7 @@ async function renderPage(
   balance: number | null = 10000,
 ): Promise<ComponentFixture<Risk>> {
   const { fixture, backend } = seed();
-  TestBed.inject(RouteTitleService).set('Risk', 'Exposure, heat and the killswitch');
+  TestBed.inject(RouteTitleService).set('Risk');
   fixture.detectChanges();
   backend.expectOne('/api/v1/risk').flush(payload({
     heat: { open_pct: 3, cap_pct: 20, utilisation_pct: 15 },
@@ -1049,6 +1054,11 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('sb-async.resting-async .failed')).toBeTruthy();
     expect(el.textContent).not.toContain('unavailable from this server');
+  });
+
+  it.each([[true], [false]])('brake engaged %s: the brake state has a warning glyph to match', async (on) => {
+    const el = (await renderPage({ ext_brake: { ...BRAKE_ON, on } } as Partial<RiskData>)).nativeElement as HTMLElement;
+    expect(resting(el).querySelector('[data-testid="ext-brake-state"] sb-icon.glyph') !== null).toBe(on);
   });
 
   it('reads an older server as unavailable, never as clear (v267)', async () => {
@@ -1145,7 +1155,7 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     TestBed.inject(RiskStore).load();
     backend.expectOne('/api/v1/risk').flush(DOWN, UNAVAILABLE);
     fixture.detectChanges();
-    expect(headerActions(fixture.nativeElement).querySelector('.stale[role="status"]')!.textContent)
+    expect(headerActions(fixture.nativeElement).querySelector('.refetch-failed[role="status"]')!.textContent)
       .toContain('may be stale');
   });
 
@@ -1466,24 +1476,4 @@ describe('Risk for a viewer (v207)', () => {
     expect(viewerText).toContain('Current killswitch state is unavailable.');
     expect(viewerText).not.toContain('Choose an explicit action');
   });
-
-  it('leaves the shell KillswitchChip rendered for a viewer: a read-only link, not a control', () => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
-    });
-    signInAs('viewer');
-    const chip = TestBed.createComponent(KillswitchChip);
-    chip.componentRef.setInput('on', false);
-    chip.detectChanges();
-    const link = (chip.nativeElement as HTMLElement).querySelector('a')!;
-    expect(link.textContent!.trim()).toBe('Armed');
-    expect(link.getAttribute('href')).toBe('/risk');
-    expect((chip.nativeElement as HTMLElement).querySelector('button')).toBeNull();
-  });
 });
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describeRowMotionContract('Risk', () => ({
-  source: readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8'),
-}));

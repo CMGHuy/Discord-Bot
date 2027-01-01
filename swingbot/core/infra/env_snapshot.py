@@ -54,6 +54,24 @@ def _digest(path: str) -> str:
         return hashlib.sha256(handle.read()).hexdigest()
 
 
+def _tighten(directory: str) -> None:
+    """A Docker-created or older directory may be looser. Only its owner may
+    chmod it: the container user owns it after the v272 ownership step, and
+    the deploy user then writes through the group."""
+    try:
+        os.chmod(directory, 0o700)
+    except PermissionError:
+        log.debug("not the owner of %s; mode left as is", directory)
+
+
+def _unchanged(newest: str, env_path: str) -> bool:
+    """False when ``newest`` cannot be read: an extra copy beats a missed one."""
+    try:
+        return _digest(newest) == _digest(env_path)
+    except PermissionError:
+        return False
+
+
 def _copy_private(source: str, target: str) -> None:
     """Copy created 0600 from the first byte: the file holds credentials."""
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -67,9 +85,9 @@ def take_snapshot(env_path: str, *, now: dt.datetime | None = None) -> str | Non
         return None
     directory = snapshot_dir(env_path)
     os.makedirs(directory, mode=0o700, exist_ok=True)
-    os.chmod(directory, 0o700)  # a Docker-created or older directory may be looser
+    _tighten(directory)
     names = snapshot_names(directory)
-    if names and _digest(os.path.join(directory, names[-1])) == _digest(env_path):
+    if names and _unchanged(os.path.join(directory, names[-1]), env_path):
         return None
     stamp = (now or dt.datetime.now(dt.timezone.utc)).strftime(STAMP_FORMAT)
     target = os.path.join(directory, stamp + SUFFIX)

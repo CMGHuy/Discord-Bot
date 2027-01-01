@@ -8,8 +8,10 @@ import { AnalyticsStore, GridRow, JobStatus, JobSummary, ProposalRow } from '../
 import { PreferencesStore } from '../../../stores/preferences.store';
 import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
 import { ConfirmDialog } from '../../../ui/confirm-dialog';
+import { ViewportService } from '../../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { confirmTwoStep } from '../../../ui/testing/confirm';
+import { viewportStub } from '../../../ui/testing/viewport-stub';
 import { TuningTab } from './tuning';
 
 // ConfirmDialog is a real <dialog>; jsdom has no showModal()/close(). See the
@@ -103,6 +105,7 @@ function render(store: StoreStub) {
       provideZonelessChangeDetection(),
       { provide: AnalyticsStore, useValue: store },
       { provide: PreferencesStore, useValue: { values: () => ({}), update: () => undefined } },
+      { provide: ViewportService, useValue: viewportStub('md') },
     ],
   });
   const fixture = TestBed.createComponent(TuningTab);

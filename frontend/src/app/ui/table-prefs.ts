@@ -92,7 +92,8 @@ export function writeTableDensity(
  *
  * The stored value is a **filter and sort over the baseline**, never a
  * parallel list. That single property is what makes the ordering reversal
- * safe: an unknown key cannot appear (it is not in the baseline), and a new
+ * safe: an unknown key cannot appear (it is neither in the baseline nor in
+ * `pickable`, the columns the picker offers), and a new baseline
  * column cannot vanish (anything the stored order omits is appended rather
  * than dropped). A user who saved a layout in March sees April's new column
  * at the end instead of never discovering it exists.
@@ -102,11 +103,12 @@ export function readTableColumns(
   tableId: string,
   density: Density,
   baseline: string[],
+  pickable: readonly string[] = [],
 ): string[] {
   const stored = prefs[key(tableId, density, 'columns')];
   if (!Array.isArray(stored)) return [...baseline];
 
-  const known = new Set(baseline);
+  const known = new Set([...baseline, ...pickable]);
   const ordered = stored.filter((k): k is string => typeof k === 'string' && known.has(k));
   const seen = new Set(ordered);
   return [...ordered, ...baseline.filter((k) => !seen.has(k))];

@@ -214,6 +214,7 @@ export class UsersTab {
   protected readonly rowKey = (u: AdminUser): string => String(u.id);
   protected readonly empty: EmptyState = {
     title: 'No viewer accounts yet',
+    reason: 'An account appears here once you create it with New viewer.',
     hint: 'New viewer creates a read-only sign-in for someone who should see the book but change nothing.',
   };
   readonly deleting = signal<AdminUser | null>(null);

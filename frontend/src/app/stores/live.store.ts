@@ -57,9 +57,10 @@ interface LiveSlice {
 }
 
 /**
- * The Live dock data -- v203 (spec v202 §4 "Data source"). Root-scoped,
- * read only by the shell dock, edge tab and strip. It never touches
- * `RiskStore` or `/risk`; heat comes only from `/live`.
+ * The Live panel data -- v203 (spec v202 §4 "Data source"). Root-scoped,
+ * read by the Live panel in the activity drawer, the status (heat) and the
+ * status menu (v277 §3.2). It never touches `RiskStore` or `/risk`; heat
+ * comes only from `/live`.
  *
  * Refresh: one load on init, then one request LIVE_REFRESH_DEBOUNCE_MS after
  * the FIRST event of a burst. It is a fixed window, not a resetting

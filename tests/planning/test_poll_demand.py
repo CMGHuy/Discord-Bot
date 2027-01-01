@@ -22,7 +22,7 @@ class _Store:
         self._plans = [SimpleNamespace(ticker=t, plan_id=f"p{i}", status=pm.PlanStatus.ACTIVE)
                        for i, t in enumerate(tickers)]
 
-    def all(self):
+    def owed_notices(self):
         return []
 
     def open_plans(self):

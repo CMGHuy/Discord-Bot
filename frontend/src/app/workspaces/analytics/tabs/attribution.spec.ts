@@ -126,6 +126,7 @@ describe('AttributionTab', () => {
     const { el } = render({ heatGridError: signal('The admin is not responding.') });
     expect(el.querySelectorAll('sb-panel-error').length).toBe(1);
     expect(el.querySelector('sb-waterfall')).not.toBeNull();
+    expect(el.querySelector('sb-waterfall text.unit')?.textContent).toBe('Total R');
     expect(el.querySelector('sb-dot-plot')).not.toBeNull();
     expect(el.querySelector('sb-heat-grid')).toBeNull();
   });

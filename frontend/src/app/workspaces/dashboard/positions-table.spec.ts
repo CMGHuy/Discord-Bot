@@ -17,13 +17,14 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { TradesStore } from '../../stores/trades.store';
 import { CLOCK } from '../../ui/clock';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { ViewportService } from '../../ui/breakpoints';
 import { DataTable } from '../../ui/data-table/data-table';
 import { SelectionModel } from '../../ui/selection';
 import { componentCss } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
 import { TRADE_EVENT_DEBOUNCE_MS } from '../../stores/trade-events';
 import { PositionsTable, POSITION_TABS } from './positions-table';
 import { tradeColumns } from '../trades/trades.columns';
-import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 const NOW = Date.parse('2026-11-27T15:00:00Z');
 /** The seen-store; `raw = null` makes the next mount a first run. */
@@ -95,12 +96,12 @@ describe('positions table', () => {
   }
   const cued = { columns: [{ key: 'ticker', header: 'Ticker' }], visibleFor: () => ['ticker'] };
 
-  it('rings an unseen fill and drops it once the fill is seen (V253-14)', () => {
+  it('cues an unseen fill with its label and drops it once the fill is seen (V253-14)', () => {
     const f = mount(cued);
     const el = answer(f, [trade()]);
     expect(el.querySelector('tbody tr.row')!.classList).toContain('att-filled');
-    expect(el.querySelector('tbody .att-chip')!.textContent).toBe('FILLED');
-    TestBed.inject(AttentionService).markSeen({ kind: 'filled', id: 'p1', chip: 'FILLED', announce: null, assertive: false });
+    expect(el.querySelector('tbody .att-chip')!.textContent).toBe('Filled');
+    TestBed.inject(AttentionService).markSeen({ kind: 'filled', id: 'p1', chip: 'Filled', announce: null, assertive: false });
     f.detectChanges();
     expect(el.querySelector('tbody tr.row')!.classList).not.toContain('att');
   });
@@ -120,6 +121,15 @@ describe('positions table', () => {
     const f = mount(cued);
     expect(f.componentInstance.cueFor(trade({ current_price: 97 }))?.kind).toBe('near');
   });
+
+  it.each([['table row', 'lg', 'tbody tr.row'], ['phone card', 'xs', 'li.compact-row']] as const)(
+    'labels a price beyond the stop "Past stop" on the %s', (_name, width, selector) => {
+      TestBed.overrideProvider(ViewportService, { useValue: viewportStub(width) });
+      const f = mount({ columns: [{ key: 'ticker', header: 'Ticker', compact: 'line1' }], visibleFor: () => ['ticker'] });
+      const row = answer(f, [trade({ current_price: 95 })]).querySelector(selector)!;
+      expect(row.classList).toContain('att-near');
+      expect(row.querySelector('.att-chip')!.textContent).toBe('Past stop');
+    });
 
   /** Clicks the tab strip button for `id`, by its fixed POSITION_TABS index --
    *  the rendered label carries a live count too, so an id lookup is more
@@ -359,47 +369,6 @@ describe('positions table', () => {
     f.detectChanges();
     expect(setQuery).not.toHaveBeenCalled();
   });
-
-  /* v256 §1: the table body slides from the side of travel; the strip stays put. */
-  const pane = (f: ReturnType<typeof mount>) =>
-    (f.nativeElement as HTMLElement).querySelector(':scope > .positions-pane') as HTMLElement;
-
-  it('wraps only the table body in the clipping slide host', () => {
-    const f = mount();
-    TestBed.tick();
-    const host = f.nativeElement as HTMLElement;
-    expect([...host.children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-tab-bar', 'div']);
-    expect(pane(f).classList).toContain('sb-tab-slide');
-    expect([...pane(f).children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-async']);
-    expect(pane(f).hasAttribute('data-travel')).toBe(false);
-  });
-
-  it('slides the same body in from the right for Closed and from the left for Pending', () => {
-    const f = mount();
-    TestBed.tick();
-    const body = pane(f).querySelector(':scope > sb-async')!;
-    clickTab(f, 'CLOSED');
-    TestBed.tick();
-    expect(pane(f).getAttribute('data-travel')).toBe('right');
-    expect(pane(f).querySelector(':scope > sb-async')).toBe(body); // survives the switch
-    expect(body.classList).toContain('slide-right');
-    clickTab(f, 'PENDING');
-    TestBed.tick();
-    expect(pane(f).getAttribute('data-travel')).toBe('left');
-    expect([...body.classList].filter((c) => c.startsWith('slide-'))).toEqual(['slide-left']);
-  });
-
-  it('slides nothing when the open tab is clicked again', () => {
-    const f = mount();
-    TestBed.tick();
-    clickTab(f, 'ACTIVE');
-    TestBed.tick();
-    expect(pane(f).hasAttribute('data-travel')).toBe(false);
-  });
-
-  it('slides a block box: sb-async is display block', () => {
-    expect(componentCss('app/ui/async.ts')).toMatch(/:host\s*\{[^}]*display:\s*block/);
-  });
 });
 
 /* -- live refresh: the rows follow the tab counts --------------------------- */
@@ -479,8 +448,3 @@ describe('positions table after the Dashboard moved onto sb-page', () => {
     expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
   });
 });
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describeRowMotionContract('positions table', () => ({
-  source: readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/positions-table.ts'), 'utf8'),
-}));

@@ -17,6 +17,7 @@ import { AttentionService } from '../../ui/attention/attention.service';
 import { markOpened } from '../../ui/attention/row-cue';
 import { QualityChip } from '../../ui/chip';
 import { dateTime, quantity, text } from '../../ui/format';
+import { Icon } from '../../ui/icon';
 import { Page } from '../../ui/page';
 import { StatusIndicator } from '../../ui/status-indicator';
 import { tradeCrumb } from '../trades/trade-detail';
@@ -126,12 +127,12 @@ export function shortOrderNotes(
     SizingPanel,
     OutcomePath,
     PlanChart,
+    Icon,
   ],
   template: `
-    <!-- v195 Phase 4: the route title is the page's one h1; the
-         breadcrumb's detail segment names the plan (tradeCrumb), and its
-         Trades crumb is the way back. Read-only on purpose, so the header
-         carries no actions; no scope bar (spec §5.2). -->
+    <!-- v277: the top bar's h1 names the plan (tradeCrumb), and its parent
+         link is the way back. Read-only on purpose, so the header carries no
+         actions; no scope bar (spec v195 §5.2). -->
     <sb-page>
       <div page-kpis class="summary">
         <header class="plan-head">
@@ -192,6 +193,7 @@ export function shortOrderNotes(
         [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         emptyTitle="Plan not found"
+        emptyWhen="A plan appears here once the bot posts it under this id."
         shape="panel" [size]="{ rows: 3 }"
         (retry)="store.load()"
       >
@@ -219,7 +221,7 @@ export function shortOrderNotes(
                       <p class="size">{{ notes.size }}</p>
                     }
                     @if (notes.gapLine) {
-                      <p class="gap" [class.cut]="notes.cut">{{ notes.gapLine }}</p>
+                      <p class="gap" [class.cut]="notes.cut">@if (notes.cut) {<sb-icon class="glyph" name="risk" title="" />}{{ notes.gapLine }}</p>
                     }
                     @if (notes.lines.length) {
                       <ul class="risk-notice">
@@ -361,9 +363,9 @@ export class PlanDetail {
       }
     });
 
-    // v195: the breadcrumb's detail segment (Review / Trades / NVDA #a1b2c3),
-    // once the plan has loaded; read detail() so a title update that clears
-    // it while the page is open puts it back. A redirect navigates away, and
+    // v277: the top bar's heading (NVDA #a1b2c3), once the plan has loaded;
+    // read detail() so a title update that clears it while the page is open
+    // puts it back. A redirect navigates away, and
     // that title update clears it for good.
     effect(() => {
       const trade = this.store.trade();

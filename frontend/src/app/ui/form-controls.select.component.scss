@@ -44,3 +44,71 @@ select:focus-visible {
 select:disabled {
   opacity: 0.45;
 }
+/* v277 §2.2: the listbox mode (fine pointer, 1024px and wider). The
+   trigger is the select's twin -- same height, well, border and focus
+   ring -- so a bar does not shift when the mode does. */
+.select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  height: var(--control-h);
+  width: var(--sb-control-w, auto);
+  max-width: 100%;
+  padding: 0 var(--space-8);
+  background: var(--bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--panel-inner-radius);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-control);
+  text-align: left;
+  cursor: pointer;
+  @include transition(border-color);
+}
+/* The caret the native select draws for itself. */
+.select-trigger::after {
+  content: '';
+  flex: none;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--text-muted);
+}
+.select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-trigger:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+.select-trigger:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.select-trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The panel: .elev-overlay (sbPopoverPanel) gives its surface, border,
+   radius and shadow; placement is the directive's. */
+.select-list {
+  list-style: none;
+  padding: var(--space-4) 0;
+  max-height: calc(var(--control-h) * 8);
+  overflow-y: auto;
+  font-size: var(--text-control);
+}
+.select-option {
+  padding: var(--space-6) var(--space-8);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.select-option.active {
+  background: var(--surface-raised);
+}
+.select-option[aria-selected='true'] {
+  color: var(--accent);
+}

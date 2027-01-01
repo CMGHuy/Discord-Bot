@@ -75,6 +75,9 @@ describe('v179: controls that grow to the hit size', () => {
     ['src/app/ui/segmented.component.scss', ':host(.many) .segment', 'min-width: var(--hit-min)'],
     ['src/app/ui/form-controls.checkbox.component.scss', '.box', 'min-width: var(--hit-min)'],
     ['src/app/workspaces/system/settings-tab.component.scss', '.import-file input', 'min-height: var(--control-h)'],
+    // v277 §3.2: the status button sits in the bar; one control tall, never under the hit size.
+    ['src/app/shell/status/status-button.component.scss', '.status-trigger', 'min-height: var(--control-h)'],
+    ['src/app/shell/status/status-button.component.scss', '.status-trigger', 'min-width: var(--hit-min)'],
   ];
 
   it.each(GROWN)('%s %s sets %s', (file, selector, declaration) => {
@@ -96,17 +99,18 @@ describe('v179: controls that keep their look and take .sb-hit', () => {
     ['src/app/workspaces/system/settings-tab.ts', /<summary class="sb-hit">/],
     // The rail's brand mark pads with .sb-hit rather than grow.
     ['src/app/shell/shell.html', /<a class="rail-brand sb-hit" routerLink="\/dashboard"/],
-    // v203: the top bar's wordmark link and its alarm chip keep their size and pad with .sb-hit.
-    ['src/app/shell/shell.html', /<a class="brand sb-hit" routerLink="\/dashboard"/],
-    ['src/app/shell/alarm-chip.ts', /<button type="button" class="alarm-chip sb-hit"/],
+    // v277 §3.1: the bar's parent link keeps its size and pads with .sb-hit.
+    ['src/app/shell/parent-link.ts', /<a class="parent-link sb-hit"/],
     // Tooltip-only chart marks and the Versions timeline (v179 audit): thin by data, padded by .sb-hit.
     ['src/app/ui/bar-list.ts', /<li class="sb-hit" tabindex="0"/],
     ['src/app/ui/histogram.ts', /<li class="sb-hit" tabindex="0"/],
     ['src/app/ui/share-bar.ts', /<span class="seg sb-hit"/],
     ['src/app/ui/heat-grid.ts', /<td class="sb-hit" \[class\.withheld\]="cell\?\.value==null"/],
-    ['src/app/workspaces/versions/versions.ts', /class="segment sb-hit"/],
-    // SVG shapes draw no ::after: the waterfall's transparent 44px row rect and the dot plot's r=22 circle are the hit area.
-    ['src/app/ui/waterfall.ts', /<rect class="hit"[^>]*height="44" tabindex="0"/],
+    ['src/app/workspaces/versions/versions.ts', /class="timeline-block sb-hit"/],
+    // SVG shapes draw no ::after: the waterfall's transparent row rect and the dot plot's r=22 circle are the hit area.
+    // The waterfall's is its row band: 48 units below 1024px or on a coarse pointer, so it still draws 44px in a
+    // host under the chart's 240 floor; the compact 22 from 1024px with a fine pointer.
+    ['src/app/ui/waterfall.ts', /const HIT = 48,[\s\S]*<rect class="hit"[^>]*\[attr\.height\]="rowH\(\)" tabindex="0"[\s\S]*isNarrow\(\) \|\| !this\.viewport\.finePointer\(\) \? HIT : ROW/],
     ['src/app/ui/dot-plot.ts', /<circle class="hit"[^>]*r="26" tabindex="0"/],
   ];
 
@@ -137,18 +141,19 @@ describe('v195 §1.4: density never reaches touch', () => {
     expect(block![1]).toMatch(/--hit-min:\s*44px;/);
   });
 
-  it('keeps the touch padding while the desktop frame grows, and phone moves only the frame (v252 §2.1)', () => {
+  it('keeps the touch cell padding, and phone moves only the panel padding (v277 §1.4)', () => {
     const touch = TOKENS.match(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)![1];
     expect(touch).toMatch(/--cell-pad-y:\s*var\(--space-10\);/);
     expect(touch).toMatch(/--cell-pad-x:\s*var\(--space-10\);/);
-    expect(touch).toMatch(/--panel-pad:\s*var\(--space-14\);/);
+    expect(touch).not.toMatch(/--(panel-pad|section-gap)\s*:/);
     const phone = TOKENS.match(/@media \(max-width: 639px\)\s*\{([\s\S]*?)\n\}/);
     expect(phone).not.toBeNull();
-    expect(phone![1]).not.toMatch(/--(row-h|control-h|hit-min|cell-pad-[xy])\s*:/);
+    expect(phone![1]).not.toMatch(/--(row-h|control-h|hit-min|cell-pad-[xy]|section-gap)\s*:/);
+    expect(phone![1]).toMatch(/--panel-pad:\s*var\(--space-12\);/);
   });
 
-  it('holds the dense desktop default at a 28px row over the 24px minimum target', () => {
-    expect(resolveToken('--row-h')).toBe('28px');
+  it('holds the dense desktop default at a 34px row over the 24px minimum target', () => {
+    expect(resolveToken('--row-h')).toBe('34px');
     expect(resolveToken('--hit-min')).toBe('24px');
   });
 });

@@ -18,8 +18,8 @@ import {
 } from '../../stores/system.store';
 import { Button } from '../../ui/button';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
+import { Icon } from '../../ui/icon';
 import { Tab, TabBar } from '../../ui/layout';
-import { TabSlide } from '../../ui/motion/tab-slide';
 import { Page } from '../../ui/page';
 import { EventsTab } from './events-tab';
 import { LogsTab } from './logs-tab';
@@ -90,7 +90,7 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
 @Component({
   selector: 'sb-system',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Page, TabBar, TabSlide, Button, ConfirmDialog, SettingsTab, LogsTab, ScanTab, ProvidersTab, EventsTab, UsersTab],
+  imports: [Page, TabBar, Button, ConfirmDialog, SettingsTab, LogsTab, ScanTab, ProvidersTab, EventsTab, UsersTab, Icon],
   // v54 D1: the tabs behind this shell are dense operational surfaces --
   // tight rows, more per screen -- so it defaults to the instrument
   // register. On the host (a static class, not a template wrapper) because
@@ -103,7 +103,7 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
           <!-- Visible from every tab: the draft survives switching away, and
                unsaved configuration you have forgotten about is worse than
                the reminder. -->
-          <span class="dirty" role="status">Unsaved settings</span>
+          <span class="dirty" role="status"><sb-icon class="glyph" name="risk" title="" />Unsaved settings</span>
         }
         @switch (action()) {
           @case ('restart') {
@@ -146,8 +146,7 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
 
       <sb-tab-bar page-scope [tabs]="tabs" [active]="activeTab()" (activeChange)="goToTab($event)" />
 
-      <!-- v256 §1: only the body slides; the strip and the header commands stay put. -->
-      <div page-primary class="tab-body" [sbTabSlide]="activeTab()" [slideOrder]="tabOrder">
+      <div page-primary class="tab-body">
         @switch (activeTab()) {
           @case ('scan') {
             <sb-scan-tab />
@@ -217,8 +216,6 @@ export class System {
   readonly range = input<string | undefined>(undefined);
 
   protected readonly tabs = TABS;
-  /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
-  protected readonly tabOrder = TABS.map((tab) => tab.id);
 
   /** An unknown or absent `?tab=` falls back to Settings rather than
    *  rendering nothing, so a hand-edited URL still shows something. */

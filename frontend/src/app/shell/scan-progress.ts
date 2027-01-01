@@ -4,6 +4,7 @@ import {
 } from '@angular/core';
 
 import { ScanProgressRecord } from '../api/models';
+import { Icon } from '../ui/icon';
 
 /** How long a finished bar stays at 100% before it fades.
  *
@@ -45,13 +46,14 @@ const STAGE_LABELS: Record<string, string> = {
  * behind the stalled state: a frozen bar that still looks live is the
  * failure this component exists to make impossible.
  *
- * **It does not reflow the page.** Absolutely positioned inside `.workspace`,
- * because an automatic scan runs every `SCAN_INTERVAL_MINUTES` all session
+ * **It does not reflow the page.** The shell gives it no height (a sticky
+ * line after its banners), because an automatic scan runs every `SCAN_INTERVAL_MINUTES` all session
  * and a strip in the flow would shunt whatever is being read down 40px and
  * back, several times an hour.
  */
 @Component({
   selector: 'sb-scan-progress',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (mode() !== 'hidden') {
@@ -64,7 +66,7 @@ const STAGE_LABELS: Record<string, string> = {
           <div class="fill" [class.sweeping]="mode() === 'indeterminate'"
                [style.width.%]="value() ?? 100"></div>
         </div>
-        <p class="caption" aria-live="polite">{{ caption() }}</p>
+        <p class="caption" aria-live="polite">@if (mode() === 'stalled') {<sb-icon class="glyph" name="risk" title="" />}{{ caption() }}</p>
       </div>
     }
   `,

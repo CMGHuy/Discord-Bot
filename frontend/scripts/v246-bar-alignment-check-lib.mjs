@@ -15,9 +15,9 @@ export const VIEWPORTS = Object.freeze([
   { name: 'desktop', width: 1440, height: 900 },
 ]);
 
-/** `--control-h`: 44px below 1024px, 28px from 1024px (styles/_tokens.scss). */
+/** `--control-h`: 44px below 1024px, 32px from 1024px (styles/_tokens.scss). */
 export function controlHeightAt(width) {
-  return width < 1024 ? 44 : 28;
+  return width < 1024 ? 44 : 32;
 }
 
 /** Every bar a v246 task wraps in sb-field (V246-7..V246-10), and where it lives. */

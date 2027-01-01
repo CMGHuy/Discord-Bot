@@ -12,6 +12,7 @@ import {
   reconcileReorder,
   visibleForTab,
 } from './dashboard.helpers';
+import { COMPACT_COLUMNS, FULL_COLUMNS } from '../trades/trades.columns';
 
 describe('deriveClosedVisible', () => {
   // Merged (v268) from "drops the live price but keeps the shared Held column",
@@ -294,5 +295,15 @@ describe('visibleForTab', () => {
     const reordered = ['status', 'ticker', ...ALL.filter((c) => !['status', 'ticker'].includes(c))];
     const out = visibleForTab('ACTIVE', reordered);
     expect(out.indexOf('status')).toBeLessThan(out.indexOf('ticker'));
+  });
+});
+
+describe('Dashboard default columns (v277 §2.4)', () => {
+  it.each(['PENDING', 'ACTIVE', 'PARTIAL', 'CLOSED', 'CANCELLED'])('the %s tab leads with the symbol and has no # column', (tab) => {
+    for (const base of [COMPACT_COLUMNS, FULL_COLUMNS]) {
+      const shown = visibleForTab(tab, [...base]);
+      expect(shown[0]).toBe('ticker');
+      expect(shown).not.toContain('num');
+    }
   });
 });

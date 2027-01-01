@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { TICK_FALLBACK_PX } from '../chart-theme';
 import { VLinePrimitive } from './vline-primitive';
 
 function fakeContext() {
@@ -22,10 +23,10 @@ function attach(coordinate: number | null) {
   return { primitive, requestUpdate };
 }
 
-function draw(primitive: VLinePrimitive, width = 400) {
+function draw(primitive: VLinePrimitive, width = 400, ratio = 2) {
   const context = fakeContext();
   const target = { useBitmapCoordinateSpace: (cb: (scope: unknown) => void) => cb({
-    context, horizontalPixelRatio: 2, verticalPixelRatio: 2, bitmapSize: { width, height: 300 },
+    context, horizontalPixelRatio: ratio, verticalPixelRatio: ratio, bitmapSize: { width, height: 300 },
   }) };
   primitive.paneViews()[0].renderer()!.draw(target as never);
   return context;
@@ -34,6 +35,24 @@ function draw(primitive: VLinePrimitive, width = 400) {
 const SPEC = { time: '2026-10-20', label: 'Recording started', color: 'LINE', textColor: 'TEXT' };
 
 describe('VLinePrimitive', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([1, 1.3, 2, 3])('writes its label at the micro floor in CSS px at pixel ratio %s (v277 §3.3)', (ratio) => {
+    const { primitive } = attach(100);
+    primitive.setLine(SPEC as never);
+    expect(parseFloat(draw(primitive, 400, ratio).font) / ratio).toBeCloseTo(TICK_FALLBACK_PX, 5);
+  });
+
+  it('sizes its label from --text-micro, so the text-size control reaches it', () => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+      el instanceof HTMLElement && el.style.fontSize === 'var(--text-micro)'
+        ? ({ fontSize: '19px' } as CSSStyleDeclaration) : real(el, pseudo));
+    const { primitive } = attach(100);
+    primitive.setLine(SPEC as never);
+    expect(draw(primitive).font).toMatch(/^38px /);
+  });
+
   it('draws one full-height line at the left edge of the bar, with its label', () => {
     const { primitive } = attach(100);
     primitive.setLine(SPEC as never);

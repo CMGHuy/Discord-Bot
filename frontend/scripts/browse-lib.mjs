@@ -1,8 +1,27 @@
-// Pure helpers for browse.mjs (argument parsing, clip geometry); browse.mjs
-// launches a browser at top level, so the testable logic lives here.
-// Tested by browse-lib.test.mjs.
+// Pure helpers for browse.mjs (argument parsing, clip geometry, page
+// readiness); browse.mjs launches a browser at top level, so the testable
+// logic lives here. Tested by browse-lib.test.mjs.
 
 export const CLIP_MARGIN_PX = 8;
+
+/**
+ * Has the page rendered? Runs inside the page (page.waitForFunction), so it is
+ * self-contained; browse.mjs and layout-audit.mjs share it. Never
+ * 'networkidle': the SPA holds an event stream open. No "Loading" text and no
+ * skeleton; then either more than 200 characters in <main>, or -- a short page
+ * (/credit, the users tab) -- the routed component beside <main>'s
+ * router-outlet with text that has not changed for a second. The bare shell
+ * has nothing beside its outlet, so it never counts.
+ */
+export function pageReady() {
+  const main = document.querySelector('main') ?? document.body;
+  if (/Loading/.test(document.body.innerText) || document.querySelector('.skeleton') !== null) return false;
+  const text = main.innerText.trim();
+  if (text.length > 200) return true;
+  if (!text || (main.querySelector('router-outlet') && !main.querySelector('router-outlet ~ *'))) return false;
+  if (globalThis.sbShortPage?.text !== text) globalThis.sbShortPage = { text, since: performance.now() };
+  return performance.now() - globalThis.sbShortPage.since >= 1000;
+}
 
 export function parseArgs(argv) {
   const opts = { cmd: argv[0] ?? 'login', paths: [], widths: [1440, 1024, 768, 390], base: 'https://bomeo-capital.com', out: null, clicks: [], settle: 1500, clip: null };

@@ -82,8 +82,11 @@ table {
  * stuff -- status phrases, plan names, strategy labels -- which is width
  * the table did not need. The scroller stays as the backstop for the
  * genuinely un-shrinkable case. */
-/* v195 §1.4: cell padding follows row density (_tokens.scss: 4px/8px dense,
-   10px/14px comfortable, 10px/10px on touch), as --row-h does the height. */
+/* v277 §2.4 overrides that from a 640px container: one line per row (the rule after `.num` below). A column set wider
+ * than the table then scrolls inside .scroller (the symbol is pinned there by V277-37), never wraps a row.
+ * Below 640 the phone form keeps wrapping. Headers still wrap. */
+/* v195 §1.4: cell padding follows row density (_tokens.scss: 6px/8px dense,
+   12px/16px comfortable, 10px/10px on touch), as --row-h does the height. */
 th,
 td {
   padding: var(--cell-pad-y) var(--cell-pad-x);
@@ -108,6 +111,11 @@ td.num {
   text-align: right;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+@container table (min-width: 640px) {
+  tbody tr.row > td {
+    white-space: nowrap;
+  }
 }
 tbody tr.row > td {
   height: var(--row-h);
@@ -173,29 +181,17 @@ thead th:not(.expander-cell) {
   min-width: var(--hit-min);
 }
 
-/* A pulse, not a hard on/off flash: WCAG's flash-rate guidance exists
-   for a reason, and an opacity/background fade reads as "attention"
-   without the seizure risk of a true blink. The earnings-week row blinks
-   its warn tint; it is colour, not movement, so OS reduced motion keeps it. */
-.blink {
-  animation: sb-row-blink 1.6s ease-in-out infinite;
-}
-.blink:hover {
-  animation-play-state: paused;
-}
-
 /* A row whose data did not refresh with the rest of the table (Watchlist
-   v85 R7-04) -- a steady tint, not a pulse: this is not urgent like an
-   imminent earnings date, only stale, and the row's own as-of cell
-   already names the date it is behind. */
+   v85 R7-04) -- a steady tint: the row is only stale, and its own as-of
+   cell already names the date it is behind. */
 .lagging {
-  background-color: color-mix(in srgb, var(--warn) 8%, transparent);
+  background-color: color-mix(in srgb, var(--text-muted) 8%, transparent);
 }
 
 /* A ticker with a currently open position, e.g. the Watchlist's Signal
    column ("In position" already says so in words -- this is the
    scannable second cue). Same background-tint convention as .lagging,
-   --pos instead of --warn. */
+   --pos instead of --text-muted. */
 .has-position {
   background-color: color-mix(in srgb, var(--pos) 8%, transparent);
 }
@@ -274,6 +270,30 @@ thead th:not(.expander-cell) {
 .phone .phone-sort {
   display: flex;
 }
+/* v277 §2.4: a table wider than its box scrolls inside .scroller at any width with the symbol pinned; the host
+   carries .scrolls only while it overflows (data-table.ts `scrolls`). Opaque, so scrolled cells pass under it; a
+   selected row's pinned cell layers the tint over it (the rule at the end of this file). No shadow here: the cue
+   edge (§2.6) is a box-shadow on this cell. */
+:host(.scrolls) .pin {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+:host(.scrolls) thead th.pin {
+  z-index: 3;
+}
+:host(.scrolls) .row:hover .pin {
+  background: var(--surface-raised);
+}
+/* The expansion cell spans the whole table: while it scrolls, hold its content to the visible width (100cqw is
+   .wrap, less the cell's two var(--space-14) paddings) and keep it in place, so text wraps and figures stay on screen. */
+:host(.scrolls) .expansion-view {
+  position: sticky;
+  left: var(--space-14);
+  width: calc(100cqw - 2 * var(--space-14));
+}
+
 .phone .pin {
   position: sticky;
   left: 0;
@@ -315,6 +335,11 @@ thead th:not(.expander-cell) {
 }
 .compact-row {
   border-bottom: 1px solid var(--border);
+}
+/* v277 §2.4: the line is inert, so a hint button there is a dead control. A column whose hint must stay
+   readable on a phone repeats in the row drawer (compact.drawer). */
+.compact-row ::ng-deep sb-hint {
+  display: none;
 }
 
 /* The row drawer: label/value pairs on one baseline per pair. */

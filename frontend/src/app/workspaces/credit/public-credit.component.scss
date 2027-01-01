@@ -18,12 +18,12 @@
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-/* The shell's two-tone wordmark (shell.component.scss .brand .word). */
+/* The two-tone wordmark (shell/wordmark.component.scss), as a paragraph of this page's own. */
 .public-brand {
   margin: 0;
   font-family: var(--font-sans);
   font-size: var(--text-body);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   white-space: nowrap;
   color: var(--text);
@@ -38,6 +38,15 @@
   width: 100%;
   min-width: 0;
   padding: var(--space-20);
+}
+/* v277 correction 2: the public page's one h1; the shell's bar is absent. */
+.credit-title {
+  margin: 0 0 var(--space-14);
+  color: var(--text);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 @include below-wide {
   .public-bar {

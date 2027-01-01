@@ -2,8 +2,8 @@ import type { RowQuoteFields } from '../api/models';
 import { ABSENT, num, pct, signed } from './format';
 import type { PriceKind } from './position-progress';
 
-/** Spec v248 § 1f: the row fields the position formatters read. */
-export type PositionPriceRow = RowQuoteFields & { status: string };
+/** Spec v248 § 1f: the row fields the position formatters read; v277 adds the server's old-price flag. */
+export type PositionPriceRow = RowQuoteFields & { status: string; current_price_stale?: boolean };
 
 /** Spec v248 § 1e: statuses that hold an open position, so a missing price is a fault. */
 export const HELD_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'PARTIAL']);

@@ -649,8 +649,9 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
     expect(render({ equityCurve: curve(40, 'main') }).el.querySelector('.equity-head .weak-note')).toBeNull();
   });
 
-  it('haloes the equity curve only, never the drawdown pane', () => {
-    expect(timeSeries(render().fixture).map((chart) => chart.haloLast())).toEqual([true, false]);
+  it('binds no halo on either chart (v277 §2.6)', () => {
+    expect(readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/overview.ts'), 'utf8')).not.toContain('haloLast');
+    expect(timeSeries(render().fixture)).toHaveLength(2);
   });
 
   it('shows the figure skeleton, not the empty text, before the first answer', () => {
@@ -950,5 +951,12 @@ describe('OverviewTab daily R (v255 §2.3)', () => {
     button.click();
     fixture.detectChanges();
     expect(dayDialog(el).open).toBe(true);
+  });
+});
+
+describe('OverviewTab equity bar (v277)', () => {
+  it('never shrinks the fullscreen toolbar out of its panel', () => {
+    const css = componentCss('app/workspaces/analytics/tabs/overview.ts');
+    expect(ruleBody(css, '.equity-bar sb-chart-toolbar')).toBe('flex: none;');
   });
 });

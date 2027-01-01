@@ -24,7 +24,9 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 import { SortSpec } from '../../ui/data-table/data-table.types';
 import { isInline } from '../../ui/priority';
-import { compareTickers, isWithinCurrentWeek, Watchlist, WATCHLIST_COLUMNS, WATCHLIST_FALLBACK_HINT, WATCHLIST_OLD_PRINT_HINT } from './watchlist';
+import { Viewport, ViewportService } from '../../ui/breakpoints';
+import { viewportStub } from '../../ui/testing/viewport-stub';
+import { compareTickers, EARNINGS_THIS_WEEK, earningsCell, isWithinCurrentWeek, Watchlist,WATCHLIST_COLUMNS, WATCHLIST_FALLBACK_HINT, WATCHLIST_OLD_PRINT_HINT } from './watchlist';
 import { WatchlistStore } from '../../stores/watchlist.store';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { FakeLiveValues } from '../../testing/fake-live-values';
@@ -34,11 +36,11 @@ import { writeWatchlistTags } from '../../ui/watchlist-prefs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { routeHeading } from '../../testing/route-heading';
 
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
-import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -94,7 +96,7 @@ describe('fallback price badge (v194 A3)', () => {
   it('explains a yfinance fallback price in a hint beside the badge', () => {
     const r = firstRow({ price_source: 'yfinance-fallback' });
     const badge = r.querySelector('.source-badge')!;
-    expect(badge.textContent!.trim()).toBe('fallback');
+    expect(badge.textContent!.trim()).toBe('Fallback');
     expect(badge.hasAttribute('title')).toBe(false);
     expect(badge.nextElementSibling!.querySelector('[role="tooltip"]')!.textContent!.trim()).toBe(WATCHLIST_FALLBACK_HINT);
   });
@@ -102,7 +104,7 @@ describe('fallback price badge (v194 A3)', () => {
   it('shows the same badge for an old IEX print, with its own hint (v223)', () => {
     const r = firstRow({ price_source: 'yfinance-old-print' });
     const badge = r.querySelector('.source-badge')!;
-    expect(badge.textContent!.trim()).toBe('fallback');
+    expect(badge.textContent!.trim()).toBe('Fallback');
     expect(badge.nextElementSibling!.querySelector('[role="tooltip"]')!.textContent!.trim())
       .toBe(WATCHLIST_OLD_PRINT_HINT);
   });
@@ -197,6 +199,21 @@ describe('isWithinCurrentWeek', () => {
     { case: 'for a date eight days in the past', offset: -8, expected: false },
   ])('is $expected $case', ({ offset, expected }) => {
     expect(isWithinCurrentWeek(daysFromNow(offset))).toBe(expected);
+  });
+});
+
+/** A local YYYY-MM-DD, the shape `next_earnings_date` carries. */
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+describe('earningsCell (v277 §2.6, correction 7)', () => {
+  it('labels a date in the current week in words, and leaves other dates and none alone', () => {
+    const today = isoDay(new Date());
+    const far = isoDay(new Date(new Date().getFullYear() + 1, 0, 15));
+    expect(EARNINGS_THIS_WEEK).toBe('Earnings this week');
+    expect(earningsCell(today)).toBe(`${date(today)} · Earnings this week`);
+    expect(earningsCell(far)).toBe(date(far));
+    expect(earningsCell(null)).toBeNull();
   });
 });
 
@@ -500,6 +517,12 @@ describe('Watchlist recomposed row', () => {
     expect(flat.classList).not.toContain('has-position');
   });
 
+  it('never blinks an earnings-week row: the label is in its Next earnings cell', () => {
+    const row = firstRow({ next_earnings_date: isoDay(new Date()) });
+    expect(row.classList).not.toContain('blink');
+    expect(row.textContent).toContain('Earnings this week');
+  });
+
   it('keeps the columns this app already had', () => {
     // The next-earnings column formats through the same `date()` the
     // template calls (locale-dependent, e.g. "2 Oct 2026") rather than the
@@ -507,6 +530,59 @@ describe('Watchlist recomposed row', () => {
     // of hard-coding a format that would only hold under one locale.
     const row = firstRow({ open_trades: 2, next_earnings_date: '2026-10-02' });
     expect(row.textContent).toContain(date('2026-10-02'));
+  });
+});
+
+/* v277 §2.6: below `md` the Next earnings column is demoted, so the earnings-week words sit in the symbol cell. */
+describe('earnings-week cue at every width (v277 V277-49)', () => {
+  function mountAt(viewport: Viewport): HTMLElement {
+    installDialogPolyfill();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
+        provideHttpClientTesting(),
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        { provide: ViewportService, useValue: viewportStub(viewport) },
+        WatchlistStore,
+      ],
+    });
+    signInAs(role);
+    const fixture = TestBed.createComponent(Watchlist);
+    patchState(unprotected(TestBed.inject(WatchlistStore)), {
+      tickers: [
+        ticker({ symbol: 'AAPL', next_earnings_date: isoDay(new Date()) }),
+        ticker({ symbol: 'NVDA', next_earnings_date: isoDay(new Date(new Date().getFullYear() + 1, 0, 15)) }),
+      ],
+      loaded: true,
+    });
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const cued = (el: HTMLElement, rowSelector: string) =>
+    [...el.querySelectorAll(rowSelector)].map((row) => row.textContent!.split(EARNINGS_THIS_WEEK).length - 1);
+
+  it.each([
+    { device: 'a phone', viewport: 'xs' as const, rowSelector: 'li.compact-row' },
+    { device: 'a tablet', viewport: 'sm' as const, rowSelector: 'tbody tr.row' },
+  ])('says it in words on $device, on the earnings-week row only', ({ viewport, rowSelector }) => {
+    const el = mountAt(viewport);
+    expect(cued(el, rowSelector)).toEqual([1, 0]);
+    expect(el.querySelector(`${rowSelector} .earnings-cue`)!.textContent!.trim()).toBe(EARNINGS_THIS_WEEK);
+  });
+
+  it('says it once from md up, in the Next earnings cell only', () => {
+    const el = mountAt('md');
+    expect(cued(el, 'tbody tr.row')).toEqual([1, 0]);
+    expect(el.querySelector('.earnings-cue')).toBeNull();
+  });
+
+  it.each(['xs', 'sm', 'md'] as const)('explains it with a note that holds at %s', (viewport) => {
+    expect(mountAt(viewport).querySelector('.panel-note')!.textContent!.trim())
+      .toBe('A ticker that reports earnings this week is marked “Earnings this week” on its row.');
   });
 });
 
@@ -633,7 +709,7 @@ describe('Watchlist priorities', () => {
 describe('Watchlist price source', () => {
   it('flags a yfinance-fallback price', () => {
     const row = firstRow({ price: 171.5, price_source: 'yfinance-fallback' });
-    expect(row.querySelector('.source-badge')?.textContent).toContain('fallback');
+    expect(row.querySelector('.source-badge')?.textContent).toContain('Fallback');
   });
 
   it('keeps an Alpaca price quiet', () => {
@@ -681,8 +757,15 @@ describe('Watchlist on a phone (v179 §3.1)', () => {
     openRowDrawer(table());
     fixture.detectChanges();
     const shown = (fixture.componentInstance as unknown as { visible: string[] }).visible;
-    expect([...compactKeys(table()), ...drawerKeys(table())].sort()).toEqual([...shown].sort());
+    // Price is on both: the drawer repeats it so its source hint can be opened.
+    expect([...new Set([...compactKeys(table()), ...drawerKeys(table())])].sort()).toEqual([...shown].sort());
     expect(table().querySelector('sb-drawer.row-drawer h2')!.textContent!.trim()).toBe('NVDA');
+  });
+
+  it('repeats the price in the drawer, where a fallback hint can be tapped (the row is inert)', () => {
+    openRowDrawer(table());
+    fixture.detectChanges();
+    expect(drawerKeys(table())).toContain('price');
   });
 
   it('opens the drawer instead of navigating, and links to the ticker page from it', () => {
@@ -715,7 +798,7 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     signInAs(role);
     const fixture = TestBed.createComponent(Watchlist);
     if (tab) fixture.componentRef.setInput('tab', tab);
-    TestBed.inject(RouteTitleService).set('Watchlist', 'The symbols being scanned');
+    TestBed.inject(RouteTitleService).set('Watchlist');
     patchState(unprotected(TestBed.inject(WatchlistStore)), {
       tickers: [ticker({ symbol: 'NVDA' }), ticker({ symbol: 'AAPL', next_earnings_date: '2026-11-02' })],
       loaded: true,
@@ -724,10 +807,9 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('renders the route title as the one h1, from sb-page', () => {
+  it('heads the page with the route title, and draws no section head', () => {
     const el = mountPage();
-    expect(el.querySelectorAll('h1')).toHaveLength(1);
-    expect(el.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Watchlist');
+    expect(routeHeading()).toBe('Watchlist');
     expect(el.querySelector('sb-section-head')).toBeNull();
   });
 
@@ -750,7 +832,7 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     const primary = mountPage().querySelector('sb-page [page-primary]')!;
     const panel = primary.querySelector('sb-panel[heading="Watchlist"]')!;
     expect(panel.querySelector('sb-data-table')).toBeTruthy();
-    expect(panel.textContent).toContain('A row pulses when that ticker reports earnings this week.');
+    expect(panel.textContent).toContain('A ticker that reports earnings this week is marked “Earnings this week” on its row.');
   });
 
   it('puts Add tickers in the secondary grid, as one element, after the table', () => {
@@ -893,70 +975,81 @@ describe('Watchlist toolbar field (v246 §A2)', () => {
   });
 });
 
-/* -- v256 §1 -- the tab body slides in from the side of travel ----------- */
+describe('Watchlist filters summary (v277 §2.3)', () => {
+  const host = (f: ComponentFixture<Watchlist>) => f.nativeElement as HTMLElement;
+  const summary = (f: ComponentFixture<Watchlist>) => host(f).querySelector('sb-toolbar > .toolbar-summary');
+  const searchBox = (f: ComponentFixture<Watchlist>) =>
+    host(f).querySelector<HTMLInputElement>('sb-toolbar input[type="search"]')!;
+  const search = (f: ComponentFixture<Watchlist>, text: string) => {
+    searchBox(f).value = text;
+    searchBox(f).dispatchEvent(new Event('input'));
+    f.detectChanges();
+  };
 
-describe('Watchlist tab body slides (v256 §1)', () => {
-  function mountTabs(): ComponentFixture<Watchlist> {
-    installDialogPolyfill();
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        provideZonelessChangeDetection(),
-        provideRouter([]),
-        provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
-        provideHttpClientTesting(),
-        { provide: LiveValuesStore, useClass: FakeLiveValues },
-        WatchlistStore,
-      ],
-    });
-    signInAs(role);
-    const fixture = TestBed.createComponent(Watchlist);
-    TestBed.inject(RouteTitleService).set('Watchlist', 'The symbols being scanned');
-    patchState(unprotected(TestBed.inject(WatchlistStore)), {
-      tickers: [ticker({ symbol: 'NVDA' }), ticker({ symbol: 'AAPL', next_earnings_date: '2026-11-02' })],
-      loaded: true,
-    });
-    settleSlide(fixture);
-    return fixture;
-  }
-  function settleSlide(fixture: ComponentFixture<Watchlist>): void {
-    fixture.detectChanges();
-    TestBed.tick();
-  }
-  const body = (fixture: ComponentFixture<Watchlist>) =>
-    (fixture.nativeElement as HTMLElement).querySelector('sb-page [page-primary]') as HTMLElement;
-
-  it('makes the tab body the clipping slide host; strip, toolbar and Add tickers stay outside', () => {
-    const fixture = mountTabs();
-    expect(body(fixture).classList).toContain('tab-body');
-    expect(body(fixture).classList).toContain('sb-tab-slide');
-    expect(body(fixture).querySelector('sb-tab-bar, sb-toolbar, .add-panel')).toBeNull();
-    expect(body(fixture).hasAttribute('data-travel')).toBe(false);
+  it('says nothing while no tag or search narrows the table', () => {
+    expect(summary(render())).toBeNull();
   });
 
-  it('slides Earnings in from the right and the table back in from the left', () => {
-    const fixture = mountTabs();
-    fixture.componentRef.setInput('tab', 'earnings');
-    settleSlide(fixture);
-    expect(body(fixture).getAttribute('data-travel')).toBe('right');
-    const earnings = body(fixture).querySelector(':scope > sb-async')!;
-    expect(earnings.querySelector('sb-earnings-calendar')).toBeTruthy();
-    expect(earnings.classList).toContain('slide-right');
-
-    fixture.componentRef.setInput('tab', 'watchlist');
-    settleSlide(fixture);
-    expect(body(fixture).getAttribute('data-travel')).toBe('left');
-    const table = body(fixture).querySelector(':scope > sb-async')!;
-    expect(table.querySelector('sb-data-table')).toBeTruthy();
-    expect(table.classList).toContain('slide-left');
+  it('counts a tag and a search, and Clear all brings every symbol back', () => {
+    const f = render({ tags: { AAPL: ['Tech'] }, symbols: ['AAPL', 'XOM', 'MSFT'] });
+    chip(f, 'Tech').click();
+    f.detectChanges();
+    search(f, 'AA');
+    expect(summary(f)!.querySelector('.toolbar-active')!.textContent!.trim()).toBe('2 active');
+    summary(f)!.querySelector<HTMLButtonElement>('.toolbar-clear')!.click();
+    f.detectChanges();
+    expect([...visibleSymbols(f)].sort()).toEqual(['AAPL', 'MSFT', 'XOM']);
+    expect(summary(f)).toBeNull();
+    expect(chip(f, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(searchBox(f).value).toBe('');
   });
 
-  it('keeps every sliding child a block box: the tab body is a grid', () => {
-    expect(componentCss('app/workspaces/watchlist/watchlist.ts')).toMatch(/\.tab-body[^{]*\{[^}]*display:\s*grid/);
+  /** 120 symbols, all tagged and all matching "S", on page 3: neither filter
+   *  drops a row, so only an explicit reset can move the page. */
+  function onPageThree() {
+    const symbols = Array.from({ length: 120 }, (_, i) => `S${100 + i}`);
+    const f = render({ symbols, tags: Object.fromEntries(symbols.map((s) => [s, ['Tech']])) });
+    const pageBox = () => host(f).querySelector<HTMLInputElement>('input[aria-label="Page number"]')!;
+    const turnTo = (n: number) => {
+      pageBox().value = String(n);
+      pageBox().dispatchEvent(new Event('change'));
+      f.detectChanges();
+    };
+    return { f, turnTo, page: () => pageBox().value };
+  }
+
+  it('returns to page 1 on Clear all, not to the page left behind', () => {
+    const { f, turnTo, page } = onPageThree();
+    turnTo(3);
+    search(f, 'S');
+    expect(page()).toBe('3');
+    summary(f)!.querySelector<HTMLButtonElement>('.toolbar-clear')!.click();
+    f.detectChanges();
+    expect(page()).toBe('1');
+  });
+
+  it.each(['tag', 'search'])('returns to page 1 when the %s filter is removed', (id) => {
+    const { f, turnTo, page } = onPageThree();
+    chip(f, 'Tech').click();
+    search(f, 'S');
+    turnTo(3);
+    expect(page()).toBe('3');
+    f.componentInstance.onFilterRemoved(id);
+    f.detectChanges();
+    expect(page()).toBe('1');
+  });
+
+  it('resets one filter by its control id', () => {
+    const f = render({ tags: { AAPL: ['Tech'] }, symbols: ['AAPL', 'XOM'] });
+    chip(f, 'Tech').click();
+    f.detectChanges();
+    search(f, 'A');
+    f.componentInstance.onFilterRemoved('tag');
+    f.detectChanges();
+    expect(chip(f, 'All').getAttribute('aria-pressed')).toBe('true');
+    expect(summary(f)!.querySelector('.toolbar-active')!.textContent!.trim()).toBe('1 active');
+    f.componentInstance.onFilterRemoved('search');
+    f.detectChanges();
+    expect(summary(f)).toBeNull();
   });
 });
-
-/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describeRowMotionContract('Watchlist', () => ({
-  source: readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/watchlist.ts'), 'utf8'),
-}));

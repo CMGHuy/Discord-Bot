@@ -7,7 +7,7 @@ import {
 } from 'lightweight-charts';
 
 import { ChartLevels } from '../../api/models';
-import { ChartPalette } from './chart-theme';
+import { ChartPalette, candleTimeScale } from './chart-theme';
 import { paneAutoscale } from './indicator-panes';
 import { planLevelPrices } from './plan-lines';
 
@@ -80,6 +80,7 @@ export function createPricePane(
 ): PricePane {
   chart.panes()[paneIndex]?.setStretchFactor(PRICE_STRETCH);
 
+  chart.applyOptions({ timeScale: candleTimeScale() });
   const candles = chart.addSeries(
     CandlestickSeries,
     {

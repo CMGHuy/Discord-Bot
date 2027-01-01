@@ -227,9 +227,9 @@ describe('CommandPalette (v195 §3.1)', () => {
     await type(fixture, el, 'theme');
     expect(optionLabels(el)).toEqual(['Switch theme']);
     await press(fixture, el, 'Enter');
-    // v240: Dark blue is the default, so the first switch goes to Black.
-    expect(document.documentElement.dataset['theme']).toBe('graphite');
-    expect(stored.get('ui.theme')).toBe('graphite');
+    // v277: Trading desk is the default, so the first switch goes to Dark blue.
+    expect(document.documentElement.dataset['theme']).toBe('navy');
+    expect(stored.get('ui.theme')).toBe('navy');
     expect(router.url).toBe(before);
     expect(host.closes).toBe(1);
 
@@ -237,8 +237,8 @@ describe('CommandPalette (v195 §3.1)', () => {
     await settle(fixture);
     await type(fixture, el, 'switch');
     await press(fixture, el, 'Enter');
-    expect(document.documentElement.dataset['theme']).toBe('navy');
-    expect(stored.get('ui.theme')).toBe('navy');
+    expect(document.documentElement.dataset['theme']).toBe('desk');
+    expect(stored.get('ui.theme')).toBe('desk');
     expect(host.closes).toBe(2);
   });
 

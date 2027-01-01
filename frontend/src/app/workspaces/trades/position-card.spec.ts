@@ -1,3 +1,4 @@
+import { componentCss } from '../../ui/testing/component-css';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -55,5 +56,11 @@ describe('PositionCard', () => {
     expect(row('n/a')?.value).toBe('n/a');
     expect(row('Live trade, 2.4 s to post')?.value).toBe('Live trade, 2.4 s to post');
     expect(positionRows(base).some(r => r.label === 'Alert price')).toBe(false);
+  });
+});
+
+describe('Position card rows (v277)', () => {
+  it('sets each label and value on one baseline, fragile chip or not', () => {
+    expect(componentCss('app/workspaces/trades/position-card.ts')).toMatch(/dl > div \{[^}]*align-items: baseline;/);
   });
 });

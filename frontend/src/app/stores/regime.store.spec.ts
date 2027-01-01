@@ -34,9 +34,8 @@ const pullbackDay = regimeDay({
 describe('regimeBanner', () => {
   it('reads a stress correction with its confirmed count and the number form', () => {
     expect(regimeBanner(regimeResponse())).toEqual({
-      kind: 'reading', tone: 'correction', label: 'Correction · Stress', since: 6, numbers: NUMBERS,
-      words: 'Dip in an uptrend, high volatility.', pullback: false,
-      accessibleName: `Regime Correction, stress, 6 sessions; ${NUMBERS}`,
+      kind: 'reading', label: 'Correction · Stress', since: 6, numbers: NUMBERS,
+      words: 'Dip in an uptrend, high volatility.',
     });
   });
 
@@ -54,35 +53,32 @@ describe('regimeBanner', () => {
     const unknown = regimeDay({ state: 'UNKNOWN', stress: null, spy_close: null, sma50: null, sma200: null,
       vix_close: null, display: { label: 'No reading', words: '—', numbers: null } });
     expect(regimeBanner(regimeResponse({ today: unknown }))).toEqual({
-      kind: 'none', tone: 'muted', label: 'No reading', since: null, numbers: null, words: null,
-      pullback: false, accessibleName: 'Regime: no reading',
+      kind: 'none', label: 'No reading', since: null, numbers: null, words: null,
     });
   });
 
-  it('keeps the correction title and adds the pullback chip on a pullback day', () => {
+  it('keeps the correction title and its count on a pullback day', () => {
     const b = regimeBanner(regimeResponse({ today: pullbackDay, episode: { label: 'Correction', since_sessions: 3 } }))!;
-    expect([b.label, b.pullback, b.since]).toEqual(['Correction', true, 3]);
+    expect([b.label, b.since]).toEqual(['Correction', 3]);
     expect(b.words).toBe('Panic easing inside a correction.');
-    expect(b.accessibleName).toBe(`Regime Correction, 3 sessions, pullback watch; ${NUMBERS}`);
   });
 
   it.each([null, { label: 'Normal', since_sessions: 9 }, { label: 'No reading', since_sessions: 2 }])(
-    'titles a pullback day "Pullback watch" without a repeated chip when the episode is %o', (episode) => {
+    'titles a pullback day "Pullback watch" when the episode is %o', (episode) => {
       const b = regimeBanner(regimeResponse({ today: pullbackDay, episode }))!;
-      expect([b.label, b.pullback, b.since]).toEqual(['Pullback watch', false, null]);
+      expect([b.label, b.since]).toEqual(['Pullback watch', null]);
     });
 
   it('drops the count when the confirmed episode carries another label (a one-day flicker)', () => {
     const b = regimeBanner(regimeResponse({ episode: { label: 'Correction', since_sessions: 4 } }))!;
     expect(b.since).toBeNull();
-    expect(b.accessibleName).toBe(`Regime Correction, stress; ${NUMBERS}`);
   });
 
-  it('gives BEAR the bear tone, a singular count and no numbers clause when numbers are null', () => {
+  it('reads BEAR with its count and keeps null numbers null', () => {
     const bear = regimeDay({ state: 'BEAR', stress: null,
       display: { label: 'Bear', words: 'trend has turned down', numbers: null } });
     const b = regimeBanner(regimeResponse({ today: bear, episode: { label: 'Bear', since_sessions: 1 } }))!;
-    expect([b.tone, b.label, b.numbers, b.accessibleName]).toEqual(['bear', 'Bear', null, 'Regime Bear, 1 session']);
+    expect([b.label, b.since, b.numbers]).toEqual(['Bear', 1, null]);
   });
 });
 

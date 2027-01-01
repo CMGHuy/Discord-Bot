@@ -60,7 +60,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
           <!-- The frozen file is behind VERSION.json. Saying so is the whole
                point: a timeline silently missing the newest release looks
                complete, which is the one way this page could mislead. -->
-          <span class="stale" role="status">
+          <span class="not-regenerated" role="status"><sb-icon class="glyph" name="risk" title="" />
             History not regenerated — run <code>scripts/dev/build_version_matrix.py</code>
           </span>
         }
@@ -73,6 +73,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
       [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="no-data-yet"
       emptyTitle="No version history"
+      emptyWhen="History appears here once a deploy ships the built version matrix."
       emptyHint="Run python scripts/dev/build_version_matrix.py to generate it."
       shape="panel" [size]="{ rows: 8 }"
       (retry)="store.load()"
@@ -88,7 +89,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
         <span class="label">Running now</span>
         @for (component of store.components(); track component) {
           @if (store.current()[component]; as version) {
-            <button sb-button variant="chip" type="button" class="chip" [class.on]="isFiltered(component, version)"
+            <button sb-button variant="secondary" type="button" class="chip" [pressed]="isFiltered(component, version)"
                     (click)="store.toggleFilter(component, version)"
                     [attr.title]="component + ' ' + version + ' — click to filter'">
               {{ component }} <strong>{{ version }}</strong>
@@ -107,7 +108,8 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
                      [style.width.%]="lane.absentWidth * 100"></div>
               }
               @for (segment of lane.segments; track segment.start) {
-                <button sb-button variant="segment" type="button" class="segment sb-hit" [class.current]="segment.current"
+                <button type="button" class="timeline-block sb-hit" [class.current]="segment.current"
+                        [attr.aria-label]="lane.component + ' ' + segment.version + ', filter'"
                         [style.left.%]="segment.start * 100"
                         [style.width.%]="segment.width * 100"
                         [style.background]="segment.current ? null : versionTint(segment.version)"
@@ -148,10 +150,10 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
       }
 
       <div class="legend">
-        <span><i class="sw seg"></i>a version was live</span>
-        <span><i class="sw abs"></i>the component did not exist yet</span>
-        <span><i class="sw cur"></i>running now</span>
-        <span><i class="sw brk"></i>the releases listed below</span>
+        <span class="legend-item"><i class="sw seg"></i>a version was live</span>
+        <span class="legend-item"><i class="sw abs"></i>the component did not exist yet</span>
+        <span class="legend-item"><i class="sw cur"></i>running now</span>
+        <span class="legend-item"><i class="sw brk"></i>the releases listed below</span>
       </div>
 
       <div class="ticks">
@@ -186,7 +188,8 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
                 @for (component of store.components(); track component) {
                   @if (release.versions[component]; as version) {
                     @if (release.changed.includes(component)) {
-                      <button sb-button variant="chip" type="button" class="chip moved"
+                      <button sb-button variant="secondary" type="button" class="chip moved"
+                              [pressed]="isFiltered(component, version)"
                               (click)="store.toggleFilter(component, version)">
                         {{ component }} {{ previousOf(release, component) }}<strong>{{ version }}</strong>
                       </button>

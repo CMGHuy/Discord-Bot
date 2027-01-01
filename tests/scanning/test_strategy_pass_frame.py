@@ -21,7 +21,7 @@ def test_completed_frame_and_deduplication():
     class P:
         source, ticker, strategy, horizon_key, created_at = "strategy", "AAPL", "MACD", "3m", "2026-09-16"
     class Store:
-        def all(self): return [P()]
+        def for_ticker(self, ticker): return [P()] if ticker == P.ticker else []
     assert sp.already_emitted(Store(), "AAPL", "MACD", "3m", "2026-09-16")
     assert not sp.already_emitted(Store(), "AAPL", "MACD", "4m", "2026-09-16")
 
@@ -39,7 +39,7 @@ def test_compression_signal_is_stamped_with_mode_and_bar_date_or_rejected():
     from swingbot.core.market.strategy_types import COMPRESSION_SHORT
     frame = _frame_ending(dt.date(2026, 9, 16))
     added = []
-    plan_store = SimpleNamespace(all=lambda: [], add=added.append)
+    plan_store = SimpleNamespace(for_ticker=lambda ticker: [], add=added.append)
     stamp = sp._compression_context("AAPL", COMPRESSION_SHORT, frame,
                                     sp._PassDeps(plan_store, None, "shadow", set(), None,
                                                  compression_of=lambda t, f: ("broad", None),
@@ -67,7 +67,7 @@ def test_compression_rejection_reasons_are_counted():
     from types import SimpleNamespace
     from swingbot.core.market.strategy_types import COMPRESSION_SHORT
     frame = _frame_ending(dt.date(2026, 9, 16))
-    deps = sp._PassDeps(SimpleNamespace(all=lambda: []), None, "shadow", set(), lambda t: 50.0,
+    deps = sp._PassDeps(SimpleNamespace(for_ticker=lambda ticker: []), None, "shadow", set(), lambda t: 50.0,
                         compression_of=lambda t, f: (None, "missing_sector"))
     result = sp.PassResult()
     sp._emit_signal(result, frame, ticker="AAPL", strategy=COMPRESSION_SHORT, direction="bullish",

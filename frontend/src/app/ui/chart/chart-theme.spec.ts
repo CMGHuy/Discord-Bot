@@ -11,7 +11,7 @@ import { resolveTokenIn } from '../testing/theme-tokens';
 import { CHART_CHROME } from './chart-frame';
 import {
   SVG_CHART_TOKENS, TICK_FALLBACK_PX, applyChartTheme, chartOptions, chartPalette, pctFormat, priceFormat,
-  rFormat, themedToken, tokenPx,
+  rFormat, themedToken, tokenPx, chartFontFamily, CANDLE_BODY_MAX_PX, CANDLE_MAX_BAR_SPACING, candleTimeScale,
 } from './chart-theme';
 
 // The real-chart tests below create a lightweight-charts instance; fancy-canvas needs matchMedia.
@@ -55,6 +55,8 @@ describe('chartPalette', () => {
     expect(palette.posSoft).toBe(resolveToken('--pos-soft'));
     expect(palette.negSoft).toBe(resolveToken('--neg-soft'));
     expect(palette.infoSoft).toBe(resolveToken('--info-soft'));
+    expect(palette.chart1).toBe(resolveToken('--chart-1'));
+    expect(palette.chart2).toBe(resolveToken('--chart-2'));
     // v54 D5 (CHART_CHROME): axis and tooltipBorder are deliberately the same
     // token (--border-strong) under two names for two different roles --
     // asserted against tooltipSurface too so a future edit that merges them
@@ -145,9 +147,9 @@ describe('tokenPx', () => {
   });
 });
 
-/* -- v195 Phase 6 -- the canvas chart on the Graphite tokens ----------------- */
+/* -- v195 Phase 6 -- the canvas chart on the bare :root tokens ----------------- */
 
-describe('chart theme on the Graphite tokens (v195 Phase 6)', () => {
+describe('chart theme on the bare :root tokens (v195 Phase 6)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -173,7 +175,7 @@ describe('chart theme on the Graphite tokens (v195 Phase 6)', () => {
     }
   });
 
-  it('falls back to the 12px micro floor when the tick size cannot be resolved', () => {
+  it('falls back to the 12.5px micro floor when the tick size cannot be resolved', () => {
     const palette = chartPalette();
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
@@ -183,12 +185,12 @@ describe('chart theme on the Graphite tokens (v195 Phase 6)', () => {
       return real(el, pseudo);
     });
 
-    expect(TICK_FALLBACK_PX).toBe(12);
+    expect(TICK_FALLBACK_PX).toBe(12.5);
     expect(chartOptions(palette).layout?.fontSize).toBe(TICK_FALLBACK_PX);
   });
 });
 
-/* -- v246 §A3 -- formats, applyChartTheme, SVG tokens, Navy fallback -------- */
+/* -- v246 §A3 -- formats, applyChartTheme, SVG tokens, desk fallback -------- */
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/chart/chart-theme.ts'), 'utf8');
 
@@ -297,22 +299,81 @@ describe('applyChartTheme (v246 §A3)', () => {
   });
 
   it('follows a theme switch: the next call reads the Navy inks', () => {
-    const graphite = { surface: resolveToken('--surface'), text: resolveToken('--text-secondary') };
+    const desk = { surface: resolveToken('--surface'), text: resolveToken('--text-secondary') };
     const undo = navyFor(['--surface', '--text-secondary']);
     try {
       const { chart, applied } = recordingChart();
       applyChartTheme(chart);
       expect(applied[0].layout?.background).toEqual({ color: resolveTokenIn('navy', '--surface') });
       expect(applied[0].layout?.textColor).toBe(resolveTokenIn('navy', '--text-secondary'));
-      expect(resolveTokenIn('navy', '--surface')).not.toBe(graphite.surface);
-      expect(resolveTokenIn('navy', '--text-secondary')).not.toBe(graphite.text);
+      expect(resolveTokenIn('navy', '--surface')).not.toBe(desk.surface);
+      expect(resolveTokenIn('navy', '--text-secondary')).not.toBe(desk.text);
     } finally {
       undo();
     }
   });
 });
 
-describe('SVG_CHART_TOKENS (v246 §A3)', () => {
+describe('the axis face (v277 §3.3)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sets the axis figures in the mono face, resolved, on every themed chart', () => {
+    expect(chartFontFamily()).toBe(resolveToken('--font-mono'));
+    expect(chartFontFamily()).not.toContain('var(');
+    expect(chartOptions(chartPalette()).layout?.fontFamily).toBe(chartFontFamily());
+    const { chart, applied } = recordingChart();
+    applyChartTheme(chart);
+    expect(applied[0].layout?.fontFamily).toBe(chartFontFamily());
+  });
+
+  it('falls back to the generic mono face, never the library default, when the token is missing', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      return { getPropertyValue: (name: string) => (name === '--font-mono' ? '' : style.getPropertyValue(name)) } as CSSStyleDeclaration;
+    });
+    expect(chartFontFamily()).toBe('monospace');
+  });
+});
+
+describe('the candle cap (v277 §3.3)', () => {
+  /** The installed library's own body-width function, so an upgrade that changes it fails here. */
+  function libraryBodyWidth(): (barSpacing: number, pixelRatio: number) => number {
+    const library = readFileSync(
+      join(process.cwd(), 'node_modules/lightweight-charts/dist/lightweight-charts.development.mjs'), 'utf8');
+    const start = library.indexOf('function optimalCandlestickWidth(');
+    expect(start, 'lightweight-charts no longer has optimalCandlestickWidth').toBeGreaterThan(-1);
+    const source = library.slice(start, library.indexOf('\n}', start) + 2);
+    return new Function(`${source}\nreturn optimalCandlestickWidth;`)() as (barSpacing: number, pixelRatio: number) => number;
+  }
+
+  it('keeps a body at 12px or less at every pixel ratio, and is the widest whole spacing that does', () => {
+    const width = libraryBodyWidth();
+    const widest = (spacing: number) =>
+      Math.max(...Array.from({ length: 301 }, (_, i) => 1 + i / 100).map((ratio) => width(spacing, ratio) / ratio));
+    expect(CANDLE_BODY_MAX_PX).toBe(12);
+    expect(widest(CANDLE_MAX_BAR_SPACING)).toBeLessThanOrEqual(CANDLE_BODY_MAX_PX);
+    expect(widest(CANDLE_MAX_BAR_SPACING + 1)).toBeGreaterThan(CANDLE_BODY_MAX_PX);
+  });
+
+  it('is an option the installed library has, uncapped by default, and a theme pass keeps it', () => {
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+    const chart = createChart(element, { width: 1100, height: 200 });
+    try {
+      expect(chart.options().timeScale.maxBarSpacing, 'the installed lightweight-charts lacks maxBarSpacing').toBe(0);
+      chart.applyOptions({ timeScale: candleTimeScale() });
+      applyChartTheme(chart);
+      expect(chart.options().timeScale.maxBarSpacing).toBe(CANDLE_MAX_BAR_SPACING);
+    } finally {
+      chart.remove();
+      element.remove();
+    }
+  });
+});
+
+describe('SVG_CHART_TOKENS (v246 §A3)',() => {
   it('names real tokens, mapped from the spec (Handoff 3)', () => {
     expect(SVG_CHART_TOKENS.line).toBe('--accent');
     expect(SVG_CHART_TOKENS.pos).toBe('--pos');
@@ -335,8 +396,20 @@ describe('SVG_CHART_TOKENS (v246 §A3)', () => {
   });
 });
 
-describe('themedToken: the Navy fallback (v246 edge states)', () => {
+describe('themedToken: the Trading desk fallback (v246 edge states, v277)', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  /** Sets data-theme (null removes it) for one test; returns the undo. */
+  function rootTheme(theme: string | null): () => void {
+    const root = document.documentElement;
+    const previous = root.getAttribute('data-theme');
+    if (theme === null) root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', theme);
+    return () => {
+      if (previous === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', previous);
+    };
+  }
 
   it('returns a resolving token as is, without a warning', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -344,40 +417,39 @@ describe('themedToken: the Navy fallback (v246 edge states)', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('falls back to the Navy value for a token the current theme lacks, and warns once', () => {
-    const root = document.documentElement;
-    const previous = root.getAttribute('data-theme');
-    const navy = resolveTokenIn('navy', '--surface');
+  it('falls back to the Trading desk value for a token Dark blue lacks, and warns once', () => {
+    const desk = resolveToken('--surface');
     const style = document.createElement('style');
-    style.textContent = `:root[data-theme="navy"]{--v246-navy-only:${navy}}`;
+    style.textContent = `:root:not([data-theme="navy"]){--v277-desk-only:${desk}}`;
     document.head.appendChild(style);
-    root.setAttribute('data-theme', 'graphite');
+    const undo = rootTheme('navy');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      expect(themedToken('--v246-navy-only')).toBe(navy);
-      expect(themedToken('--v246-navy-only')).toBe(navy);
+      expect(themedToken('--v277-desk-only')).toBe(desk);
+      expect(themedToken('--v277-desk-only')).toBe(desk);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0][0])).toContain('--v246-navy-only');
-      expect(root.getAttribute('data-theme')).toBe('graphite');
+      expect(String(warn.mock.calls[0][0])).toContain('--v277-desk-only');
+      expect(document.documentElement.getAttribute('data-theme')).toBe('navy');
     } finally {
       style.remove();
-      if (previous === null) root.removeAttribute('data-theme');
-      else root.setAttribute('data-theme', previous);
+      undo();
     }
   });
 
-  it('returns empty for a token missing under Navy too, restores the root, and warns once', () => {
-    const root = document.documentElement;
-    const previous = root.getAttribute('data-theme');
-    root.removeAttribute('data-theme');
+  it.each([
+    { theme: null, name: '--v277-nowhere-bare' },
+    { theme: 'desk', name: '--v277-nowhere-desk' },
+    { theme: 'navy', name: '--v277-nowhere-navy' },
+  ])('returns empty for a token missing everywhere (data-theme $theme), keeps the root, warns once', ({ theme, name }) => {
+    const undo = rootTheme(theme);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      expect(themedToken('--v246-nowhere')).toBe('');
-      expect(themedToken('--v246-nowhere')).toBe('');
+      expect(themedToken(name)).toBe('');
+      expect(themedToken(name)).toBe('');
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(root.hasAttribute('data-theme')).toBe(false);
+      expect(document.documentElement.getAttribute('data-theme')).toBe(theme);
     } finally {
-      if (previous !== null) root.setAttribute('data-theme', previous);
+      undo();
     }
   });
 

@@ -6,7 +6,11 @@ The guard asks attribution, not reconstruction (spec section 3): SIP daily
 bars cannot be rebuilt exactly from bins (official open and close, volume the
 bins exclude), so a field is held only when prints from outside its baseline
 window explain its discrepancy (attribute_bar, ATTRIBUTION_SPANS); any other
-discrepancy is unexplained: logged and counted, never held.
+discrepancy is unexplained: logged and counted, never held. A High or Low is
+explained only by a span whose own extreme it equals: a leaked bar carries the
+night's extreme, while a night that merely traded further proves nothing (it
+held three correct bars on 2026-12-14). A held bar may still be released by
+``confirm``, another provider's bar for that day that agrees on every held field.
 
 The rth rebuild keeps the bin stamped at the official close (16:00, 13:00 on
 an early close): its Open is the closing-cross print, where ETFs often set
@@ -266,23 +270,25 @@ def _open_verdict(value, reference, frame, day, outside: list) -> str | None:
     return HELD if any(_traded_at(value, span) for span in outside) else UNEXPLAINED
 
 
+def _at_extreme(value: float, extreme: float) -> bool:
+    """``value`` is the span's extreme, within tolerance (an empty span's NaN never is)."""
+    return abs(value - float(extreme)) <= price_tolerance(value)
+
+
 def _high_verdict(value, reference, frame, day, outside) -> str | None:
     high = float(reference["High"])
     if abs(value - high) <= price_tolerance(high):
         return None
-    # an empty span's max is NaN, which never reaches
-    reached = value > high and any(float(span["High"].max()) >= value - price_tolerance(value)
-                                   for span in outside)
-    return HELD if reached else UNEXPLAINED
+    leaked = value > high and any(_at_extreme(value, span["High"].max()) for span in outside)
+    return HELD if leaked else UNEXPLAINED
 
 
 def _low_verdict(value, reference, frame, day, outside) -> str | None:
     low = float(reference["Low"])
     if abs(value - low) <= price_tolerance(low):
         return None
-    reached = value < low and any(float(span["Low"].min()) <= value + price_tolerance(value)
-                                  for span in outside)
-    return HELD if reached else UNEXPLAINED
+    leaked = value < low and any(_at_extreme(value, span["Low"].min()) for span in outside)
+    return HELD if leaked else UNEXPLAINED
 
 
 def _close_verdict(value, reference, frame, day, outside) -> str | None:
@@ -342,6 +348,35 @@ class GuardResult:
     mismatches: tuple[Mismatch, ...] = ()       # held fields only: at most one day
     unchecked: str | None = None
     unexplained: tuple[Mismatch, ...] = ()      # logged and counted, never held
+    confirmed: tuple[Mismatch, ...] = ()        # held fields a second provider agreed with: kept
+
+
+#: (ticker, day, agrees) -> True when another provider's bar for the day satisfies
+#: ``agrees``. The caller owns where that bar comes from; it is compared, never stored.
+Confirm = Callable[[str, dt.date, Callable[[Mapping[str, float]], bool]], bool]
+
+
+def _field_agrees(field: str, value: float, other: float) -> bool:
+    tol = VOLUME_TOL_PCT * abs(other) if field == "Volume" else price_tolerance(other)
+    return abs(value - other) <= tol        # NaN never agrees
+
+
+def bars_agree(bar: Mapping[str, float], other: Mapping[str, float], fields: tuple[str, ...]) -> bool:
+    """True when both bars hold the same value, within tolerance, in every one of ``fields``."""
+    return all(f in other and _field_agrees(f, float(bar[f]), float(other[f])) for f in fields)
+
+
+def _judge(ticker: str, bar: Mapping[str, float], bins: pd.DataFrame, day: dt.date,
+           confirm: Confirm | None):
+    """attribute_bar plus the second opinion: ``(held, unexplained, confirmed)``
+    fields, or None without bins. Held fields move to ``confirmed`` together."""
+    verdict = attribute_bar(bar, bins, day)
+    if verdict is None:
+        return None
+    held, odd = verdict
+    if held and confirm is not None and confirm(ticker, day, lambda other: bars_agree(bar, other, held)):
+        return (), odd, held
+    return held, odd, ()
 
 
 def _default_fetch(tickers: list[str], start: dt.date, end: dt.date) -> dict | None:
@@ -371,29 +406,33 @@ def _before(closed: pd.DataFrame, day: dt.date) -> pd.DataFrame:
 
 
 def _screen_days(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame,
-                 days: list[dt.date]) -> GuardResult:
-    unexplained = []
+                 days: list[dt.date], confirm: Confirm | None = None) -> GuardResult:
+    unexplained, confirmed = [], []
     for day in days:
-        verdict = attribute_bar(closed.loc[pd.Timestamp(day)], bins, day)
+        verdict = _judge(ticker, closed.loc[pd.Timestamp(day)], bins, day, confirm)
         if verdict is None:
             return GuardResult(kept=_before(closed, day), unchecked=UNCHECKED_FETCH_FAILED,
-                               unexplained=tuple(unexplained))
-        held, odd = verdict
+                               unexplained=tuple(unexplained), confirmed=tuple(confirmed))
+        held, odd, agreed = verdict
         if odd:
             unexplained.append(Mismatch(ticker, day, odd))
+        if agreed:
+            confirmed.append(Mismatch(ticker, day, agreed))
         if held:
             return GuardResult(kept=_before(closed, day), mismatches=(Mismatch(ticker, day, held),),
-                               unexplained=tuple(unexplained))
-    return GuardResult(kept=closed, unexplained=tuple(unexplained))
+                               unexplained=tuple(unexplained), confirmed=tuple(confirmed))
+    return GuardResult(kept=closed, unexplained=tuple(unexplained), confirmed=tuple(confirmed))
 
 
 def screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | None,
                     now: dt.datetime,
-                    fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None) -> GuardResult:
+                    fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None,
+                    confirm: Confirm | None = None) -> GuardResult:
     """Screen the rows of ``closed`` dated after ``after`` by attribute_bar: the
     first day with a held field (or no bins) and every later row are held out
     of ``kept``, so the cache never gains a hole; unexplained fields are only
-    reported. Rows older than Alpaca's intraday reach pass unchecked."""
+    reported, and a held day ``confirm`` agrees with is kept. Rows older than
+    Alpaca's intraday reach pass unchecked."""
     days = _checkable_days(closed, after, now)
     if not days:
         return GuardResult(kept=closed)
@@ -403,7 +442,7 @@ def screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | 
     bins = got.get(ticker)
     if bins is None or bins.empty:
         return GuardResult(kept=_before(closed, days[0]), unchecked=UNCHECKED_FETCH_FAILED)
-    return _screen_days(ticker, closed, bins, days)
+    return _screen_days(ticker, closed, bins, days, confirm)
 
 
 #: --- v266 V266-12: the write path's screen (rewritten bars, one fetch) -------------------
@@ -431,26 +470,29 @@ def _rewritten_days(closed: pd.DataFrame, cached: pd.DataFrame | None, now: dt.d
     return [ts.date() for ts in common[~same.all(axis=1).to_numpy()]]
 
 
-def _judge_rewrites(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame, days: list[dt.date]):
-    """(held, unexplained, unchecked) over the rewritten ``days``."""
-    held, odd, unchecked = [], [], None
+def _judge_rewrites(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame, days: list[dt.date],
+                    confirm: Confirm | None = None):
+    """(held, unexplained, confirmed, unchecked) over the rewritten ``days``."""
+    held, odd, confirmed, unchecked = [], [], [], None
     for day in days:
-        verdict = attribute_bar(closed.loc[pd.Timestamp(day)], bins, day)
+        verdict = _judge(ticker, closed.loc[pd.Timestamp(day)], bins, day, confirm)
         if verdict is None:
             unchecked = UNCHECKED_FETCH_FAILED
             continue
-        hold, unexplained = verdict
+        hold, unexplained, agreed = verdict
         if unexplained:
             odd.append(Mismatch(ticker, day, unexplained))
         if hold:
             held.append(Mismatch(ticker, day, hold))
-    return tuple(held), tuple(odd), unchecked
+        if agreed:
+            confirmed.append(Mismatch(ticker, day, agreed))
+    return tuple(held), tuple(odd), tuple(confirmed), unchecked
 
 
 def screen_rewritten_bars(ticker: str, closed: pd.DataFrame, cached: pd.DataFrame | None, *,
                           now: dt.datetime,
                           fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None,
-                          ) -> RewriteResult:
+                          confirm: Confirm | None = None) -> RewriteResult:
     """Re-screen the rows of ``closed`` that rewrite a cached bar inside the
     reach with different values (a full or overlap-mismatch refetch). All or
     nothing: one held day, one day without bins, or a failed fetch empties
@@ -465,16 +507,16 @@ def screen_rewritten_bars(ticker: str, closed: pd.DataFrame, cached: pd.DataFram
     bins = got.get(ticker)
     if bins is None or bins.empty:
         return RewriteResult(kept=closed.iloc[0:0], unchecked=UNCHECKED_FETCH_FAILED, rewritten=len(days))
-    held, odd, unchecked = _judge_rewrites(ticker, closed, bins, days)
+    held, odd, confirmed, unchecked = _judge_rewrites(ticker, closed, bins, days, confirm)
     kept = closed.iloc[0:0] if held or unchecked else closed
     return RewriteResult(kept=kept, mismatches=held, unchecked=unchecked, unexplained=odd,
-                         rewritten=len(days))
+                         confirmed=confirmed, rewritten=len(days))
 
 
 def screen_write(ticker: str, closed: pd.DataFrame, cached: pd.DataFrame | None, *,
                  now: dt.datetime,
                  fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None,
-                 ) -> tuple[GuardResult, RewriteResult]:
+                 confirm: Confirm | None = None) -> tuple[GuardResult, RewriteResult]:
     """(new, rewritten) for one write, from one fetch: new bars are the rows
     after ``cached``'s last bar (screen_new_bars), rewritten bars the changed
     cached ones (screen_rewritten_bars over new.kept). Persist ``rewritten.kept``."""
@@ -487,8 +529,8 @@ def screen_write(ticker: str, closed: pd.DataFrame, cached: pd.DataFrame | None,
     def once(_tickers, _start, _end):
         return got
 
-    new = screen_new_bars(ticker, closed, after=after, now=now, fetch=once)
-    return new, screen_rewritten_bars(ticker, new.kept, cached, now=now, fetch=once)
+    new = screen_new_bars(ticker, closed, after=after, now=now, fetch=once, confirm=confirm)
+    return new, screen_rewritten_bars(ticker, new.kept, cached, now=now, fetch=once, confirm=confirm)
 
 
 #: --- v266 V266-12b: log and count one screen ---------------------------------------------
@@ -518,7 +560,7 @@ def _kept_from_cache(result: GuardResult) -> int:
 
 def record_result(result: GuardResult, ticker: str, *, rewrite: bool = False) -> None:
     """Log and count one screen (spec section 3, controller decision a): held
-    days at WARNING, unexplained days at INFO, a failed fetch at WARNING, and a
+    days at WARNING, unexplained and confirmed days at INFO, a failed fetch at WARNING, and a
     rewrite kept from the cache as one summary line; held days count in
     rth_guard_mismatches, unexplained days in rth_guard_unexplained."""
     suffix = " (rewrite, cached bar kept)" if rewrite else ""
@@ -526,6 +568,9 @@ def record_result(result: GuardResult, ticker: str, *, rewrite: bool = False) ->
         log.warning("rth_guard mismatch %s %s %s%s", ticker, m.day.isoformat(), ",".join(m.fields), suffix)
     for m in result.unexplained:
         log.info("rth_guard unexplained %s %s %s", ticker, m.day.isoformat(), ",".join(m.fields))
+    for m in result.confirmed:
+        log.info("rth_guard confirmed %s %s %s (second provider agrees, bar kept)",
+                 ticker, m.day.isoformat(), ",".join(m.fields))
     if result.unchecked == UNCHECKED_FETCH_FAILED:
         what = "rewritten bars keep their cached values" if rewrite else "new bars held until the next write"
         log.warning("rth_guard fetch-failed %s: %s", ticker, what)

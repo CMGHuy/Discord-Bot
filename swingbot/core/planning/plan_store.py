@@ -61,6 +61,15 @@ def _normalised(record: dict) -> dict:
     return record
 
 
+def _is_open(record: dict) -> bool:
+    return record.get("status") in _OPEN_STATUSES
+
+
+def _owes_notice(record: dict) -> bool:
+    """The truthiness PlanManager's resend path applies to the two notice fields."""
+    return bool(record.get("pending_notice") or record.get("pending_time_notices"))
+
+
 def _load_plan_records() -> dict[str, dict]:
     """plan_id -> record, read fresh from the plans table (PlanStore._all's loader)."""
     from swingbot.core.db.repositories.plans import plans_repo
@@ -91,11 +100,13 @@ class PlanStore:
 
         v197: with `conn` the row is read on the caller's connection (fresh,
         inside its transaction); `for_update` also row-locks it and needs a
-        connection. Without either, the standalone read is unchanged."""
-        if conn is None and not for_update:
-            return self._all().get(plan_id)
+        connection. v281: the standalone read is one indexed row, or the memo's
+        copy inside an admin read scope."""
         if conn is None:
-            raise ValueError("locking_read_requires_connection")
+            if for_update:
+                raise ValueError("locking_read_requires_connection")
+            if read_memo.active():
+                return self._all().get(plan_id)
         from swingbot.core.db.repositories.plans import plans_repo
         repo = plans_repo()
         record = (repo.get_for_update(plan_id, conn=conn) if for_update
@@ -139,9 +150,30 @@ class PlanStore:
             self._persist(plan_to_dict(plan), conn=tx)
         return True
 
+    def _select(self, query, keep) -> list[TradePlanV2]:
+        """v281: the plans `keep` accepts. `query(repo)` fetches a superset of them
+        with a narrow SQL read; inside an admin read scope the memoised table is
+        filtered instead, so a request still loads the table once. A failed read
+        raises: an empty answer would stop the stop-loss checks."""
+        if read_memo.active():
+            records = self._all().values()
+        else:
+            from swingbot.core.db.repositories.plans import plans_repo
+            records = [_normalised(record) for record in query(plans_repo())]
+        return [plan_from_dict(record) for record in records if keep(record)]
+
     def open_plans(self) -> list[TradePlanV2]:
-        return [plan_from_dict(d) for d in self._all().values()
-                if d.get("status") in _OPEN_STATUSES]
+        """PENDING, ACTIVE and PARTIAL plans, oldest first (then plan_id)."""
+        return self._select(lambda repo: repo.open_ordered(), _is_open)
+
+    def owed_notices(self) -> list[TradePlanV2]:
+        """Plans of any status that still owe the feed a notice, oldest first."""
+        return self._select(lambda repo: repo.owing_notices(), _owes_notice)
+
+    def for_ticker(self, ticker: str) -> list[TradePlanV2]:
+        """One ticker's plans, any status, exact match, oldest first."""
+        return self._select(lambda repo: repo.for_ticker(ticker),
+                            lambda record: record.get("ticker") == ticker)
 
     def all(self) -> list[TradePlanV2]:
         return [plan_from_dict(d) for d in self._all().values()]

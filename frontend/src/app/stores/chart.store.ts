@@ -24,6 +24,7 @@ interface ChartSlice {
   data: ChartResponse | null;
   loading: boolean;
   error: string | null;
+  notFound: boolean;
 }
 
 /**
@@ -63,6 +64,9 @@ export const ChartStore = signalStore(
     data: null,
     loading: false,
     error: null,
+    /** v277 §2.5: the last error was a `not_found`, so the error state must
+     *  not promise that asking again brings a chart. Read only with `error`. */
+    notFound: false,
   }),
   withComputed(({ data }) => ({
     /** Distinct from an error and from loading: the request came back and this
@@ -100,6 +104,7 @@ export const ChartStore = signalStore(
           if (request !== latestRequest) return;
           patchState(store, {
             loading: false,
+            notFound: error.code === 'not_found',
             // The two degraded states spec Decision 10 names must be
             // distinguishable in the empty state: a trade that is gone is a
             // permanent condition and retrying it is pointless, while an

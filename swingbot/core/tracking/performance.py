@@ -19,6 +19,7 @@ import logging
 import math
 import secrets
 import string
+import time
 from contextlib import nullcontext
 from datetime import datetime, timezone, timedelta
 from threading import Lock
@@ -696,6 +697,12 @@ def _paper_sizing(entry, stop_loss, direction, gap_sizing, label) -> dict | None
         return _stop_only_sizing(entry, stop_loss)
 
 
+def _log_trade_timing(ticker: str, clock: list[float]) -> None:
+    """v273: where `log_trade`'s time went. Telemetry only."""
+    sizing, shadow, write = (after - before for before, after in zip(clock, clock[1:]))
+    log.info("log_trade timing %s: sizing=%.1fs shadow=%.1fs write=%.1fs", ticker, sizing, shadow, write)
+
+
 def _gap_sizing_field(gap_sizing: dict | None) -> dict:
     """{"gap_sizing": stamp} for a stamped short, else {} -- the key stays absent
     on longs and pre-v183 plans so their records are byte-identical."""
@@ -747,6 +754,18 @@ def _load_open_trade_records(ticker: str | None = None) -> list[dict]:
     production (1616 rows, 11 open) and the scan paid it once per ticker."""
     from swingbot.core.db.repositories.trades import trades_repo
     return [_json_record(row) for row in trades_repo().open_rows(ticker)]
+
+
+def _load_ticker_trade_records(ticker: str) -> list[dict]:
+    """v281: one ticker's rows, any status, in the same shape."""
+    from swingbot.core.db.repositories.trades import trades_repo
+    return [_json_record(row) for row in trades_repo().rows_for_ticker(ticker)]
+
+
+def _load_settled_trade_records(confidence_level: int) -> list[dict]:
+    """v281: the finished rows of one confidence level, in the same shape."""
+    from swingbot.core.db.repositories.trades import trades_repo
+    return [_json_record(row) for row in trades_repo().settled_rows(confidence_level)]
 
 
 def _manual_close_quote(ticker: str) -> float | None:
@@ -828,6 +847,28 @@ class TradeLog:
             return _load_open_trade_records(ticker)
         return [t for t in self._all() if t["status"] == "open"
                 and (ticker is None or t["ticker"] == ticker)]
+
+    def ticker_trades(self, ticker: str) -> list[dict]:
+        """v281: one ticker's trades in any status, matched exactly. Inside an admin
+        read scope the memoised read is filtered, as in `_open_trades`."""
+        if not read_memo.active():
+            return _load_ticker_trade_records(ticker)
+        return [t for t in self._all() if t["ticker"] == ticker]
+
+    def settled_trades(self, confidence_level: int) -> list[dict]:
+        """v281: the finished trades of one confidence level, read fresh on every call,
+        so a trade closed a moment ago is in. Both ledgers and lanes: `get_stats`
+        applies its own ledger rule."""
+        if not read_memo.active():
+            return _load_settled_trade_records(confidence_level)
+        from swingbot.core.db.repositories.trades import SETTLED_STATUSES
+        return [t for t in self._all() if t["status"] in SETTLED_STATUSES
+                and t.get("confidence_level") == confidence_level]
+
+    def open_count(self) -> int:
+        """v281: exactly `get_stats()["open"]`, from the open rows alone. No finished
+        trade can add an open row: every leg of one expands to a win or a loss."""
+        return self.get_stats(trades=self._open_trades())["open"]
 
     def _listing_base(self, status: str | None) -> list[dict]:
         """What `get_trades` filters: an open listing never needs closed rows."""
@@ -1001,16 +1042,20 @@ class TradeLog:
         # two sizing modes. `shares` is None (and no P&L is ever settled to
         # the account) if sizing can't be computed at all -- e.g. account
         # balance is 0/unset, or (risk_pct mode) stop distance is zero.
+        clock = [time.monotonic()]
         sizing = _paper_sizing(entry, stop_loss, direction, gap_sizing, ticker)
+        clock.append(time.monotonic())
         record["shares"] = sizing["shares"] if sizing else None
         record["position_value"] = sizing["position_value"] if sizing else None
         record["sizing_mode"] = sizing["mode"] if sizing else None
         record["realized_pnl_amount"] = None      # filled in on close by _settle_account_balance
         record["account_balance_after"] = None    # filled in on close by _settle_account_balance
         record["shadow_sizing"] = self._shadow_sizing(strategy)
+        clock.append(time.monotonic())
 
         with _LOCK:
             self._db_upsert(record)
+        _log_trade_timing(ticker, [*clock, time.monotonic()])
         return trade_id
 
     def append_leg_by_plan(self, plan_id: str, leg: dict, *, conn=None) -> None:
@@ -1289,11 +1334,10 @@ class TradeLog:
     def get_stats(self, confidence_level: int = None, trades: list | None = None,
                   *, expand: bool = True, ledger: str | None = "main") -> dict:
         """
-        `ledger` defaults to "main" (v93 ledger-separation rule). Several
-        Discord command call sites (scanning/loops.py and scanning/presence.py's
-        `open_count = trade_log.get_stats()["open"]`) rely on this default
-        rather than passing `ledger="main"` explicitly -- changing this default
-        would silently reintroduce main+weak pooling at those call sites.
+        `ledger` defaults to "main" (v93 ledger-separation rule). `open_count()`
+        and with it every "N open trades" text rely on this default rather than
+        passing `ledger="main"` explicitly -- changing this default would
+        silently reintroduce main+weak pooling at those call sites.
 
         `trades`, if given, overrides the base trade set the stats are
         computed over (e.g. the dashboard's "Today" mode passing in just
@@ -1512,11 +1556,9 @@ class TradeLog:
         caller) sees only regular trades, so an outlook trade never blocks or
         reverses a regular one; the outlook run passes "next_session".
         """
-        return next(
-            (t for t in self._all()
-             if t["ticker"] == ticker and t["status"] == "open" and t.get("origin") == origin),
-            None,
-        )
+        if ticker is None:      # `_open_trades(None)` means every ticker
+            return None
+        return next((t for t in self._open_trades(ticker) if t.get("origin") == origin), None)
 
     def close_trade_reversed(self, trade_id: str, exit_price: float) -> dict | None:
         """Close an open trade early because the opposite setup has taken over.

@@ -68,6 +68,9 @@ class _FakeLog:
                 "closed": closed, "wins": wins, "losses": losses,
                 "win_rate": wins / closed * 100 if closed else None}
 
+    def open_count(self):
+        return self.get_stats()["open"]
+
     def get_stats_by_confidence(self):
         return {lvl: self.get_stats(lvl) for lvl in range(1, 6)}
 

@@ -68,7 +68,7 @@ describe('v195 §1.4: order figures never shrink', () => {
     expect(resolveToken('--text-body')).toBe('calc(14px * 1)');
   });
 
-  it('keeps the presentation figure on the 28px metric step', () => {
+  it('keeps the presentation figure on the metric step', () => {
     expect(rule('register-presentation')).toContain('--register-figure: var(--text-metric);');
   });
 });

@@ -49,8 +49,11 @@ describe('workspace consistency (v85)', () => {
     expect(SOURCES.filter((s) => /display:\s*(grid|flex)/.test(s.source)).length).toBeGreaterThan(28);
   });
 
-  it('writes no h1 of its own — sb-page renders the one heading (D4, v195)', () => {
-    const offenders = SOURCES.filter((s) => /<h1[\s>]/.test(s.source)).map((s) => s.name);
+  it('writes no h1 of its own — the bar draws the one heading (v277 §3.1)', () => {
+    // v277 correction 2: the logged-out frame has no shell bar, so it draws its own.
+    const offenders = SOURCES
+      .filter((s) => s.name !== 'credit/public-credit.ts' && /<h1[\s>]/.test(s.source))
+      .map((s) => s.name);
     expect(offenders).toEqual([]);
   });
 
@@ -64,12 +67,12 @@ describe('workspace consistency (v85)', () => {
   it('uses the shared control bar wherever a page has filters (D22)', () => {
     // v95 C1 superseded D22's sb-control-bar with sb-toolbar for any page
     // whose filters need to collapse into a sheet rather than wrap -- Trades
-    // dropped sb-control-bar entirely in favour of it, keeping sb-filter-bar
-    // only for the narrower "N active / Clear all" summary strip. Either
-    // shared primitive satisfies the rule this test guards: no page hand-
-    // rolls its own filters bar.
+    // dropped sb-control-bar entirely in favour of it; since v277 §2.3 the
+    // toolbar also ends its row with "N active / Clear all". Either shared
+    // primitive satisfies the rule this test guards: no page hand-rolls its
+    // own filters bar.
     const offenders = SOURCES
-      .filter((s) => /sb-filter-bar|class="filters"/.test(s.source) && !/sb-control-bar|sb-toolbar/.test(s.source))
+      .filter((s) => /class="filters"/.test(s.source) && !/sb-control-bar|sb-toolbar/.test(s.source))
       .map((s) => s.name);
     expect(offenders).toEqual([]);
   });
@@ -292,7 +295,7 @@ describe('every route is an sb-page (v195 Phase 4, § Testing)', () => {
     expect(slotCount(source, 'page-primary')).toBe(1);
   });
 
-  it('leaves sb-section-head to the gallery: sb-page heads every page', () => {
+  it('leaves sb-section-head to the gallery: the bar heads every page', () => {
     const offenders = PAGE_ROUTES
       .filter((path) => path !== 'gallery/gallery.ts')
       .filter((path) => /<sb-section-head[\s>]/.test(routeSource(path)));
@@ -343,7 +346,7 @@ const FIELD_GATE_CONSUMERS: readonly string[] = [
   'analytics/scope-bar.ts', 'calendar/calendar.ts', 'trades/trades.ts', 'watchlist/watchlist.ts',
 ];
 
-const BAR_BLOCK = /<(sb-control-bar|sb-toolbar|sb-filter-bar)\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/\1>/g;
+const BAR_BLOCK = /<(sb-control-bar|sb-toolbar)\b(?![^>]*\/>)[^>]*>[\s\S]*?<\/\1>/g;
 const ROW_BLOCK = /<sb-control-row\b(?![^>]*\/>)([^>]*)>([\s\S]*?)<\/sb-control-row>/g;
 const FIELD_TOKEN = /<sb-field\b[^>]*>|<\/sb-field>|<sb-(?:select|text-input|date-range|segmented)\b/g;
 const ALIGN_END = /\balign="end"/;
@@ -422,12 +425,12 @@ describe('the field gate reads templates the way Angular does (v246 §A2)', () =
     expect(offendersIn('<sb-control-row class="tag-form"><sb-select label="Symbol" /></sb-control-row>')).toEqual([]);
   });
 
-  it('reads no block out of a self-closing sb-filter-bar', () => {
-    expect(barBlocks('<sb-filter-bar [active]="a" (cleared)="b()" />')).toEqual([]);
+  it('reads no block out of a self-closing sb-toolbar', () => {
+    expect(barBlocks('<sb-toolbar [controls]="c" (clearedAll)="b()" />')).toEqual([]);
   });
 
   it('does not consume a self-closing bar as the opening of a later real bar', () => {
-    for (const tag of ['sb-control-bar', 'sb-toolbar', 'sb-filter-bar', 'sb-control-row']) {
+    for (const tag of ['sb-control-bar', 'sb-toolbar', 'sb-control-row']) {
       const later = `<${tag} align="end"><sb-select /></${tag}>`;
       const source = `<${tag} align="end" /><sb-text-input />${later}`;
       expect(barBlocks(source), tag).toEqual([later]);
@@ -469,5 +472,53 @@ describe('every control in a bar sits in an sb-field (v246 §A2)', () => {
   it('opts every control row of sb-fields into bottom-edge alignment', () => {
     const offenders = GATED.flatMap(({ name, source }) => unalignedFieldRows(source).map((row) => `${name}: ${row}`));
     expect(offenders).toEqual([]);
+  });
+});
+
+/* v277 §2.2: sb-select's mode comes from ViewportService. A spec that
+ * reaches the native element inside it says which mode it runs in. */
+describe('specs that drive a native select state the select mode (v277 §2.2)', () => {
+  const APP = join(process.cwd(), 'src/app');
+  /** A query for the native element inside sb-select: 'sb-select select', 'sb-select.x select'. */
+  const NATIVE_DRIVER = /sb-select[^'"`]*\sselect\b/;
+
+  function specFiles(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) specFiles(full, out);
+      else if (entry.name.endsWith('.spec.ts')) out.push(full);
+    }
+    return out;
+  }
+
+  const drivers = specFiles(APP)
+    .map((path) => ({ name: relative(APP, path).replace(/\\/g, '/'), source: readFileSync(path, 'utf8') }))
+    .filter(({ source }) => NATIVE_DRIVER.test(source));
+
+  it('finds the known native-select drivers', () => {
+    expect(drivers.map((d) => d.name)).toEqual(expect.arrayContaining([
+      'ui/controls.spec.ts',
+      'workspaces/analytics/tabs/tuning.spec.ts',
+      'workspaces/calendar/calendar.spec.ts',
+      'workspaces/dashboard/panels/trading-performance.spec.ts',
+      'workspaces/guide/guide.spec.ts',
+      'workspaces/system/voice-settings.spec.ts',
+    ]));
+  });
+
+  it('has every one of them state its mode through listboxSelect or viewportStub', () => {
+    const silent = drivers.filter(({ source }) => !/listboxSelect|viewportStub\(/.test(source)).map((d) => d.name);
+    expect(silent).toEqual([]);
+  });
+});
+
+describe('only Trades turns the date presets on (v277 §2.2)', () => {
+  it('leaves the Analytics scope bar on its own preset select', () => {
+    const scopeBar = SOURCES.find(({ name }) => name === 'analytics/scope-bar.ts')!.source;
+    expect(scopeBar).toContain('<sb-date-range');
+    const withPresets = SOURCES
+      .filter(({ source }) => /<sb-date-range\b[^>]*\[presets\]=/.test(source))
+      .map(({ name }) => name);
+    expect(withPresets).toEqual(['trades/trades.ts']);
   });
 });

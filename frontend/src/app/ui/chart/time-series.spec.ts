@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type {
-  AreaSeriesOptions, BaselineSeriesOptions, CandlestickSeriesOptions, Coordinate, IChartApi, IPriceLine, ISeriesApi,
+  AreaSeriesOptions, BaselineSeriesOptions, CandlestickSeriesOptions, IChartApi, IPriceLine, ISeriesApi,
   SeriesType, SingleValueData,
 } from 'lightweight-charts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { MotionStarts } from '../motion/motion-starts';
@@ -13,8 +16,9 @@ import { resolveToken } from '../testing/resolve-token';
 import { resolveTokenIn } from '../testing/theme-tokens';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
 import {
-  TimeSeries, TimeSeriesCandle, TimeSeriesDatum, TimeSeriesFormat, TimeSeriesKind, TimeSeriesPoint, collapseByDay, lastPointMoved,
+  TimeSeries, TimeSeriesCandle, TimeSeriesDatum, TimeSeriesFormat, TimeSeriesKind, TimeSeriesPoint, collapseByDay,
 } from './time-series';
+import { CANDLE_MAX_BAR_SPACING } from './chart-theme';
 import { TimeScaleSync } from './time-scale-sync';
 
 // A real lightweight-charts chart is created; fancy-canvas needs matchMedia.
@@ -35,9 +39,9 @@ const CANDLES: TimeSeriesCandle[] = [
 
 function mount(kind: TimeSeriesKind, points: readonly TimeSeriesDatum[], valueFormat?: TimeSeriesFormat) {
   TestBed.configureTestingModule({
-    // Black first: Navy is the default since v240, and V246-13b's theme test flips to Navy.
+    // Trading desk first, the default since v277; V246-13b's theme test flips to Navy.
     providers: [provideZonelessChangeDetection(),
-      { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+      { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
   });
   const fixture = TestBed.createComponent(TimeSeries);
   fixture.componentRef.setInput('kind', kind);
@@ -131,6 +135,17 @@ describe('sb-time-series (v246 §A3)', () => {
     expect(removed).toHaveBeenCalledTimes(1);
     expect(inside(fixture).series!.seriesType()).toBe('Baseline');
     expect(values(fixture)).toEqual([0, 120.5, -40]);
+  });
+
+  it('caps candle bodies only: a curve still spans the plot, and the cap follows the kind (v277 §3.3)', () => {
+    const fixture = mount('area', EQUITY);
+    const cap = () => inside(fixture).chart!.options().timeScale.maxBarSpacing;
+    expect(cap()).toBe(0);
+    set(fixture, 'points', CANDLES);
+    set(fixture, 'kind', 'candles');
+    expect(cap()).toBe(CANDLE_MAX_BAR_SPACING);
+    set(fixture, 'kind', 'baseline');
+    expect(cap()).toBe(0);
   });
 
   it('names the canvas and reserves its height', () => {
@@ -241,7 +256,7 @@ describe('sb-time-series edge states and lifecycle (v246 §A3)', () => {
     document.head.appendChild(style);
     try {
       // jsdom quirk: with no computed-style read since the rule landed, the first read after the
-      // attribute flips still answers Graphite (the restyle effect would read that). One read primes it;
+      // attribute flips still answers Trading desk (the restyle effect would read that). One read primes it;
       // real browsers resolve at once, so the component is unchanged.
       getComputedStyle(document.documentElement).getPropertyValue('--accent');
       TestBed.inject(ThemeService).set('navy');
@@ -286,7 +301,7 @@ describe('sb-time-series linked scrolling (v246 §A3)', () => {
   function mountSynced(sync: TimeScaleSync) {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
     });
     const fixture = TestBed.createComponent(TimeSeries);
     fixture.componentRef.setInput('kind', 'area');
@@ -361,7 +376,7 @@ describe('sb-time-series draw-in (v255 §4)', () => {
   function create(animate: boolean, points: readonly TimeSeriesDatum[], label = 'Equity curve') {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), provideMotion(animate),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
     });
     return add(points, label);
   }
@@ -408,97 +423,24 @@ describe('sb-time-series draw-in (v255 §4)', () => {
   });
 });
 
-describe('lastPointMoved (v255 §2.1)', () => {
-  const row = (time: string, value: number) => ({ time, value });
-  const base = [row('2026-10-01', 1), row('2026-10-02', 2)];
-
-  it('is true for a new day and for a new close on the last day', () => {
-    expect(lastPointMoved(base, [...base, row('2026-10-05', 3)])).toBe(true);
-    expect(lastPointMoved(base, [base[0], row('2026-10-02', 2.5)])).toBe(true);
+/* v277 §2.6: a new latest point is drawn like any other; no halo marks it. */
+describe('sb-time-series draws no halo (v277 §2.6)', () => {
+  it('keeps no halo input, element or timer', () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/chart/time-series.ts'), 'utf8');
+    expect(source).not.toMatch(/halo|HALO_MS|lastPointMoved|attention\.directive/i);
+    expect(readFileSync(join(process.cwd(), 'src/app/ui/chart/time-series.component.scss'), 'utf8')).not.toContain('halo');
   });
 
-  it('is false for a first load, an equal refetch, a rewritten history and a shorter curve', () => {
-    expect(lastPointMoved([], base)).toBe(false);
-    expect(lastPointMoved(base, [...base])).toBe(false);
-    expect(lastPointMoved(base, [row('2026-10-01', 9), row('2026-10-02', 2.5)])).toBe(false);
-    expect(lastPointMoved(base, [row('2026-10-02', 2), row('2026-10-05', 3)])).toBe(false);
-    expect(lastPointMoved(base, [base[0]])).toBe(false);
-    expect(lastPointMoved(base, [])).toBe(false);
-  });
-});
-
-describe('sb-time-series halo on the latest point (v255 §2.1)', () => {
-  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  // jsdom has no canvas: the chart's own paint frame throws once a frame is awaited. The paint is not under
-  // test, so a frame runs its callback and drops that throw.
-  beforeEach(() => {
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
-      setTimeout(() => { try { callback(0); } catch { /* canvas paint */ } }, 0));
-  });
-  afterEach(() => vi.unstubAllGlobals());
-  const NEXT: TimeSeriesPoint[] = [...EQUITY, { time: '2026-10-06', value: 10 }];
-
-  function create(animate: boolean, haloLast: boolean) {
+  it('adds a new latest point to the curve like any other', () => {
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideMotion(animate),
-        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+      providers: [provideZonelessChangeDetection(), provideMotion(true),
+        { provide: THEME_STORAGE, useValue: { get: () => 'desk', set: () => {} } }],
     });
     const fixture = TestBed.createComponent(TimeSeries);
     fixture.componentRef.setInput('kind', 'area');
     fixture.componentRef.setInput('points', EQUITY);
     fixture.componentRef.setInput('label', 'Equity curve');
-    fixture.componentRef.setInput('haloLast', haloLast);
     fixture.detectChanges();
-    vi.spyOn(inside(fixture).chart!.timeScale(), 'timeToCoordinate').mockReturnValue(120 as Coordinate);
-    vi.spyOn(inside(fixture).series!, 'priceToCoordinate').mockReturnValue(40 as Coordinate);
-    return fixture;
-  }
-  const halo = (fixture: ComponentFixture<TimeSeries>) =>
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.halo-point');
-  async function update(fixture: ComponentFixture<TimeSeries>, points: TimeSeriesPoint[]) {
-    set(fixture, 'points', points);
-    await frame();
-    fixture.detectChanges();
-  }
-
-  it('haloes the point that arrived, at its coordinates, and rests when the animation ends', async () => {
-    const fixture = create(true, true);
-    expect(halo(fixture)).toBeNull();
-    await update(fixture, NEXT);
-    expect([halo(fixture)!.style.left, halo(fixture)!.style.top]).toEqual(['120px', '40px']);
-    expect([...halo(fixture)!.classList]).toEqual(expect.arrayContaining(['att-new', 'att-halo']));
-    expect(halo(fixture)!.getAttribute('aria-hidden')).toBe('true');
-    halo(fixture)!.dispatchEvent(new Event('animationend'));
-    fixture.detectChanges();
-    expect(halo(fixture)).toBeNull();
-  });
-
-  it('stays still under reduced motion, when off, and on an equal refetch', async () => {
-    const still = create(false, true);
-    await update(still, NEXT);
-    expect(halo(still)).toBeNull();
-    TestBed.resetTestingModule();
-    const off = create(true, false);
-    await update(off, NEXT);
-    expect(halo(off)).toBeNull();
-    TestBed.resetTestingModule();
-    const same = create(true, true);
-    await update(same, [...EQUITY]);
-    expect(halo(same)).toBeNull();
-  });
-
-  it('never haloes a unit toggle, even on a one-day curve', async () => {
-    const fixture = create(true, true);
-    set(fixture, 'points', [{ time: '2026-10-01', value: 1 }]);
-    fixture.componentRef.setInput('valueFormat', 'pct');
-    await update(fixture, [{ time: '2026-10-01', value: 0.7 }]);
-    expect(halo(fixture)).toBeNull();
-  });
-
-  it('draws nothing while the point has no coordinate', async () => {
-    const fixture = create(true, true);
-    vi.spyOn(inside(fixture).series!, 'priceToCoordinate').mockReturnValue(null);
-    await update(fixture, NEXT);
-    expect(halo(fixture)).toBeNull();
-  });
+    set(fixture, 'points', [...EQUITY, { time: '2026-10-06', value: 10 }]);
+    expect(values(fixture).at(-1)).toBe(10);  });
 });

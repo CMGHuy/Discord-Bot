@@ -827,8 +827,11 @@ def _live_monitor_open(ticker, df, live_price=None):
 
 def _live_track_record(base_level: int) -> tuple:
     """`expand=False` (v79): ONE outcome per position, not one per scaled-out
-    leg -- see the call site in `_scan_one` and TradeLog.get_stats."""
-    stats = trade_log.get_stats(base_level, expand=False)
+    leg -- see the call site in `_scan_one` and TradeLog.get_stats.
+    v281: read for every scenario, so only this level's finished trades are fetched.
+    A narrower read, not a cache: a trade closed mid-scan counts at once."""
+    stats = trade_log.get_stats(base_level, trades=trade_log.settled_trades(base_level),
+                                expand=False)
     return (stats["win_rate"], stats["closed"])
 
 
@@ -991,11 +994,26 @@ def _stale_frame(ticker: str, df, now):
     return dates
 
 
+def _missing_days(ticker: str, df, now) -> list:
+    """The recent sessions missing from the live scan's daily frame, under the
+    same STALE_FRAME_GUARD switch and live-lane rule as `_stale_frame`. A bar
+    the RTH guard holds leaves such a hole, with today's forming bar after it."""
+    mode = config.STALE_FRAME_GUARD
+    if now is None or mode == "off":
+        return []
+    missing = freshness_dates.missing_sessions(ticker, df, now)
+    if missing and mode != "on":
+        log.warning("%s: daily history misses %d session(s), first %s -- STALE_FRAME_GUARD=log, "
+                    "scanning anyway", ticker, len(missing), missing[0])
+        return []
+    return missing
+
+
 def _new_signal_skip_reason(ticker: str, df, stats: dict, now) -> str | None:
     """The reason new-signal scanning skips `ticker`, checked in order: E12
     liquidity, E16 data quality (feeds the E47 kill switch through
-    `data_quality_failed`), v271 stale frame (`stale_frame`, never fed to
-    E47). None when nothing gates it."""
+    `data_quality_failed`), v271 stale frame, then missing days (both set
+    `stale_frame`, never fed to E47). None when nothing gates it."""
     illiquid_reason = universe.liquidity_reason(df, symbol=ticker)
     if illiquid_reason is not None:
         return illiquid_reason
@@ -1007,6 +1025,10 @@ def _new_signal_skip_reason(ticker: str, df, stats: dict, now) -> str | None:
     if stale is not None:
         stats["stale_frame"] = True
         return f"stale daily frame (last bar {stale[0]}, expected {stale[1]})"
+    missing = _missing_days(ticker, df, now)
+    if missing:
+        stats["stale_frame"] = True
+        return f"daily history misses {len(missing)} session(s), first {missing[0]}"
     return None
 
 

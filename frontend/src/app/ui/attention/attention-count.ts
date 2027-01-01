@@ -10,7 +10,7 @@ import { AttentionService } from './attention.service';
   imports: [Button],
   template: `
     @if (count() > 0) {
-      <button sb-button variant="chip" type="button" class="att-count sb-hit" [attr.aria-label]="label()" (click)="jump()">
+      <button sb-button variant="ghost" type="button" class="att-count sb-hit" [attr.aria-label]="label()" (click)="jump()">
         {{ count() }} new <span aria-hidden="true">↓</span>
       </button>
     }`,
