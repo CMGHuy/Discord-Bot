@@ -62,8 +62,6 @@ services:
     # every store write. Measured against a backup's peak in V264-18 (>= 1.5x).
     mem_limit: 768m
     mem_reservation: 200m
-    # v276: under memory pressure the kernel kills the dispatcher stack (300) first.
-    oom_score_adj: -500
     environment:
       POSTGRES_USER: swingbot
       POSTGRES_DB: swingbot

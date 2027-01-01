@@ -160,10 +160,6 @@ def test_helper_services_carry_no_memory_keys(compose, service):
     assert "mem_limit" not in spec and "mem_reservation" not in spec
 
 
-def test_postgres_is_the_last_thing_the_kernel_kills(compose):
-    assert compose["services"]["db"]["oom_score_adj"] == -500
-
-
 @pytest.mark.parametrize("service", DISPATCHER_SERVICES)
 def test_the_dispatcher_stack_sits_behind_its_profile_and_publishes_nothing(compose, service):
     spec = compose["services"][service]
