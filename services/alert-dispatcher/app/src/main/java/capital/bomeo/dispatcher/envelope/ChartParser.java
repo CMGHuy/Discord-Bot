@@ -27,7 +27,9 @@ final class ChartParser extends JsonParserDelegate {
         return pngs;
     }
 
-    /// Throws Jackson's own exception when a chart is not base64. An empty one stays empty text, for the schema.
+    /// Jackson skips whitespace between a chart's four-character base64 units. Any other foreign character
+    /// throws its exception.
+    /// An empty chart stays empty text, for the schema.
     @Override
     public String getString() {
         if (!FIELD.equals(currentName())) {
