@@ -197,6 +197,11 @@ From the part writers (accepted by the controller):
   yesterday's entries never push out another ticker. Measured on 2027-01-01 with 115 tickers: 74.7 KB per entry,
   47 MB for 200 tickers, ceiling 2100 entries. The ceiling counts entries, not bytes: a ticker with a full-history
   yfinance file needs about 1.5 MB instead of 0.2 MB, so V282-18 and V282-27 report `rss_mb` with it.
+- **Part 5:** a scenario bar on `WAIT` after release A does not hold back release B (spec, Acceptance). V282-25 and
+  V282-27 read it again; the plan does not close with a bar on `WAIT` unless the partner says so. V282-16 may reuse
+  v281's acceptance day when its four conditions hold. Every push to `main` deploys, docs included: no session
+  pushes until a measured session is over. V282-23 must shorten a clause in `AGENTS.md` before it adds one (limit
+  32,768 bytes).
 
 Order with other plans:
 
