@@ -93,7 +93,7 @@ describe('StatusMenu (v277 §3.2, corrections 8 and 9)', () => {
     const el = host(mount({ killswitch: 'engaged', botAlive: false, regime: BANNER }, 'engaged'));
     const states = [...el.querySelectorAll<HTMLElement>('.status-states .status-state')];
     expect(states.map((s) => s.dataset['kind'])).toEqual(['killswitch-engaged', 'bot-down', 'trend']);
-    expect(texts(el, '.status-state')).toEqual(['Killswitch engaged', 'Bot down', 'Correction']);
+    expect(texts(el, '.status-state')).toEqual(['Killswitch engaged', 'Bot down', 'Correction · Stress']);
     expect(states.map((s) => s.classList.contains('tone-neg'))).toEqual([true, true, false]);
     expect(states.map((s) => s.querySelector('sb-icon.glyph[name="risk"]') !== null)).toEqual([true, true, false]);
   });
@@ -108,11 +108,23 @@ describe('StatusMenu (v277 §3.2, corrections 8 and 9)', () => {
     banner.set(BANNER);
     segment.set(SEGMENT);
     const el = host(mount());
-    expect(texts(el, '.status-trend p')).toEqual(['Trend: Correction · 3 sessions', 'SPX −8.2% from high', 'Dip in an uptrend.', 'Intraday: Down since 11:15 ET']);
+    expect(texts(el, '.status-trend p')).toEqual(['Trend: Correction · Stress · 3 sessions', 'SPX −8.2% from high', 'Dip in an uptrend.', 'Intraday: Down since 11:15 ET']);
     expect(el.querySelector('.trend-numbers')!.classList).toContain('num');
   });
 
-  it.each<[number | null, string]>([[1, 'Trend: Correction · 1 session'], [null, 'Trend: Correction']])(
+  it('words an unread trend as such, in the trend section and not among the states', () => {
+    const none: RegimeBanner = { kind: 'none', label: 'No reading', since: null, numbers: null, words: null };
+    banner.set(none);
+    const el = host(mount({ regime: none }));
+    expect(texts(el, '.trend-lead')).toEqual(['Trend: no reading']);
+    expect(el.querySelector('.status-states')).toBeNull();
+  });
+
+  it('claims no killswitch state before the first answer', () => {
+    expect(texts(host(mount({}, 'pending')), 'a[data-row="killswitch"]')).toEqual(['Killswitch not read yet']);
+  });
+
+  it.each<[number | null, string]>([[1, 'Trend: Correction · Stress · 1 session'], [null, 'Trend: Correction · Stress']])(
     'words the trend lead for since %s', (since, lead) => {
       banner.set({ ...BANNER, since });
       expect(texts(host(mount()), '.trend-lead')).toEqual([lead]);
@@ -127,9 +139,9 @@ describe('StatusMenu (v277 §3.2, corrections 8 and 9)', () => {
     expect(texts(host(mount()), '.status-indices .status-phase')).toEqual(['After hours']);
   });
 
-  it('reads Market open before any market status arrives', () => {
+  it('claims no phase before a market status arrives', () => {
     marketStatus.set(null);
-    expect(texts(host(mount()), '.status-phase')).toEqual(['Market open']);
+    expect(texts(host(mount()), '.status-phase')).toEqual(['Market unknown']);
   });
 
   it('shows S&P 500, Nasdaq 100 and VIX with figure, change and age, never the Dow', () => {

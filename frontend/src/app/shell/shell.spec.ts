@@ -1067,12 +1067,15 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
   const bannerKinds = (el: HTMLElement) =>
     [...el.querySelectorAll('.main > sb-status-banners .status-banner')].map((banner) => banner.getAttribute('data-kind'));
 
-  it('reads the market phase before /health answers and while all is well, with no banner', async () => {
+  it('claims no market phase or killswitch state before the first answers, with no banner', async () => {
     const { fixture, el, backend } = await mount();
-    expect(statusLabel(el)).toBe('Market open');               // botAlive still null: a cold load raises nothing
+    expect(statusLabel(el)).toBe('Market unknown');            // botAlive still null: a cold load raises nothing
+    expect(fixture.componentInstance.killswitchState()).toBe('pending');
     for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scanStatus({}));
+    for (const request of backend.match((r) => r.url.endsWith('/risk/killswitch'))) request.flush({ killswitch: { on: false } });
     await settle(fixture);
-    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Market open', []]);
+    expect([statusLabel(el), bannerKinds(el)]).toEqual(['Market unknown', []]);
+    expect(fixture.componentInstance.killswitchState()).toBe('off');
   });
 
   it.each<[string, Record<string, unknown>, string, string[]]>([
@@ -1102,7 +1105,7 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
 
   it('raises no killswitch state until the risk endpoint answers, then Killswitch engaged and the strip', async () => {
     const { fixture, el, backend } = await mount();
-    expect(statusLabel(el)).toBe('Market open');
+    expect(statusLabel(el)).toBe('Market unknown');
     for (const request of backend.match((r) => r.url.endsWith('/risk/killswitch'))) request.flush({ killswitch: { on: true } });
     await settle(fixture);
     expect(statusLabel(el)).toBe('Killswitch engaged');
@@ -1863,7 +1866,7 @@ describe('shell status from the market feeds (v277 §3.2: the trend strip, pills
 
   it('reads RECOVERY as no state: the phase, no banner', () => {
     const el = mount('lg', { shock: { ...SHOCK, label: 'RECOVERY' } });
-    expect([label(el), banners(el)]).toEqual(['Market open', []]);
+    expect([label(el), banners(el)]).toEqual(['Market unknown', []]);
   });
 
   it.each<Viewport>(['xs', 'lg'])('reads the regime word in the label, with no trend strip (%s)', (viewport) => {
@@ -1909,11 +1912,11 @@ describe('shell attention live regions (v253 §2.2)', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     const label = () => el.querySelector('sb-status-button .status-label')!.textContent!.trim();
-    expect(label()).toBe('Market open');
+    expect(label()).toBe('Market unknown');
     TestBed.inject(AttentionService).announce({ kind: 'stop', id: 'p1', chip: CUE_LABEL.stop, announce: 'NVDA stop hit, −1.0R', assertive: true });
     fixture.detectChanges();
     expect(el.querySelector('.att-live[aria-live="assertive"]')!.textContent!.trim()).toBe('NVDA stop hit, −1.0R');
-    expect(label()).toBe('Market open');
+    expect(label()).toBe('Market unknown');
     expect(el.querySelector('sb-status-button .status-polite')!.textContent!.trim()).toBe('');
   });
 });

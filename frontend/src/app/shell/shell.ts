@@ -49,7 +49,7 @@ import { ScanProgressStrip } from './scan-progress';
 import { LoadBar } from '../ui/load-bar';
 import { LiveStore } from '../stores/live.store';
 import { LiveDock } from './live/live-dock';
-import { KillswitchState, phaseOf, statusEntries as rankedStatus } from './live/live-state';
+import { KillswitchState, knownPhase, statusEntries as rankedStatus } from './live/live-state';
 import { Drawer } from '../ui/layout';
 import { closePopovers } from '../ui/popover-panel';
 import { StatusBanners } from './status/status-banners';
@@ -382,11 +382,12 @@ export class Shell {
   private readonly liveValues = inject(LiveValuesStore);
   private readonly regime = inject(RegimeStore).banner;
 
-  /** Engaged on an answer that says so; unknown once a read has failed; off before the first answer. */
+  /** Engaged on an answer that says so; unknown once a read has failed; pending before the first answer. */
   readonly killswitchState = computed<KillswitchState>(() => {
     const observed = this.killObservation();
-    if (observed?.on === true) return 'engaged';
-    return observed?.availability?.state === 'unavailable' ? 'unknown' : 'off';
+    if (observed === null) return 'pending';
+    if (observed.on === true) return 'engaged';
+    return observed.availability?.state === 'unavailable' ? 'unknown' : 'off';
   });
 
   /** Every state that applies, worst first, worded once in live-state.ts; the
@@ -403,7 +404,7 @@ export class Shell {
     pricesPaused: this.liveValues.stalled(),
     regime: this.regime(),
     intraday: this.intradaySegment(),
-    phase: phaseOf(this.liveValues.status()),
+    phase: knownPhase(this.liveValues.status()),
   }));
 
   private readonly voice = inject(VoiceSpeaker);

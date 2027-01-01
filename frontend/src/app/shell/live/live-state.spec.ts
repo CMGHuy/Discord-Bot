@@ -9,7 +9,7 @@ import { PHASE_WORDS as UI_PHASE_WORDS } from '../../ui/attention/phase-words';
 import { STALE_AFTER_SEC } from '../../ui/freshness';
 import {
   KILLSWITCH_WORDS, PHASE_WORDS, StatusEntry, StatusInput, StatusKind, awaitingText, heatStripText, heatTone, isStale,
-  liveTime, phaseOf, statusEntries, statusSummary, trendWord,
+  knownPhase, liveTime, phaseOf, statusEntries, statusSummary, trendWord,
 } from './live-state';
 import * as liveState from './live-state';
 
@@ -121,7 +121,13 @@ describe('statusEntries: ranks 1, 2, 3, 6 and 7 (v277 §3.2, corrections 4 and 7
 
 describe('the status menu rows worded here (v277 §3.2)', () => {
   it('words the killswitch row in each state', () => {
-    expect(KILLSWITCH_WORDS).toEqual({ engaged: 'Killswitch engaged', unknown: 'Killswitch unknown', off: 'Killswitch off' });
+    expect(KILLSWITCH_WORDS).toEqual({
+      engaged: 'Killswitch engaged', unknown: 'Killswitch unknown', off: 'Killswitch off', pending: 'Killswitch not read yet',
+    });
+  });
+
+  it('raises no killswitch state while the first answer is pending', () => {
+    expect(raised({ killswitch: 'pending' })).toEqual([]);
   });
   it.each<[number | null, string]>([[null, 'Orders waiting —'], [0, 'No orders waiting'], [1, '1 order waiting'], [3, '3 orders waiting']])(
     'awaitingText(%s) is %s', (count, text) => expect(awaitingText(count)).toBe(text));
@@ -149,9 +155,25 @@ describe('statusEntries: ranks 4, 5, 8 and 9 (v277 §3.2, corrections 4-6)', () 
   });
 
   it('raises the regime word whenever the daily banner shows', () => {
-    expect(entryOf({ regime: regimeAt('Correction') }, 'trend')).toEqual({ kind: 'trend', rank: 8, label: 'Correction', short: 'Correction', banner: false });
-    expect(entryOf({ regime: regimeAt('Correction · Stress') }, 'trend')?.label).toBe('Correction');
+    expect(entryOf({ regime: regimeAt('Correction') }, 'trend')).toEqual({
+      kind: 'trend', rank: 8, label: 'Correction', short: 'Correction', full: 'Correction', banner: false,
+    });
     expect(entryOf({ regime: regimeAt('BEAR') }, 'trend')?.label).toBe('Bear');
+  });
+
+  it('keeps the button word short for a stress correction, and the variant in the full words', () => {
+    expect(entryOf({ regime: regimeAt('Correction · Stress') }, 'trend'))
+      .toMatchObject({ label: 'Correction', short: 'Correction', full: 'Correction · Stress' });
+    const summary = statusSummary(statusEntries({ ...calmStatus, regime: regimeAt('Correction · Stress') }));
+    expect([summary.label, summary.accessibleName]).toEqual(['Correction', 'Status: Correction · Stress, Market open']);
+  });
+
+  it('words an unread trend as such, below the phase and never counted', () => {
+    const regime: RegimeBanner = { kind: 'none', label: 'No reading', since: null, numbers: null, words: null };
+    const summary = statusSummary(statusEntries({ ...calmStatus, regime }));
+    expect([summary.label, summary.short, summary.more]).toEqual(['Market open', 'Open', 0]);
+    expect(summary.accessibleName).toBe('Status: Market open, Trend: no reading');
+    expect(entryOf({ regime }, 'trend')).toMatchObject({ rank: 9, label: 'Trend: no reading' });
   });
 
   it.each<[IntradaySegment['label'], MarketPhase | null, boolean]>([
@@ -170,8 +192,9 @@ describe('statusEntries: ranks 4, 5, 8 and 9 (v277 §3.2, corrections 4-6)', () 
       expect(entries.at(-1)?.kind).toBe('phase');
     });
 
-  it('reads an unknown phase as phaseOf(null), Market open', () => {
-    expect(entryOf({ phase: null }, 'phase')?.label).toBe('Market open');
+  it('claims no phase while none is known', () => {
+    expect(entryOf({ phase: null }, 'phase')).toEqual({ kind: 'phase', rank: 9, label: 'Market unknown', short: 'Unknown', banner: false });
+    expect(knownPhase(null)).toBeNull();
   });
 
   it('puts every state in rank order', () => {
@@ -218,8 +241,8 @@ describe('statusSummary: worst first, +n for the others ranked 1-8 (v277 §3.2)'
     expect(summary.accessibleName).toBe('Status: Correction, Market closed');
   });
 
-  it('falls back to the phaseOf(null) phase for an empty list', () => {
-    expect(statusSummary([]).label).toBe('Market open');
+  it('falls back to the unknown phase for an empty list', () => {
+    expect(statusSummary([]).label).toBe('Market unknown');
   });
 });
 

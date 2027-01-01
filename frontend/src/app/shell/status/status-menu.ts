@@ -13,7 +13,10 @@ import { CLOCK } from '../../ui/clock';
 import { num, pct } from '../../ui/format';
 import { Icon } from '../../ui/icon';
 import { scanAge } from '../freshness-chip';
-import { KILLSWITCH_WORDS, KillswitchState, PHASE_WORDS, StatusEntry, awaitingText, heatStripText, liveTime, phaseOf, trendWord } from '../live/live-state';
+import {
+  KILLSWITCH_WORDS, KillswitchState, NO_TREND_WORDS, StatusEntry, awaitingText, heatStripText, knownPhase, liveTime,
+  phaseWords, trendName,
+} from '../live/live-state';
 import { INDEX_LABELS } from '../tape/tape';
 import { VoiceChip } from '../voice-chip';
 
@@ -45,7 +48,7 @@ interface TrendLine { lead: string; numbers: string | null; words: string | null
         @for (entry of states(); track entry.kind) {
           <li class="status-state" [attr.data-kind]="entry.kind" [class.tone-neg]="entry.rank <= 3">
             @if (entry.rank <= 7) { <sb-icon class="glyph" name="risk" title="" /> }
-            <span>{{ entry.label }}</span>
+            <span>{{ entry.full ?? entry.label }}</span>
           </li>
         }
       </ul>
@@ -101,10 +104,11 @@ export class StatusMenu {
     const banner = this.regime();
     if (!banner) return null;
     const sessions = banner.since === null ? '' : ` · ${banner.since} ${banner.since === 1 ? 'session' : 'sessions'}`;
-    return { lead: `Trend: ${trendWord(banner.label)}${sessions}`, numbers: banner.numbers, words: banner.words };
+    const lead = banner.kind === 'none' ? NO_TREND_WORDS : `Trend: ${trendName(banner.label)}${sessions}`;
+    return { lead, numbers: banner.numbers, words: banner.words };
   });
 
-  protected readonly phaseLabel = computed(() => PHASE_WORDS[phaseOf(this.values.status())].label);
+  protected readonly phaseLabel = computed(() => phaseWords(knownPhase(this.values.status())).label);
 
   protected readonly indices = computed<IndexLine[]>(() => {
     const now = this.clock();

@@ -66,7 +66,8 @@ export function liveTime(iso: string | null, now: Date): string {
 
 /* -- the status button's states (spec v277 §3.2, corrections 4-8) --------- */
 
-export type KillswitchState = 'engaged' | 'unknown' | 'off';
+/** 'pending': no answer yet, so nothing is claimed either way; 'unknown': a read failed. */
+export type KillswitchState = 'engaged' | 'unknown' | 'off' | 'pending';
 export type StatusKind =
   | 'killswitch-engaged' | 'killswitch-unknown' | 'bot-down' | 'disconnected' | 'shock' | 'paused'
   | 'stale' | 'over-cap' | 'near-cap' | 'trend' | 'intraday' | 'phase';
@@ -80,6 +81,8 @@ export interface StatusEntry {
   label: string;
   /** The phone's words, below 640px. */
   short: string;
+  /** Longer words than the button has room for: the accessible name and the menu read these. */
+  full?: string;
   /** Ranks 1-5 are also banners (the kept killswitch strip and refresher banner, new ones for 2-4). */
   banner: boolean;
 }
@@ -104,7 +107,7 @@ export interface StatusInput {
   phase: MarketPhase | null;
 }
 
-interface StatusWords { label: string; short: string }
+interface StatusWords { label: string; short: string; full?: string }
 type FixedKind = Exclude<StatusKind, 'trend' | 'phase'>;
 
 /** Every state whose words never change; trend and phase take theirs from the reading (V277-59b). */
@@ -131,20 +134,43 @@ interface StatusRule {
 
 const fixed = (kind: FixedKind) => (): StatusWords => STATUS_WORDS[kind];
 
+const sentenceCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+
 /** 'Correction · Stress' -> 'Correction'; 'BEAR' -> 'Bear': the regime's own word, sentence case (correction 6). */
 export function trendWord(label: string): string {
-  const first = label.split('·')[0].trim();
-  return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  return sentenceCase(label.split('·')[0].trim());
 }
 
-/** The phase the status reads: the shell passes phaseOf(status); null reads as phaseOf(null). */
+/** Every part of the regime's label, sentence case: the stress variant is not dropped. */
+export function trendName(label: string): string {
+  return label.split('·').map((part) => sentenceCase(part.trim())).join(' · ');
+}
+
+/** The menu's and the button name's words for a day with no regime reading. */
+export const NO_TREND_WORDS = 'Trend: no reading';
+
+const UNKNOWN_PHASE_WORDS: StatusWords = { label: 'Market unknown', short: 'Unknown' };
+
+/** The phase, or null while no market status has arrived: phaseOf(null) would claim an open market. */
+export const knownPhase = (status: Parameters<typeof phaseOf>[0]): MarketPhase | null =>
+  status ? phaseOf(status) : null;
+
+export const phaseWords = (phase: MarketPhase | null): StatusWords => (phase ? PHASE_WORDS[phase] : UNKNOWN_PHASE_WORDS);
+
+/** The phase the in-session rules read; an unknown one does not hide an intraday Down. */
 const phaseNow = (i: StatusInput): MarketPhase => i.phase ?? phaseOf(null);
+
+/** A trend with a reading: the button keeps the first word, the full words carry the variant. */
+function trendEntryWords(i: StatusInput): StatusWords {
+  const word = trendWord(i.regime!.label);
+  return { label: word, short: word, full: trendName(i.regime!.label) };
+}
 
 /** Intraday Down is a state only during a trading session (correction 6); closed and pause are not one. */
 const IN_SESSION: ReadonlySet<MarketPhase> = new Set<MarketPhase>(['premarket', 'regular', 'afterhours', 'overnight']);
 
-function phaseEntry(phase: MarketPhase): StatusEntry {
-  return { kind: 'phase', rank: 9, banner: false, ...PHASE_WORDS[phase] };
+function phaseEntry(phase: MarketPhase | null): StatusEntry {
+  return { kind: 'phase', rank: 9, banner: false, ...phaseWords(phase) };
 }
 
 /** The scans are stale (the 900 s rule) or the stream is degraded: one rank-6 state (correction 4). */
@@ -162,15 +188,17 @@ const STATUS_RULES: readonly StatusRule[] = [
   { kind: 'stale', rank: 6, banner: false, applies: dataStale, words: fixed('stale') },
   { kind: 'over-cap', rank: 7, banner: false, applies: (i) => heatTone(i.utilisationPct) === 'over', words: fixed('over-cap') },
   { kind: 'near-cap', rank: 7, banner: false, applies: (i) => heatTone(i.utilisationPct) === 'near', words: fixed('near-cap') },
-  {
-    kind: 'trend', rank: 8, banner: false, applies: (i) => i.regime !== null,
-    words: (i) => { const word = trendWord(i.regime!.label); return { label: word, short: word }; },
-  },
+  { kind: 'trend', rank: 8, banner: false, applies: (i) => i.regime?.kind === 'reading', words: trendEntryWords },
   {
     kind: 'intraday', rank: 8, banner: false,
     applies: (i) => i.intraday?.label === 'Down' && IN_SESSION.has(phaseNow(i)), words: fixed('intraday'),
   },
-  { kind: 'phase', rank: 9, banner: false, applies: () => true, words: (i) => PHASE_WORDS[phaseNow(i)] },
+  { kind: 'phase', rank: 9, banner: false, applies: () => true, words: (i) => phaseWords(i.phase) },
+  // After the phase, so it never replaces it: an unread trend is a note, not a state.
+  {
+    kind: 'trend', rank: 9, banner: false, applies: (i) => i.regime?.kind === 'none',
+    words: () => ({ label: NO_TREND_WORDS, short: NO_TREND_WORDS }),
+  },
 ];
 
 /** Every state that applies, worst first (spec v277 §3.2). */
@@ -186,22 +214,22 @@ export interface StatusSummary {
   /** The top state's words, plus ' +n' when n > 0. */
   label: string;
   short: string;
-  /** 'Status: ' and every full label, the phase included. */
+  /** 'Status: ' and every state's full words, the phase included. */
   accessibleName: string;
   /** The top state is the killswitch (rank 1): announced assertively. */
   killswitch: boolean;
 }
 
 /** One label for the button, worst first, so one state never hides another (spec v277 §3.2).
- *  statusEntries always ends with the phase; an empty list reads as phaseOf(null). */
+ *  statusEntries always holds the phase; an empty list reads as an unknown one. */
 export function statusSummary(entries: readonly StatusEntry[]): StatusSummary {
-  const all = entries.length ? entries : [phaseEntry(phaseOf(null))];
+  const all = entries.length ? entries : [phaseEntry(null)];
   const top = all[0];
   const more = all.slice(1).filter((e) => e.rank <= 8).length;
   const plus = more > 0 ? ` +${more}` : '';
   return {
     top, more, label: `${top.label}${plus}`, short: `${top.short}${plus}`,
-    accessibleName: `Status: ${all.map((e) => e.label).join(', ')}`, killswitch: top.rank === 1,
+    accessibleName: `Status: ${all.map((e) => e.full ?? e.label).join(', ')}`, killswitch: top.rank === 1,
   };
 }
 
@@ -210,6 +238,7 @@ export const KILLSWITCH_WORDS: Readonly<Record<KillswitchState, string>> = {
   engaged: STATUS_WORDS['killswitch-engaged'].label,
   unknown: STATUS_WORDS['killswitch-unknown'].label,
   off: 'Killswitch off',
+  pending: 'Killswitch not read yet',
 };
 
 /** The status menu's orders-waiting row: '3 orders waiting', 'No orders waiting', 'Orders waiting —'. */
