@@ -2,7 +2,8 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
-import { TapeRow } from '../api/models';
+import { MarketStatus, TapeRow } from '../api/models';
+import { LiveValuesStore } from '../stores/live-values.store';
 import { MarketIndexStore } from '../stores/market-index.store';
 import { Viewport, ViewportService } from '../ui/breakpoints';
 import { num, pct } from '../ui/format';
@@ -14,18 +15,24 @@ const row = (symbol: string, price: number | null, change_pct: number | null, ex
   ({ symbol, price, change_pct, context_kind: null, context_label: null, sort_rank: 2, ...extra }) as TapeRow;
 const ROWS = [row('^GSPC', 5812.4, 0.42), row('^NDX', 20511.3, -0.31), row('^DJI', 42010.5, 0.1), row('^VIX', 18.24, 3.1)];
 
+const status = (session: MarketStatus['session'], phase?: MarketStatus['phase']): MarketStatus => ({
+  session, phase, last_close_at: null, stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 30, stalled: false },
+});
+
 function mount(viewport: Viewport, rows: TapeRow[] = ROWS) {
   const source = signal(rows);
+  const market = signal<MarketStatus | null>(null);
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
+      { provide: LiveValuesStore, useValue: { status: market } },
       { provide: MarketIndexStore, useValue: { rows: source } },
       { provide: ViewportService, useValue: viewportStub(viewport) },
     ],
   });
   const fixture = TestBed.createComponent(BarIndices);
   fixture.detectChanges();
-  return { fixture, source, el: fixture.nativeElement as HTMLElement };
+  return { fixture, source, market, el: fixture.nativeElement as HTMLElement };
 }
 const texts = (el: HTMLElement, selector: string) => [...el.querySelectorAll(selector)].map((node) => node.textContent!.trim());
 
@@ -70,6 +77,31 @@ describe('sb-bar-indices (v277 §3.1, correction 17)', () => {
     const { el } = mount('lg');
     expect([el.getAttribute('role'), el.getAttribute('aria-label')]).toEqual(['group', 'Market indices']);
     expect(el.querySelector('a, button, [tabindex]')).toBeNull();
+  });
+
+  it.each<[MarketStatus['session'], MarketStatus['phase']]>([['closed', 'closed'], ['closed', 'pause'], ['closed', undefined]])(
+    'says the figures are the last ones while the market is closed (%s, %s)', (session, phase) => {
+      const { fixture, market, el } = mount('lg');
+      market.set(status(session, phase));
+      fixture.detectChanges();
+      expect(el.classList).toContain('closed');
+      expect(el.getAttribute('title')).toBe('Market closed: last values');
+      expect(el.getAttribute('aria-label')).toBe('Market indices, market closed: last values');
+      expect(el.textContent).not.toContain('closed');          // the bar gets no wider
+    });
+
+  it.each<MarketStatus | null>([null, status('regular', 'regular'), status('extended', 'premarket')])(
+    'marks nothing while the market is not known to be closed (%o)', (value) => {
+      const { fixture, market, el } = mount('lg');
+      market.set(value);
+      fixture.detectChanges();
+      expect([el.classList.contains('closed'), el.getAttribute('title'), el.getAttribute('aria-label')])
+        .toEqual([false, null, 'Market indices']);
+    });
+
+  it('mutes every figure while closed, the direction colours included', () => {
+    const css = componentCss('app/shell/bar-indices.ts');
+    expect(css.replace(/\s+/g, ' ')).toMatch(/:host\(\.closed\) \.bar-index-price, :host\(\.closed\) \.bar-index-change[^{]*\{ color: var\(--text-muted\); \}/);
   });
 
   it('keeps the price for a screen reader below 1440 and never wraps', () => {
