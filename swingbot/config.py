@@ -2055,8 +2055,10 @@ FIELDS: list[Field] = [
                "before it posts the row itself."),
     Field("ALERT_HELD_MAX_S", "ALERT_HELD_MAX_S", "Alert Dispatcher",
           "Maximum hold (seconds)", type="number", default="300", min=60, max=3600, step=1,
-          help="v276. A row the dispatcher claimed but has not finished within this time is "
-               "marked failed and reported to ops."),
+          help="v276. The longest a handed-off row waits for a stalled result consumer before "
+               "the bot re-checks the plan and posts it itself (a trade alert gets a 'Delayed "
+               "N min' banner). Also the longest a row waits behind an earlier undelivered row "
+               "of its plan before the bot posts it itself (no banner)."),
     Field("ALERT_SHADOW_CHANNEL_ID", "ALERT_SHADOW_CHANNEL_ID", "Alert Dispatcher",
           "Shadow channel ID", type="text", default="",
           help="v276. The Discord channel the dispatcher posts its shadow copies to."),

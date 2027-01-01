@@ -99,7 +99,9 @@ nothing (`FeatureMapTest` checks the class-file versions).
 2. Python never reclaims a handed-off row before `deadline + 15 s`, which covers the longest Discord call.
 3. Both senders use the post's `nonce` with `enforce_nonce`, so a repeat inside Discord's window returns the existing message.
 4. A `delivered` result always wins: it ignores the lease, and an unhealthy or lagging result consumer blocks every reclaim.
-5. The wait is bounded at `ALERT_HELD_MAX_S` (300 s): the bot then re-checks the plan and posts a still-valid alert with a "Delayed N min" banner.
+5. If the result consumer stalls, the row is held at most `ALERT_HELD_MAX_S` (300 s); then the bot re-checks the plan and posts it, a still-valid trade alert with a "Delayed N min" banner.
+
+While the consumer is healthy there is no such hold: a row still without a result at `deadline + 15 s` is reclaimed, re-checked and posted by the bot, with no banner.
 
 ## Footprint and why
 
@@ -114,7 +116,7 @@ failed on both counts. The answer was to slim the new services rather than buy a
   one alert per fetch, and charts are decoded while the envelope is read.
 - A 280 MiB RSS bar under a 320m container cap, and the broker capped at 512m. Under the burst test
   (`MemoryBudgetIT`) the built image last measured about 277 MB, and 232 MB idle, on a dev machine.
-- A 2 GB swap file on the VM as a safety net, not working memory.
+- The rollout adds a 2 GB swap file on the VM as a safety net, not working memory.
 
 The gate runs in two passes over a full New York session: a baseline, then the new services running
 idle. Shadow mode starts only if minimum `MemAvailable` is at least 300 MB, swap in use is at most
