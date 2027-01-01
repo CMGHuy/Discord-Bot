@@ -67,7 +67,10 @@ export interface ToolbarControl {
 
 let nextToolbarId = 0;
 
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]';
+/** What Tab would reach: a roving-tabindex group's other members (sb-segmented) are left out. */
+const FOCUSABLE = ['button:not(:disabled)', 'input:not(:disabled)', 'select:not(:disabled)', 'textarea:not(:disabled)', 'a[href]', '[tabindex="0"]']
+  .map((selector) => `${selector}:not([tabindex="-1"])`)
+  .join(', ');
 
 /**
  * Which controls sit in the row and which go behind More filters (v277 §2.3).

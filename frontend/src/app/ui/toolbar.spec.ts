@@ -7,6 +7,7 @@ import { Viewport } from './breakpoints';
 import { splitControls, Toolbar, ToolbarControl } from './toolbar';
 import { Field } from './field';
 import { TextInput } from './form-controls';
+import { Segmented } from './segmented';
 import { componentCss } from './testing/component-css';
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 
@@ -694,5 +695,31 @@ describe('sb-toolbar chip line and row-end summary (v277 §2.3, correction 1)', 
     expect(chip).not.toContain('accent');
     expect(toolbarRule('.filter-chip:focus-visible')).toContain('outline: 1px solid var(--accent)');
     expect(toolbarRule('.filter-chip-text')).toContain('text-overflow: ellipsis');
+  });
+});
+
+@Component({
+  imports: [Toolbar, Segmented],
+  template: `
+    <sb-toolbar [controls]="controls" viewportAt="md">
+      <sb-segmented slot="range" label="Range" [options]="options" value="b" />
+    </sb-toolbar>
+  `,
+})
+class SegmentedHost {
+  readonly controls: ToolbarControl[] = [{ id: 'range', label: 'Range', inlineFrom: 'lg' }];
+  readonly options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }];
+}
+
+describe('sb-toolbar popover focus on a roving-tabindex control', () => {
+  it('focuses the selected segment, not the first, which is out of the tab order', async () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const fixture = TestBed.createComponent(SegmentedHost);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('.toolbar-sheet-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el.querySelector('.segment.current'));
   });
 });
