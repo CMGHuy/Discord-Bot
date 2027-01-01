@@ -215,6 +215,8 @@ Found while the parts were written (binding for later parts):
 - **V283-21** deletes the `INTERIM_NOTE` sentence V283-15 leaves on the Tickers tab, with a test that it is gone; release 1 never ships it.
 - **V283-28 and V283-29** update the `READY` selectors in `scripts/dev/admin_data_layer_timing.py` (and its test) when they replace the attribution and edge tabs.
 - **`v283-before`** keeps the old `?tab=` routes in `ui_screenshot_plan.json`; release checks compare each new screen with the old tab it replaces.
+- **Scatter:** named dots are coloured by the sign of their average (colour means gain or loss everywhere); the tooltip says which side of the band they are on. `detail` may hold several lines.
+- **Chance count** is printed with one decimal, never rounded to a whole ticker.
 
 ## Shared contracts
 
@@ -338,7 +340,7 @@ Labels: `What pays`, `Still working?`, `Exits`, `Runner`, `Cancelled`, `23h vs r
 
 | ID | Selector (file) | New or extended | Inputs and outputs |
 |---|---|---|---|
-| C1 | marks kit (`chart/marks.ts`, no component) | new | `nearestMark(marks: readonly { x: number; y?: number }[], x: number, y?: number): number` (−1 when empty); `stepMark(current: number, count: number, key: string): number \| null` (arrows, Home, End; null = not handled); `fitLabels(labels: readonly { x: number; width: number; anchor: 'start' \| 'middle' \| 'end'; priority: number }[], box: { left: number; right: number }, gap?: number): boolean[]` |
+| C1 | marks kit (`chart/marks.ts`, no component) | new | `nearestMark(marks: readonly { x: number; y?: number }[], x: number, y?: number): number` (−1 when empty); `stepMark(current: number, count: number, key: string): number \| null` (arrows, Home, End; null = not handled); `fitLabels(labels: readonly { x: number; width: number; anchor: 'start' \| 'middle' \| 'end'; priority: number; y?: number; height?: number }[], box: { left: number; right: number }, gap?: number): boolean[]` (higher `priority` wins); `flipWidth(width: number): number` keeps a tooltip inside a phone chart |
 | C2 | `sb-caveat-line` (`caveat-line.ts`) | new | none; shows `PERFORMANCE_CAVEAT` |
 | C3 | `sb-skyline` (`skyline.ts`) | new | `columns!: { key: string; value: number; n: number; faded: boolean; detail: string }[]`, `unit!: string`, `label!: string`, `format` |
 | C4 | `sb-scatter` (`scatter.ts`) | extended; gallery demo unchanged with defaults | adds `band: readonly { x: number; lo: number; hi: number }[] \| null = null`, `signedY = false`, `selectable = false`; `ScatterPoint` gains `detail?: string`, `named?: boolean` |
