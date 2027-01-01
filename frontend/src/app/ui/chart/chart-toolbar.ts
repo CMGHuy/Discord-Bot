@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 
 import { ViewportService } from '../breakpoints';
 import { Button } from '../button';
@@ -49,14 +49,14 @@ export function windowFor(key: string): number | null {
       }
       @if (layers().length) {
         @if (phone()) {
-          <div class="layers-menu" #anchor>
-            <button sb-button type="button" variant="ghost" class="layers-trigger" aria-haspopup="menu"
+          <div class="layers-menu">
+            <button sb-button #trigger type="button" variant="ghost" class="layers-trigger" aria-haspopup="menu"
                     [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"
                     (keydown.escape)="menuOpen.set(false)">Layers</button>
             @if (menuOpen()) {
               <!-- Placed by the shared popover: under the button, above it near the bottom of the screen. -->
-              <div class="menu" role="menu" aria-label="Layers" [sbPopoverPanel]="anchor" [open]="true" [fit]="true"
-                   (dismissed)="onDismissed($event, anchor)">
+              <div class="menu" role="menu" aria-label="Layers" [sbPopoverPanel]="triggerElement()!" [open]="true"
+                   [fit]="true" (dismissed)="onDismissed($event)">
                 @for (l of layers(); track l) {
                   <!-- A menu item says aria-checked, not aria-pressed, so only the pressed look is borrowed. -->
                   <button sb-button type="button" variant="secondary" class="layer-toggle" role="menuitemcheckbox"
@@ -103,10 +103,15 @@ export class ChartToolbar {
     return key ? this.prefs.visibleFor(key)() : {};
   });
 
+  /** The menu's anchor is the button itself, so the popover can hand focus
+   *  back to it when an overlay closes the menu from under an item. */
+  private readonly trigger = viewChild<unknown, ElementRef<HTMLElement>>('trigger', { read: ElementRef });
+  protected readonly triggerElement = computed(() => this.trigger()?.nativeElement);
+
   /** Closed by Escape, focus goes back to the button it opened from. */
-  protected onDismissed(reason: PopoverDismiss, anchor: HTMLElement): void {
+  protected onDismissed(reason: PopoverDismiss): void {
     this.menuOpen.set(false);
-    if (reason === 'escape') anchor.querySelector<HTMLElement>('.layers-trigger')?.focus();
+    if (reason === 'escape') this.triggerElement()?.focus();
   }
 
   protected toggle(layer: ChartLayer): void {

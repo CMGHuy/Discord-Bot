@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { Viewport, ViewportService } from '../breakpoints';
+import { closePopovers } from '../popover-panel';
 import { componentCss } from '../testing/component-css';
 import { viewportStub } from '../testing/viewport-stub';
 import { CHART_PREFS_STORE, ChartPrefs } from './chart-prefs';
@@ -153,6 +154,20 @@ describe('sb-chart-toolbar (v255 §4)', () => {
     const item = el.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
     item.focus();
     item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    el.remove();
+  });
+
+  it('puts focus back on Layers when an overlay closes the menu from under an item', () => {
+    const { fixture, el } = mount('xs', FULL);
+    document.body.appendChild(el);
+    const trigger = el.querySelector<HTMLButtonElement>('.layers-trigger')!;
+    trigger.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.focus();
+    closePopovers();
     fixture.detectChanges();
     expect(el.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
