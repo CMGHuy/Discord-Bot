@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 
 import { ViewportService } from '../breakpoints';
 import { Button } from '../button';
+import { PopoverDismiss, PopoverPanel } from '../popover-panel';
 import { SegmentOption, Segmented } from '../segmented';
 import { ChartKey, ChartLayer, ChartPrefs } from './chart-prefs';
 
@@ -37,7 +38,7 @@ export function windowFor(key: string): number | null {
   selector: 'sb-chart-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './chart-toolbar.component.scss',
-  imports: [Button, Segmented],
+  imports: [Button, PopoverPanel, Segmented],
   template: `
     <div class="bar" role="toolbar" aria-label="Chart controls">
       <!-- A chart's own controls (the equity chart's Interval and Trades), before everything shared. -->
@@ -48,13 +49,14 @@ export function windowFor(key: string): number | null {
       }
       @if (layers().length) {
         @if (phone()) {
-          <div class="layers-menu">
+          <div class="layers-menu" #anchor>
             <button sb-button type="button" variant="ghost" class="layers-trigger" aria-haspopup="menu"
                     [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"
                     (keydown.escape)="menuOpen.set(false)">Layers</button>
             @if (menuOpen()) {
-              <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
-              <div class="menu" role="menu" aria-label="Layers" (keydown.escape)="menuOpen.set(false)">
+              <!-- Placed by the shared popover: under the button, above it near the bottom of the screen. -->
+              <div class="menu" role="menu" aria-label="Layers" [sbPopoverPanel]="anchor" [open]="true" [fit]="true"
+                   (dismissed)="onDismissed($event, anchor)">
                 @for (l of layers(); track l) {
                   <!-- A menu item says aria-checked, not aria-pressed, so only the pressed look is borrowed. -->
                   <button sb-button type="button" variant="secondary" class="layer-toggle" role="menuitemcheckbox"
@@ -100,6 +102,12 @@ export class ChartToolbar {
     const key = this.chartKey();
     return key ? this.prefs.visibleFor(key)() : {};
   });
+
+  /** Closed by Escape, focus goes back to the button it opened from. */
+  protected onDismissed(reason: PopoverDismiss, anchor: HTMLElement): void {
+    this.menuOpen.set(false);
+    if (reason === 'escape') anchor.querySelector<HTMLElement>('.layers-trigger')?.focus();
+  }
 
   protected toggle(layer: ChartLayer): void {
     const key = this.chartKey();

@@ -22,24 +22,15 @@
 
 .layers-menu { position: relative; flex: none; }
 
+/* Where it goes and what it looks like are sbPopoverPanel's and .elev-overlay's. */
 .menu {
-  position: absolute;
-  z-index: 3;
-  top: calc(100% + var(--space-4));
-  right: 0;
   display: grid;
   gap: var(--space-4);
-  min-width: 160px;
   padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
 }
 
-/* Fullscreen has no range: the button is at the left edge. */
-.layers-menu:first-child .menu { right: auto; left: 0; }
-
-.menu .layer-toggle { justify-content: flex-start; }
+/* The width is the items': the popover sets the box's min-width to its button's. */
+.menu .layer-toggle { justify-content: flex-start; min-width: 150px; }
 
 .fullscreen { flex: none; min-width: var(--control-h); margin-left: auto; }
 

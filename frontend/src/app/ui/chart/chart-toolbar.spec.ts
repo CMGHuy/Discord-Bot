@@ -129,9 +129,34 @@ describe('sb-chart-toolbar (v255 §4)', () => {
     expect(css).toMatch(/@media \(max-width: 639px\)\s*\{\s*\.range\s*\{\s*flex:\s*1 1 0/);
   });
 
-  it('opens Layers rightwards when the button is the first control (fullscreen has no pills)', () => {
+  it('opens Layers as a popover the shared directive keeps inside the screen, closed by a tap outside', () => {
+    const { fixture, el } = mount('xs', FULL);
+    el.querySelector<HTMLButtonElement>('.layers-trigger')!.click();
+    fixture.detectChanges();
+    const menu = el.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu.classList).toContain('elev-overlay');
+    expect(menu.style.position).toBe('fixed');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    // Its place is the directive's: an own top/right rule would run it off the screen again.
     const css = componentCss('app/ui/chart/chart-toolbar.ts');
-    expect(css).toMatch(/\.layers-menu[^{]*:first-child[^{]*\.menu[^{]*\{[^}]*right:\s*auto;[^}]*left:\s*0;/);
+    expect(css).not.toMatch(/\.menu\s*\{[^}]*\b(top|right|left|position):/);
+  });
+
+  it('puts focus back on Layers when Escape closes the menu from an item', () => {
+    const { fixture, el } = mount('xs', FULL);
+    document.body.appendChild(el);
+    const trigger = el.querySelector<HTMLButtonElement>('.layers-trigger')!;
+    trigger.click();
+    fixture.detectChanges();
+    const item = el.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
+    item.focus();
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    el.remove();
   });
 });
 
